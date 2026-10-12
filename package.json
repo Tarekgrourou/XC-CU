@@ -1,0 +1,31 @@
+{
+  "name": "claude-usage-extension",
+  "private": true,
+  "version": "1.1.0",
+  "description": "Usage monitor for claude.ai: session and weekly limits, token estimates and activity, stored locally.",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vitest run && node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "preview": "vite --config preview/vite.config.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
+  }
+}

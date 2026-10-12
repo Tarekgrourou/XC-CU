@@ -1,0 +1,107 @@
+/* Runs the real background + content script against a mock Claude page. */
+import './mock-chrome';
+import './seed-run';
+import { sendFromComposer } from './claude-api';
+import '../src/injected/interceptor';
+import '../src/background/index';
+import '../src/content/index';
+import { syncChatList } from '../src/features/chat-index/sync';
+import { PAGE_CHANNEL } from '../src/shared/constants';
+
+// Index sync waits for a visible tab; this lets tests (and the Sync button) run it on demand.
+(window as unknown as { __cuSync: typeof syncChatList }).__cuSync = syncChatList;
+import { LONG_CHAT_ID, seedData } from './seed';
+
+const send = (msg: unknown) => (window as any).chrome.runtime.sendMessage(msg);
+
+const html = document.documentElement;
+const $ = (id: string) => document.getElementById(id)!;
+
+$('theme').addEventListener('click', () => {
+  html.dataset.mode = html.dataset.mode === 'dark' ? 'light' : 'dark';
+});
+
+$('simulate').addEventListener('click', () => {
+  const now = Date.now();
+  window.postMessage(
+    {
+      channel: PAGE_CHANNEL,
+      type: 'completion',
+      payload: {
+        orgId: '00000000-0000-4000-8000-000000000000',
+        conversationId: '11111111-1111-4111-8111-111111111111',
+        kind: 'message',
+        model: 'claude-opus-4-1-20250805',
+        promptChars: 900,
+        attachmentChars: 0,
+        responseChars: 4200,
+        thinkingChars: 0,
+        toolChars: 0,
+        startedAt: now - 9_000,
+        finishedAt: now,
+      },
+    },
+    location.origin,
+  );
+});
+
+$('reseed').addEventListener('click', () => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('mockchrome:cu.')) localStorage.removeItem(k);
+  indexedDB.deleteDatabase('claude-usage');
+  seedData(true);
+  location.reload();
+});
+
+$('send').addEventListener('click', () => void sendFromComposer());
+$('stream').addEventListener('click', () => void sendFromComposer());
+
+$('long-chat').addEventListener('click', () => {
+  history.pushState({}, '', location.pathname.startsWith('/chat/') ? '/' : `/chat/${LONG_CHAT_ID}`);
+});
+
+$('break').addEventListener('click', async () => {
+  for (let i = 0; i < 3; i++) await send({ type: 'cu/limits-failed', reason: 'parse' });
+});
+
+$('cross').addEventListener('click', async () => {
+  const now = Date.now();
+  await send({
+    type: 'cu/limits',
+    snapshot: {
+      session: { utilization: 96, resetsAt: now + 25 * 60_000 },
+      weekly: { utilization: 74, resetsAt: now + 41 * 3_600_000 },
+      modelWeekly: [],
+      source: 'api',
+      fetchedAt: now,
+    },
+  });
+});
+
+document.addEventListener('mock-notification', (e) => {
+  const { title, message } = (e as CustomEvent<{ title: string; message: string }>).detail;
+  const el = document.createElement('div');
+  el.className = 'mock-note';
+  el.innerHTML = '<strong></strong><span></span>';
+  el.querySelector('strong')!.textContent = title;
+  el.querySelector('span')!.textContent = message;
+  $('notes').prepend(el);
+  setTimeout(() => el.remove(), 8_000);
+});
+
+$('collapse').addEventListener('click', () => document.querySelector('nav')!.classList.toggle('collapsed'));
+
+// Like React re-rendering the sidebar: the list is replaced wholesale, our row must come back.
+$('rerender').addEventListener('click', () => {
+  const list = $('navlist');
+  const fresh = list.cloneNode(true) as HTMLElement;
+  fresh.querySelectorAll('[data-cu-sidebar]').forEach((el) => el.remove());
+  list.replaceWith(fresh);
+});
+
+$('popup-toggle').addEventListener('click', () => {
+  $('popup-frame').classList.toggle('hidden');
+});
+
+document.addEventListener('mock-badge', (e) => {
+  $('badge').textContent = (e as CustomEvent<string>).detail || '—';
+});

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Usage — preview harness</title>
+    <style>
+      /* A rough stand-in for claude.ai's layout, only so the widget and the
+         cloned sidebar item have something realistic to sit in. */
+      :root { --bg: #faf9f5; --side: #f5f4ed; --ink: #141413; --ink2: #3d3d3a; --ink3: #73726c; --line: rgba(31,30,29,.12); --card: #fff; }
+      [data-mode='dark'] { --bg: #262624; --side: #1f1e1d; --ink: #faf9f5; --ink2: #c2c0b6; --ink3: #9c9a92; --line: rgba(222,220,209,.14); --card: #30302e; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); height: 100vh; display: flex; }
+      nav { width: 260px; background: var(--side); border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+      nav .brand { font: 600 18px Georgia, serif; padding: 6px 10px 14px; }
+      nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--ink2); text-decoration: none; }
+      nav a:hover { background: rgba(127,127,127,.1); color: var(--ink); }
+      nav a svg { width: 18px; height: 18px; flex-shrink: 0; }
+      nav .list { display: flex; flex-direction: column; gap: 1px; }
+      nav .row a span { white-space: nowrap; overflow: hidden; }
+      nav { overflow: hidden; }
+      nav.collapsed { width: 56px; }
+      nav.collapsed .row a span, nav.collapsed .brand, nav.collapsed .section, nav.collapsed .recent { display: none; }
+      nav .section { margin-top: 18px; padding: 0 10px 6px; font-size: 12px; color: var(--ink3); }
+      main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+      h1 { font: 400 38px Georgia, 'Times New Roman', serif; margin: 0; }
+      .composer { position: relative; }
+      .composer [contenteditable] { outline: none; min-height: 60px; white-space: pre-wrap; color: var(--ink); max-height: 200px; overflow: auto; font-size: 13px; }
+      .composer [contenteditable]:empty::before { content: attr(data-placeholder); color: var(--ink3); }
+      .composer .send { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; border-radius: 8px; border: 0; background: #c96442; color: #fff; cursor: pointer; }
+      #notes { position: fixed; left: 280px; top: 12px; display: flex; flex-direction: column; gap: 6px; width: 320px; }
+      .mock-note { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+      .composer { margin: 0; width: min(680px, 90%); min-height: 110px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; color: var(--ink3); box-shadow: 0 2px 12px rgba(0,0,0,.04); }
+      .tools { position: fixed; top: 12px; right: 12px; display: flex; gap: 6px; align-items: center; font-size: 12px; }
+      .tools button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+      .tools .badge { padding: 4px 8px; border-radius: 6px; background: #c96442; color: #fff; }
+      #popup-frame { position: fixed; top: 52px; right: 12px; width: 400px; height: 580px; border: 0; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="brand">Claude</div>
+      <!-- Rows wrapped like Claude's real sidebar (list > row wrapper > link > icon + label). -->
+      <div class="list" id="navlist">
+        <div class="row"><a href="/new"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z"/></svg><span>New</span></a></div>
+        <div class="row"><a href="/projects"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></svg><span>Projects</span></a></div>
+        <div class="row"><a href="/artifacts"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 4h5v5H4V4Zm7 0h5v5h-5V4ZM4 11h5v5H4v-5Zm7 0h5v5h-5v-5Z"/></svg><span>Artifacts</span></a></div>
+        <div class="row"><a href="/scheduled"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 1.5a.75.75 0 0 1 .75.75V10l1.8 1.8a.75.75 0 1 1-1.06 1.06l-2-2A.75.75 0 0 1 9.25 10V7.25A.75.75 0 0 1 10 6.5Z"/></svg><span>Scheduled</span></a></div>
+        <div class="row"><a href="/design"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a7 7 0 0 0 0 14c1 0 1.5-.6 1.5-1.4 0-.9-.7-1.2-.7-2 0-.8.6-1.3 1.5-1.3H14a3 3 0 0 0 3-3C17 5.8 13.9 3 10 3Z"/></svg><span>Design</span></a></div>
+        <div class="row"><a href="/customize"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 5h12v2H4V5Zm0 4h12v2H4V9Zm0 4h8v2H4v-2Z"/></svg><span>Customize</span></a></div>
+      </div>
+      <div class="section">Recents</div>
+      <a class="recent" href="/chat/33333333-3333-4333-8333-333333333333"><span>Inventory organization</span></a>
+      <a class="recent" href="/chat/aaaaaaaa-0000-4000-8000-000000000003"><span>Logo color palette</span></a>
+    </nav>
+    <main>
+      <h1>Good afternoon</h1>
+      <fieldset class="composer"><div contenteditable="true" class="ProseMirror" data-placeholder="How can I help you today?"></div><button id="send" class="send" title="Send">↑</button></fieldset>
+    </main>
+
+    <div class="tools">
+      <span>badge <span id="badge" class="badge">—</span></span>
+      <button id="theme">Toggle dark</button>
+      <button id="simulate">Simulate message</button>
+      <button id="long-chat">Long chat</button>
+      <button id="stream">Stream reply</button>
+      <button id="cross">Cross 95%</button>
+      <button id="break">Break limits</button>
+      <button id="reseed">Reseed</button>
+      <button id="popup-toggle">Popup</button>
+      <button id="collapse">Sidebar</button>
+      <button id="rerender">Re-render nav</button>
+    </div>
+    <div id="notes"></div>
+    <iframe id="popup-frame" class="hidden" src="./popup.html" title="Extension popup"></iframe>
+
+    <script type="module" src="./harness.ts"></script>
+  </body>
+</html>
