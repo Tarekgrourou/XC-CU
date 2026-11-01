@@ -46,8 +46,9 @@ export function weeklyPace(win: LimitWindow | null, now: number, windowMs = WEEK
   return { used, elapsed, status, delta, runsOutInMs, resetsAt: eff.resetsAt };
 }
 
-export const PACE_COPY: Record<PaceStatus, { label: string; detail: string; tone: 'caution' | 'good' | 'meter' }> = {
+/** Ahead is a warning (mustard); on and under pace are neutral progress. */
+export const PACE_COPY: Record<PaceStatus, { label: string; detail: string; tone: 'caution' | 'neutral' }> = {
   ahead: { label: 'Ahead of pace', detail: "You're using your weekly limit faster than the week is passing.", tone: 'caution' },
-  on: { label: 'On pace', detail: 'Usage is roughly in line with the week so far.', tone: 'good' },
-  under: { label: 'Under pace', detail: 'Plenty of headroom left for the rest of the week.', tone: 'good' },
+  on: { label: 'On pace', detail: 'Usage is roughly in line with the week so far.', tone: 'neutral' },
+  under: { label: 'Under pace', detail: 'Plenty of headroom left for the rest of the week.', tone: 'neutral' },
 };

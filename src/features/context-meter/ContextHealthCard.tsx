@@ -1,34 +1,47 @@
-import type { ReactNode } from 'react';
-import { formatCompact } from '../../shared/format';
-import { AlertIcon, CheckCircleIcon, CompressIcon, EyeIcon } from '../../ui/Icons';
-import { cx } from '../../ui/primitives';
-import { contextPressure, type Pressure, type PressureLevel } from './pressure';
+import { formatTokensOf } from '../../shared/format';
+import { AlertIcon, CircleIcon, CompressIcon, EyeIcon, InfoIcon } from '../../ui/Icons';
+import { buttonPrimary, buttonSecondary, cx } from '../../ui/primitives';
+import { contextInfoText, contextPressure, continueIsPrimary, type Pressure, type PressureLevel, type StatusTone } from './pressure';
 import type { ChatCost } from './useChatCost';
 
-export const TONE_BG: Record<Pressure['tone'], string> = {
-  good: 'bg-good',
+/** Neutral for progress, mustard for warning, red for critical — the same on every surface. */
+export const TONE_BG: Record<StatusTone, string> = {
+  neutral: 'bg-meter',
   caution: 'bg-caution',
-  accent: 'bg-accent',
   danger: 'bg-danger',
 };
-export const TONE_TEXT: Record<Pressure['tone'], string> = {
-  good: 'text-good',
+export const TONE_TEXT: Record<StatusTone, string> = {
+  neutral: 'text-ink-2',
   caution: 'text-caution',
-  accent: 'text-accent',
   danger: 'text-danger',
+};
+const TONE_CHIP: Record<StatusTone, string> = {
+  neutral: 'bg-line/10 text-ink-2',
+  caution: 'bg-caution/15 text-caution',
+  danger: 'bg-danger/15 text-danger',
 };
 
 /** Status is never color alone: each level has its own icon and label. */
 export function PressureIcon({ level, size = 16, className }: { level: PressureLevel; size?: number; className?: string }) {
-  const Icon = { healthy: CheckCircleIcon, monitor: EyeIcon, compress: CompressIcon, critical: AlertIcon }[level];
+  const Icon = { light: CircleIcon, growing: EyeIcon, heavy: CompressIcon, 'near-limit': AlertIcon }[level];
   return <Icon size={size} className={className} />;
+}
+
+/** "Light", "Growing", "Heavy" or "Near limit", with its icon. */
+export function StatusChip({ pressure }: { pressure: Pressure }) {
+  return (
+    <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium', TONE_CHIP[pressure.tone])}>
+      <PressureIcon level={pressure.level} size={12} />
+      {pressure.label}
+    </span>
+  );
 }
 
 /** Bar with ticks at the 50/75/90% boundaries. */
 export function PressureBar({ pressure }: { pressure: Pressure }) {
   return (
     <div
-      className="relative h-2 w-full overflow-hidden rounded-full bg-line/10"
+      className="relative h-1.5 w-full overflow-hidden rounded-full bg-line/10"
       role="meter"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -46,63 +59,65 @@ export function PressureBar({ pressure }: { pressure: Pressure }) {
   );
 }
 
-export function ContextHealthCard({
-  cost,
-  onCreateSummary,
-  footer,
-}: {
-  cost: ChatCost;
-  /** omitted when the compression feature is off; the button shows once context needs attention */
-  onCreateSummary?: () => void;
-  footer?: ReactNode;
-}) {
+/** The "what this number means" tooltip: estimate, what it excludes, which window is assumed. */
+export function ContextInfo({ cost }: { cost: ChatCost }) {
+  const text = contextInfoText(cost.window, cost.unmeasuredFiles);
+  return (
+    <span className="cursor-help text-ink-3 hover:text-ink" title={text} aria-label={text} role="img">
+      <InfoIcon size={13} />
+    </span>
+  );
+}
+
+/** Off a conversation page (new chat, project, settings…): one quiet line, nothing to measure yet. */
+export function NoChatContextCard({ kind }: { kind: 'new' | 'project' | 'other' }) {
+  return (
+    <p className="rounded-lg bg-surface-2 px-3 py-2 text-2xs text-ink-3" aria-label="Context">
+      {kind === 'new' ? 'New chat — context health appears after the first reply.' : 'Open a chat to see its context health.'}
+    </p>
+  );
+}
+
+/**
+ * Context for the open chat: status chip, "~144K / 200K", and one "Continue in new chat"
+ * button — the view's primary action only from Heavy upward, secondary below that.
+ */
+export function ContextHealthCard({ cost, onContinue }: { cost: ChatCost; onContinue?: () => void }) {
   if (cost.contextTokens === null) {
     return (
-      <section className="rounded-xl border border-line/10 bg-surface-2 p-3">
-        <h3 className="text-sm font-medium text-ink">Context</h3>
+      <section className="rounded-xl border border-line/10 bg-surface-2 p-3" aria-label="Context">
+        <h3 className="flex items-center justify-between text-xs font-medium text-ink-3">
+          Context <ContextInfo cost={cost} />
+        </h3>
         <p className="mt-1 text-2xs text-ink-3">Measuring this chat… send a message if this doesn't update.</p>
       </section>
     );
   }
-  const p = contextPressure(cost.contextTokens);
-  const urgent = p.level !== 'healthy';
+  const p = contextPressure(cost.contextTokens, cost.window.tokens);
   return (
-    <section className="space-y-2.5 rounded-xl border border-line/10 bg-surface-2 p-3" aria-label="Context health">
+    <section className="space-y-2 rounded-xl border border-line/10 bg-surface-2 p-3" aria-label="Context for this chat">
       <div className="flex items-center justify-between gap-2">
-        <h3 className={cx('flex items-center gap-1.5 text-sm font-semibold', TONE_TEXT[p.tone])}>
-          <PressureIcon level={p.level} />
-          {p.title}
-        </h3>
-        <span className="cu-num text-xs text-ink-2">{Math.round(p.pct)}% used</span>
+        <span className="flex items-center gap-2">
+          <h3 className="text-xs font-medium text-ink-3">Context</h3>
+          <StatusChip pressure={p} />
+        </span>
+        <ContextInfo cost={cost} />
       </div>
       <div className="cu-num text-base font-semibold text-ink">
-        {formatCompact(p.tokens)} <span className="text-sm font-normal text-ink-3">/ {formatCompact(p.max)} tokens</span>
+        {formatTokensOf(p.tokens, p.max)} <span className="text-xs font-normal text-ink-3">tokens</span>
       </div>
       <PressureBar pressure={p} />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-        <dt className="text-ink-3">Status</dt>
-        <dd className="text-ink">{p.status}</dd>
-        {p.recommendation && (
-          <>
-            <dt className="text-ink-3">Next</dt>
-            <dd className="text-ink">{p.recommendation}</dd>
-          </>
-        )}
-      </dl>
-      <p className="text-2xs text-ink-3">
-        Each reply re-reads <span className="cu-num">~{formatCompact(p.tokens)}</span> tokens
-        {cost.replies ? ` · ${cost.replies} repl${cost.replies === 1 ? 'y' : 'ies'} · ~${formatCompact(cost.totalTokens)} so far` : ''}
-      </p>
-      {onCreateSummary && urgent && (
-        <button
-          type="button"
-          onClick={onCreateSummary}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90"
-        >
-          <CompressIcon size={14} /> Create Summary
+      {p.recommendation && <p className={cx('text-2xs', TONE_TEXT[p.tone])}>{p.recommendation}</p>}
+      {cost.unmeasuredFiles > 0 && (
+        <p className="text-2xs text-ink-3">
+          + {cost.unmeasuredFiles} file{cost.unmeasuredFiles === 1 ? '' : 's'} not measured (images, PDFs)
+        </p>
+      )}
+      {onContinue && (
+        <button type="button" onClick={onContinue} className={cx('w-full', continueIsPrimary(p.level) ? buttonPrimary : buttonSecondary)}>
+          <CompressIcon size={14} /> Continue in new chat
         </button>
       )}
-      {footer}
     </section>
   );
 }

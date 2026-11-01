@@ -12,7 +12,7 @@ body {
 
 body {
   width: 400px;
-  height: 580px;
+  /* No fixed height: Chrome sizes the popup to its content (App caps it at 600px and scrolls inside). */
   overflow: hidden;
   background: rgb(var(--cu-surface-2));
 }

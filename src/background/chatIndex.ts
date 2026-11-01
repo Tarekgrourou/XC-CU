@@ -1,21 +1,33 @@
 /* Smart Chat Index + Auto Tagging, background side.
  * Content scripts report the chat list (titles only) and, for chats you open, a
  * capped text sample. The sample is tagged in memory and discarded — only the
- * derived category/topic/keywords/tags/project are stored. */
+ * derived category/topic/keywords/tags/collection and the chat's distinct terms
+ * (for document frequencies) are stored. */
 
 import { isOn } from '../features/registry';
-import { assignProject, buildCorpus, tagChat, UNSORTED } from '../features/tagging/tagger';
+import {
+  assignCollection,
+  buildCorpus,
+  enforceMinCollectionSize,
+  tagChat,
+  UNSORTED,
+  updateCorpus,
+  type Corpus,
+} from '../features/tagging/tagger';
 import { KEYS } from '../shared/constants';
 import { getSettings } from '../shared/storage';
 import type { ChatEdit, ChatListItem, ChatRecord, Settings } from '../shared/types';
-import { getAllChats, getChat, putChats } from './chatDb';
+import { getAllChats, getChat, getMeta, putChats, putMeta } from './chatDb';
 
 export interface AnalyzeRequest {
   id: string;
   title: string;
-  text: string;
+  /** one entry per message (user messages + first answer), capped */
+  parts: string[];
   claudeProjectId: string | null;
   claudeProjectName: string | null;
+  /** a background retry for an unreadable chat, not the user opening it */
+  retry?: boolean;
 }
 
 const MAX_TAG_LEN = 32;
@@ -24,6 +36,21 @@ const cleanTag = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ').slic
 /** Tell open UIs to re-query. */
 async function bump() {
   await chrome.storage.local.set({ [KEYS.indexVersion]: Date.now() });
+}
+
+/** Document frequencies across indexed chats, kept incrementally in IndexedDB `meta`. */
+const CORPUS_KEY = 'corpus';
+
+async function loadCorpus(all: ChatRecord[]): Promise<Corpus> {
+  const stored = await getMeta<Corpus>(CORPUS_KEY);
+  // First run after an upgrade: seed from the per-chat term sets we already have.
+  return stored ?? buildCorpus(all.flatMap((r) => (r.terms ? [r.terms] : [])));
+}
+
+/** The corpus as if `rec` weren't in it, so a chat's own words don't dilute their IDF. */
+function corpusWithout(corpus: Corpus, rec: ChatRecord): Corpus {
+  if (!rec.terms) return corpus;
+  return { ...updateCorpus(corpus, rec.terms, []), docs: Math.max(0, corpus.docs - 1) };
 }
 
 function blank(item: Pick<ChatListItem, 'id' | 'title'> & Partial<ChatListItem>): ChatRecord {
@@ -35,8 +62,9 @@ function blank(item: Pick<ChatListItem, 'id' | 'title'> & Partial<ChatListItem>)
     lastOpenedAt: null,
     claudeProjectId: item.claudeProjectId ?? null,
     claudeProjectName: item.claudeProjectName ?? null,
-    project: item.claudeProjectName || UNSORTED,
+    collection: UNSORTED,
     category: 'General',
+    categoryConfidence: 0,
     topic: '',
     tags: [],
     keywords: [],
@@ -46,25 +74,39 @@ function blank(item: Pick<ChatListItem, 'id' | 'title'> & Partial<ChatListItem>)
   };
 }
 
-/** Applies tagging to `rec` (respecting user edits) and places it in a project. */
-function analyze(rec: ChatRecord, text: string, from: 'title' | 'transcript', all: ChatRecord[], settings: Settings): ChatRecord[] {
+/** Applies tagging to `rec` (respecting user edits), updates `ctx.corpus` and places it in a collection. */
+function analyze(
+  rec: ChatRecord,
+  parts: string[],
+  from: 'title' | 'transcript',
+  all: ChatRecord[],
+  settings: Settings,
+  ctx: { corpus: Corpus },
+): ChatRecord[] {
   const changed: ChatRecord[] = [];
   if (isOn(settings, 'autoTagging')) {
-    const result = tagChat(rec.title, text, buildCorpus(all.filter((r) => r.id !== rec.id)));
+    const result = tagChat(rec.title, parts, corpusWithout(ctx.corpus, rec));
+    ctx.corpus = updateCorpus(ctx.corpus, rec.terms ?? null, result.terms);
+    rec.terms = result.terms;
     rec.keywords = result.keywords;
     rec.topic = result.topic;
-    if (!rec.edited.category) rec.category = result.category;
+    if (!rec.edited.category) {
+      rec.category = result.category.category;
+      rec.categoryConfidence = result.category.confidence;
+    }
     if (!rec.edited.tags) rec.tags = result.tags;
     rec.analyzedFrom = from;
     rec.analyzedAt = Date.now();
+    // No usable text: stays in Unsorted with no tags or category (result is empty), retried by Re-index.
+    rec.unreadable = !result.readable || undefined;
   }
-  if (!rec.edited.project) {
-    const decision = assignProject(rec, all);
-    rec.project = decision.project;
+  if (!rec.edited.collection) {
+    const decision = assignCollection(rec, all, { categoryFallback: settings.showCategories });
+    rec.collection = decision.collection;
     for (const id of decision.alsoAssign) {
       const peer = all.find((r) => r.id === id);
-      if (peer && !peer.edited.project) {
-        peer.project = decision.project;
+      if (peer && !peer.edited.collection) {
+        peer.collection = decision.collection;
         changed.push(peer);
       }
     }
@@ -80,6 +122,9 @@ export async function syncList(items: ChatListItem[]) {
   const byId = new Map(all.map((r) => [r.id, r]));
   const dirty = new Map<string, ChatRecord>();
 
+  // Loaded once per batch and updated per chat (no re-scan of the index).
+  const ctx = { corpus: await loadCorpus(all) };
+
   for (const item of items) {
     let rec = byId.get(item.id);
     const isNew = !rec;
@@ -90,7 +135,9 @@ export async function syncList(items: ChatListItem[]) {
     }
     const titleChanged = rec.title !== item.title && Boolean(item.title);
     const projectChanged = rec.claudeProjectName !== (item.claudeProjectName ?? null);
-    if (!isNew && !titleChanged && !projectChanged && rec.updatedAt === item.updatedAt) continue;
+    // e.g. after a migration, or an unreadable chat that now comes with a summary
+    const queued = (rec.analyzedFrom === 'none' || (rec.unreadable && Boolean(item.summary))) && isOn(settings, 'autoTagging');
+    if (!isNew && !titleChanged && !projectChanged && !queued && rec.updatedAt === item.updatedAt) continue;
 
     rec.title = item.title || rec.title;
     rec.updatedAt = item.updatedAt;
@@ -100,14 +147,16 @@ export async function syncList(items: ChatListItem[]) {
     dirty.set(rec.id, rec);
 
     // Title-level tagging for chats never opened; never downgrade a transcript analysis.
-    if (rec.analyzedFrom !== 'transcript' && (isNew || titleChanged || rec.analyzedFrom === 'none')) {
-      for (const r of analyze(rec, item.summary ?? '', 'title', all, settings)) dirty.set(r.id, r);
-    } else if (projectChanged && !rec.edited.project && rec.claudeProjectName) {
-      rec.project = rec.claudeProjectName;
+    if (rec.analyzedFrom !== 'transcript' && (isNew || titleChanged || queued)) {
+      for (const r of analyze(rec, item.summary ? [item.summary] : [], 'title', all, settings, ctx)) dirty.set(r.id, r);
+    } else if (projectChanged && !rec.edited.collection && rec.claudeProjectName) {
+      rec.collection = UNSORTED; // shown under its real Claude Project instead
     }
   }
 
+  for (const r of enforceMinCollectionSize(all)) dirty.set(r.id, r);
   await putChats([...dirty.values()]);
+  if (isOn(settings, 'autoTagging')) await putMeta(CORPUS_KEY, ctx.corpus);
   if (dirty.size) await bump();
 }
 
@@ -123,8 +172,12 @@ export async function analyzeChat(req: AnalyzeRequest) {
   rec.title = req.title || rec.title;
   rec.claudeProjectId = req.claudeProjectId;
   rec.claudeProjectName = req.claudeProjectName;
-  rec.lastOpenedAt = Date.now();
-  await putChats(analyze(rec, req.text.slice(0, 20_000), 'transcript', all, settings));
+  if (!req.retry) rec.lastOpenedAt = Date.now();
+  const ctx = { corpus: await loadCorpus(all) };
+  const changed = new Map(analyze(rec, req.parts, 'transcript', all, settings, ctx).map((r) => [r.id, r]));
+  for (const r of enforceMinCollectionSize(all)) changed.set(r.id, r);
+  await putChats([...changed.values()]);
+  if (isOn(settings, 'autoTagging')) await putMeta(CORPUS_KEY, ctx.corpus);
   await bump();
 }
 
@@ -137,11 +190,13 @@ export async function markOpened(id: string) {
 }
 
 export async function editChat(edit: ChatEdit) {
-  if (edit.op === 'rename-project') {
+  if (edit.op === 'rename-collection') {
     const to = edit.to.trim();
     if (!to || to === edit.from) return;
     const all = await getAllChats();
-    const moved = all.filter((r) => r.project === edit.from).map((r) => ({ ...r, project: to, edited: { ...r.edited, project: true } }));
+    const moved = all
+      .filter((r) => r.collection === edit.from)
+      .map((r) => ({ ...r, collection: to, edited: { ...r.edited, collection: true }, userEdited: true }));
     await putChats(moved);
     await bump();
     return;
@@ -162,15 +217,17 @@ export async function editChat(edit: ChatEdit) {
       break;
     case 'set-category':
       rec.category = edit.category;
+      rec.categoryConfidence = 1;
       rec.edited.category = true;
       break;
-    case 'set-project': {
-      const project = edit.project.trim() || UNSORTED;
-      rec.project = project;
-      rec.edited.project = project !== UNSORTED;
+    case 'set-collection': {
+      const collection = edit.collection.trim() || UNSORTED;
+      rec.collection = collection;
+      rec.edited.collection = collection !== UNSORTED;
       break;
     }
   }
+  rec.userEdited = true;
   await putChats([rec]);
   await bump();
 }

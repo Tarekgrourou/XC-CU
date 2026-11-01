@@ -119,6 +119,14 @@ export const DragIcon = (p: P) => (
   </Base>
 );
 
+/** A quarter-filled ring: "Light" context use. */
+export const CircleIcon = (p: P) => (
+  <Base {...p}>
+    <circle cx="8" cy="8" r="5.8" />
+    <path d="M8 2.2A5.8 5.8 0 0 1 13.8 8H8V2.2Z" fill="currentColor" stroke="none" />
+  </Base>
+);
+
 export const CheckCircleIcon = (p: P) => (
   <Base {...p}>
     <circle cx="8" cy="8" r="5.8" />
@@ -174,6 +182,14 @@ export const FolderIcon = (p: P) => (
   </Base>
 );
 
+/** A real Claude Project (box). Collections use FolderIcon, so the two never look alike. */
+export const ProjectIcon = (p: P) => (
+  <Base {...p}>
+    <path d="m8 2.2 5.3 2.7v6.2L8 13.8l-5.3-2.7V4.9L8 2.2Z" />
+    <path d="M2.9 5 8 7.6 13.1 5M8 7.6v6" />
+  </Base>
+);
+
 export const ChevronRightIcon = (p: P) => (
   <Base {...p}>
     <path d="m6 4 4 4-4 4" />
@@ -186,7 +202,7 @@ export const SparkIcon = (p: P) => (
   </Base>
 );
 
-/** Heartbeat line — the Usage Monitor sidebar row. */
+/** Heartbeat line — the product row in the sidebar. */
 export const PulseIcon = (p: P) => (
   <Base {...p}>
     <path d="M1.8 8.2h2.6l1.6-3.6 2.5 7 1.9-4.6.9 1.2h2.9" />
@@ -199,5 +215,13 @@ export const IndexIcon = (p: P) => (
     <path d="M2.5 4h9M2.5 8h4.5M2.5 12h3.5" />
     <circle cx="10.6" cy="10.2" r="2.3" />
     <path d="m12.3 11.9 1.7 1.7" />
+  </Base>
+);
+
+export const InfoIcon = (p: P) => (
+  <Base {...p}>
+    <circle cx="8" cy="8" r="5.8" />
+    <path d="M8 7.3v3.6" />
+    <circle cx="8" cy="5.1" r="0.6" fill="currentColor" stroke="none" />
   </Base>
 );

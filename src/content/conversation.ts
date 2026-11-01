@@ -8,46 +8,73 @@
  * after each reply) its real size replaces the estimate; only the count is kept. */
 
 import { KEYS } from '../shared/constants';
+import { parseRoute, type Route } from '../shared/scope';
 import { extensionAlive, sendToBackground } from '../shared/messaging';
 import type { ConversationMeta } from '../shared/types';
 import { bus } from './bus';
 import { cachedTranscript, loadTranscript } from './transcriptCache';
 
-const CHAT_PATH_RE = /^\/chat\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
-
-export function currentConversationId(): string | null {
-  return CHAT_PATH_RE.exec(location.pathname)?.[1] ?? null;
+export function currentRoute(): Route {
+  return parseRoute(location.pathname);
 }
 
-type Listener = (id: string | null) => void;
-const listeners = new Set<Listener>();
-let current = currentConversationId();
+export function currentConversationId(): string | null {
+  return currentRoute().conversationId;
+}
+
+type RouteListener = (route: Route) => void;
+const listeners = new Set<RouteListener>();
+let current: Route = currentRoute();
 let timer = 0;
 
 function check() {
-  const id = currentConversationId();
-  if (id === current) return;
-  current = id;
-  listeners.forEach((fn) => fn(id));
+  const route = currentRoute();
+  if (route.path === current.path) return;
+  current = route;
+  listeners.forEach((fn) => fn(route));
 }
 
-/** Claude is a SPA, so poll the path (cheap) rather than patching history APIs. One poller for all subscribers. */
-export function watchConversation(onChange: Listener): () => void {
-  if (!timer) current = currentConversationId(); // nobody was watching, so `current` may be stale
-  listeners.add(onChange);
-  onChange(current);
+/**
+ * Re-reads the URL now. Called for every same-document navigation the page-world
+ * script reports (pushState/replaceState/popstate), so per-chat state resets at
+ * once instead of on the next poll.
+ */
+export function checkRouteNow() {
+  check();
+}
+
+type NavigationLike = { addEventListener(t: string, fn: () => void): void; removeEventListener(t: string, fn: () => void): void };
+
+/** One watcher for all subscribers: Navigation API events, plus a 1 s poll as the safety net. */
+export function watchRoute(onChange: RouteListener): () => void {
+  const nav = (window as unknown as { navigation?: NavigationLike }).navigation;
   if (!timer) {
+    current = currentRoute(); // nobody was watching, so `current` may be stale
     timer = window.setInterval(check, 1_000);
     window.addEventListener('popstate', check);
+    nav?.addEventListener('currententrychange', check);
   }
+  listeners.add(onChange);
+  onChange(current);
   return () => {
     listeners.delete(onChange);
     if (!listeners.size) {
       window.clearInterval(timer);
       window.removeEventListener('popstate', check);
+      nav?.removeEventListener('currententrychange', check);
       timer = 0;
     }
   };
+}
+
+/** Like watchRoute, but only fires when the conversation id changes. */
+export function watchConversation(onChange: (id: string | null) => void): () => void {
+  let last: string | null | undefined;
+  return watchRoute((route) => {
+    if (route.conversationId === last) return;
+    last = route.conversationId;
+    onChange(route.conversationId);
+  });
 }
 
 /**
@@ -74,7 +101,13 @@ export function syncSizeOnTranscript(): () => void {
   return bus.on('transcript', ({ conversationId }) => {
     const t = cachedTranscript(conversationId);
     if (t && t.chars > 0 && extensionAlive()) {
-      void sendToBackground({ type: 'cu/seed-conversation', conversationId, contextChars: t.chars });
+      void sendToBackground({
+        type: 'cu/seed-conversation',
+        conversationId,
+        contextTokens: t.tokens,
+        model: t.model,
+        unmeasuredFiles: t.unmeasuredFiles,
+      });
     }
   });
 }

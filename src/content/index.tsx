@@ -7,6 +7,7 @@
 
 import { createRoot } from 'react-dom/client';
 import css from '../styles/content.css?inline';
+import { settleInterruptedBackfill } from '../features/chat-index/backfill';
 import { indexOpenChat, startIndexSync } from '../features/chat-index/sync';
 import { startSnapshotCapture } from '../features/compression/capture';
 import { isOn } from '../features/registry';
@@ -17,8 +18,8 @@ import { getSettings, normalizeSettings } from '../shared/storage';
 import type { CompletionReport, FeatureId, Settings } from '../shared/types';
 import { bus } from './bus';
 import { flushComposerQueue, setSidebarHost } from './claudeDom';
-import { currentConversationId, measureConversation, syncSizeOnTranscript, watchConversation } from './conversation';
-import { loadTranscript } from './transcriptCache';
+import { checkRouteNow, measureConversation, syncSizeOnTranscript, watchConversation } from './conversation';
+import { noteModel, scheduleTurnCheck } from './turns';
 import { refreshLimits, refreshSoon, setOrgId, startPolling } from './usageSync';
 import { SidebarRows } from './SidebarRows';
 import { Widget } from './Widget';
@@ -44,9 +45,26 @@ function toReport(p: Record<string, unknown>): CompletionReport | null {
     responseChars: num(p.responseChars),
     thinkingChars: num(p.thinkingChars),
     toolChars: num(p.toolChars),
+    promptTokens: num(p.promptTokens),
+    attachmentTokens: num(p.attachmentTokens),
+    responseTokens: num(p.responseTokens),
+    thinkingTokens: num(p.thinkingTokens),
+    toolTokens: num(p.toolTokens),
+    unmeasuredFiles: num(p.unmeasuredFiles),
     startedAt: num(p.startedAt) || Date.now(),
     finishedAt: num(p.finishedAt) || Date.now(),
   };
+}
+
+/**
+ * A reply finished streaming in `conversationId`: record finished replies from the conversation
+ * (it also re-measures the open chat, since the transcript reload notifies its listeners),
+ * and refresh limits.
+ */
+function settled(conversationId: string, streamEndedAt: number | null = null) {
+  scheduleTurnCheck(conversationId, streamEndedAt);
+  refreshSoon();
+  bus.emit('completion', { conversationId });
 }
 
 window.addEventListener('message', (e: MessageEvent) => {
@@ -56,17 +74,30 @@ window.addEventListener('message', (e: MessageEvent) => {
     case 'org':
       setOrgId(payload);
       break;
+    case 'navigate':
+      // Same-document navigation (pushState/replaceState/popstate): re-key per-chat state now.
+      checkRouteNow();
+      break;
     case 'completion': {
+      // Old REST transport: the stream told us the model; the reply itself is recorded from the
+      // conversation (content/turns.ts), the same single path as the RPC transport below.
       const report = payload && typeof payload === 'object' ? toReport(payload as Record<string, unknown>) : null;
       if (!report) return;
       setOrgId(report.orgId);
-      void sendToBackground({ type: 'cu/track', report });
-      refreshSoon();
-      bus.emit('completion', { conversationId: report.conversationId });
-      // The open chat changed: re-read it for its true size, the analyzer, snapshots and tags.
-      if (report.conversationId === currentConversationId()) {
-        window.setTimeout(() => void loadTranscript(report.conversationId, { force: true }), 1_500);
-      }
+      noteModel(report.conversationId, report.model);
+      settled(report.conversationId, report.finishedAt);
+      break;
+    }
+    case 'turn-model': {
+      // RPC timeline: the model the conversation is replying with, seen while it streams.
+      const p = payload as { conversationId?: unknown; model?: unknown } | null;
+      if (typeof p?.conversationId === 'string' && typeof p.model === 'string') noteModel(p.conversationId, p.model);
+      break;
+    }
+    case 'turn-settled': {
+      // RPC timeline: a turn stopped streaming (finished, stopped, or paused on a tool).
+      const p = payload as { conversationId?: unknown } | null;
+      if (typeof p?.conversationId === 'string') settled(p.conversationId);
       break;
     }
     case 'stream': {
@@ -114,6 +145,8 @@ function mountWidget() {
   if (document.getElementById(HOST_ID)) return;
   const host = document.createElement('div');
   host.id = HOST_ID;
+  // Lets page-geometry checks (claudeDom.watchRightPanel) ignore our own floating UI.
+  host.setAttribute('data-cu-root', '');
   const shadow = host.attachShadow({ mode: 'open' });
   applyStyles(shadow);
   const mount = document.createElement('div');
@@ -150,8 +183,8 @@ function getSidebarHost(): HTMLElement {
 }
 
 function applySidebar() {
-  // Which rows show is decided inside SidebarRows; here we only decide whether the host exists.
-  setSidebarHost(settings.showSidebarItem || isOn(settings, 'chatIndex') ? getSidebarHost() : null);
+  // One row: the product name (opens the panel) with the chat index button inside it.
+  setSidebarHost(settings.showSidebarItem ? getSidebarHost() : null);
 }
 
 async function boot() {
@@ -164,6 +197,7 @@ async function boot() {
   startPolling();
   applySidebar();
   startIndexSync(() => settings);
+  void settleInterruptedBackfill();
   startSnapshotCapture();
   syncSizeOnTranscript();
   flushComposerQueue();

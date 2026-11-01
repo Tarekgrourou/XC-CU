@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles/options.css';
 import { useDocumentTheme, useStore } from '../ui/hooks';
+import { BRAND, STRINGS } from '../shared/brand';
 import { GaugeIcon } from '../ui/Icons';
 import { SettingsView } from '../ui/SettingsView';
 
@@ -22,8 +23,8 @@ function Options() {
           <GaugeIcon size={20} strokeWidth={1.7} />
         </span>
         <div>
-          <h1 className="text-xl font-semibold text-ink">Claude Usage settings</h1>
-          <p className="text-xs text-ink-3">Changes apply instantly to every open claude.ai tab.</p>
+          <h1 className="text-xl font-semibold text-ink">{STRINGS.settingsTitle}</h1>
+          <p className="text-xs text-ink-3">Changes apply instantly to every open claude.ai tab. {BRAND.disclaimer}.</p>
         </div>
       </header>
       {state ? <SettingsView state={state} onToast={setToast} /> : null}

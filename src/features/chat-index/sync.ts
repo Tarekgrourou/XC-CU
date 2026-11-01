@@ -53,11 +53,18 @@ export async function syncChatList(): Promise<boolean> {
   }
 }
 
-/** Sample for tagging: every user message plus Claude's first answer, capped. */
-function sampleText(t: NonNullable<Awaited<ReturnType<typeof loadTranscript>>>): string {
+/** Sample for tagging: every user message plus Claude's first answer, one entry per message, capped. */
+export function sampleParts(t: NonNullable<Awaited<ReturnType<typeof loadTranscript>>>): string[] {
   const firstAnswer = t.messages.find((m) => m.role === 'assistant');
-  const parts = [...t.messages.filter((m) => m.role === 'user').map((m) => m.text), firstAnswer?.text ?? ''];
-  return parts.join('\n\n').slice(0, 20_000);
+  const parts = [...t.messages.filter((m) => m.role === 'user').map((m) => m.text), firstAnswer?.text ?? ''].filter(Boolean);
+  const out: string[] = [];
+  let budget = 20_000;
+  for (const p of parts) {
+    if (budget <= 0) break;
+    out.push(p.slice(0, budget));
+    budget -= p.length;
+  }
+  return out;
 }
 
 export async function indexOpenChat(id: string, settings: Settings) {
@@ -69,8 +76,33 @@ export async function indexOpenChat(id: string, settings: Settings) {
   }
   await sendToBackground({
     type: 'cu/index/analyze',
-    chat: { id, title: t.title, text: sampleText(t), claudeProjectId: t.claudeProjectId, claudeProjectName: t.claudeProjectName },
+    chat: { id, title: t.title, parts: sampleParts(t), claudeProjectId: t.claudeProjectId, claudeProjectName: t.claudeProjectName },
   });
+}
+
+export const RETRY_DELAY_MS = 1_500;
+
+/**
+ * Re-reads chats the index couldn't analyze ("unreadable") from claude.ai, one every 1.5 s,
+ * and re-tags those that now have text. Returns how many became readable. `onProgress(done, total)`.
+ */
+export async function retryUnreadable(ids: string[], onProgress?: (done: number, total: number) => void): Promise<number> {
+  let fixed = 0;
+  for (let i = 0; i < ids.length; i++) {
+    if (!extensionAlive()) break;
+    if (i > 0) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    const t = await loadTranscript(ids[i], { force: true });
+    if (t) {
+      const parts = sampleParts(t);
+      await sendToBackground({
+        type: 'cu/index/analyze',
+        chat: { id: ids[i], title: t.title, parts, claudeProjectId: t.claudeProjectId, claudeProjectName: t.claudeProjectName, retry: true },
+      });
+      if (parts.length) fixed += 1;
+    }
+    onProgress?.(i + 1, ids.length);
+  }
+  return fixed;
 }
 
 const SYNC_EVERY_MS = 15 * 60_000;

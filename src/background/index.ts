@@ -2,9 +2,9 @@
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
 import {
+  BADGE_COLORS,
   DANGER_AT,
   DAY,
-  DEFAULT_SETTINGS,
   KEYS,
   MAX_CONVERSATIONS,
   MAX_EVENTS,
@@ -12,8 +12,10 @@ import {
   RETENTION_DAYS,
   WARN_AT,
 } from '../shared/constants';
+import { isOn } from '../features/registry';
 import { effectiveWindow, mergeLimits } from '../shared/limits';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
+import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
 import { familyOf } from '../shared/models';
 import { clearUsageData, getSettings, normalizeHealth, normalizeSettings } from '../shared/storage';
 import type {
@@ -25,6 +27,9 @@ import type {
   SyncHealth,
   UsageEvent,
 } from '../shared/types';
+import { completeWithLimits, recordReply, resetCalibration } from './calibration';
+import { recordSeenReply } from './diagnostics';
+import { insertByTime, isDuplicate } from './events';
 import { clearAll, getChat, getSnapshot, putSnapshot } from './chatDb';
 import { analyzeChat, editChat, markOpened, queryChats, syncList } from './chatIndex';
 import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
@@ -76,57 +81,86 @@ const streamResult = (ok: boolean) =>
 // ---- tracking ----------------------------------------------------------------
 
 async function track(report: CompletionReport) {
-  // A completion whose stream yielded nothing we could parse: either the user
-  // stopped instantly, or Claude changed its stream format. Repeats mean the latter.
-  const parsed = report.responseChars + report.thinkingChars + report.toolChars > 0;
+  // A report with a message id comes from the conversation itself (content/turns.ts): the reply
+  // exists, even if it was stopped before its first token. Older stream-only reports are checked
+  // for content: an empty one means the user stopped instantly, or the stream format changed.
+  const parsed = Boolean(report.messageId) || report.responseChars + report.thinkingChars + report.toolChars > 0;
   await streamResult(parsed);
-  if (!parsed) return;
+  const seen = { at: report.finishedAt, model: report.model };
+  if (!parsed) return recordSeenReply({ ...seen, outcome: 'not-readable' });
 
   const settings = await getSettings();
-  if (!settings.trackingEnabled) return;
+  if (!settings.trackingEnabled) return recordSeenReply({ ...seen, outcome: 'paused' });
 
-  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations]);
+  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations, KEYS.limits]);
   const events: UsageEvent[] = raw[KEYS.events] ?? [];
+  // Each reply once: two tabs on the same chat, or a re-check, report the same message id.
+  if (report.messageId && isDuplicate(events, report.messageId)) return;
+  await recordSeenReply({ ...seen, outcome: 'tracked' });
+  const previousReplyAt = events.length ? events[events.length - 1].ts : null;
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
-  const cpt = Math.max(1, settings.charsPerToken || DEFAULT_SETTINGS.charsPerToken);
   const family = familyOf(report.model);
   const now = report.finishedAt;
-
-  const conv: ConversationMeta = conversations[report.conversationId] ?? {
+  const prev = conversations[report.conversationId];
+  const conv: ConversationMeta = prev ?? {
     id: report.conversationId,
     firstSeen: report.startedAt,
     lastSeen: now,
     messages: 0,
-    contextChars: 0,
-    lastResponseChars: 0,
+    contextTokens: 0,
+    lastResponseTokens: 0,
     family,
   };
+  const context = conversationContextTokens(conv) ?? 0;
+  const lastResponse = conv.lastResponseTokens ?? tokensFromChars(conv.lastResponseChars ?? 0);
 
   // Each turn re-sends the whole visible transcript, so input ≈ history + new prompt.
   // A retry replaces the previous answer rather than extending the transcript.
-  const history = report.kind === 'retry' ? Math.max(0, conv.contextChars - conv.lastResponseChars) : conv.contextChars;
-  const inputChars = history + report.promptChars + report.attachmentChars + report.toolChars;
-  const outputChars = report.responseChars + report.thinkingChars;
+  // All figures are script-aware estimates made in the page (shared/estimate.ts).
+  // Transcript-backed reports carry the measured context directly (it already includes the prompt).
+  const history =
+    report.contextTokens !== undefined
+      ? Math.max(0, report.contextTokens - report.promptTokens)
+      : report.kind === 'retry'
+        ? Math.max(0, context - lastResponse)
+        : context;
+  const inputTokens = report.contextTokens ?? history + report.promptTokens + report.attachmentTokens + report.toolTokens;
+  const outputTokens = report.responseTokens + report.thinkingTokens;
 
-  events.push({
+  if (isOn(settings, 'replyForecast')) {
+    recordReply({
+      startedAt: report.startedAt,
+      finishedAt: now,
+      family,
+      contextTokens: inputTokens,
+      outputTokens,
+      limits: raw[KEYS.limits] ?? null,
+      previousReplyAt,
+    });
+  }
+
+  insertByTime(events, {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     ts: now,
     conversationId: report.conversationId,
     model: report.model || 'unknown',
     family,
-    inputTokens: Math.round(inputChars / cpt),
-    outputTokens: Math.round(outputChars / cpt),
+    inputTokens,
+    outputTokens,
     durationMs: Math.max(0, report.finishedAt - report.startedAt),
     kind: report.kind,
+    ...(report.messageId ? { messageId: report.messageId } : {}),
   });
 
   conversations[report.conversationId] = {
-    ...conv,
+    ...withoutLegacy(conv),
     lastSeen: now,
     messages: conv.messages + 1,
-    contextChars: history + report.promptChars + report.attachmentChars + report.toolChars + report.responseChars,
-    lastResponseChars: report.responseChars,
+    contextTokens: inputTokens + report.responseTokens,
+    lastResponseTokens: report.responseTokens,
     family,
+    model: report.model || conv.model,
+    unmeasuredFiles: (conv.unmeasuredFiles ?? 0) + report.unmeasuredFiles,
   };
 
   await chrome.storage.local.set({
@@ -140,15 +174,34 @@ async function track(report: CompletionReport) {
  * That is the ground truth — it also corrects drift from edits and retries, which the
  * observed-turns estimate can't see.
  */
-async function seedConversation(id: string, contextChars: number) {
+/** Drops the v1.0/1.1 character fields once a record has token figures. */
+function withoutLegacy(c: ConversationMeta): ConversationMeta {
+  const { contextChars, lastResponseChars, ...rest } = c;
+  return {
+    ...rest,
+    contextTokens: conversationContextTokens(c) ?? 0,
+    lastResponseTokens: rest.lastResponseTokens ?? tokensFromChars(lastResponseChars ?? 0),
+  };
+}
+
+async function seedConversation(id: string, m: { contextTokens: number; model: string | null; unmeasuredFiles: number }) {
   const raw = await chrome.storage.local.get(KEYS.conversations);
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
   const existing = conversations[id];
-  if (existing?.seeded && existing.contextChars === contextChars) return;
+  const model = existing?.model || m.model || undefined;
+  if (
+    existing?.seeded &&
+    existing.contextTokens === m.contextTokens &&
+    existing.unmeasuredFiles === m.unmeasuredFiles &&
+    existing.model === model
+  ) {
+    return;
+  }
   const now = Date.now();
-  conversations[id] = existing
-    ? { ...existing, contextChars, seeded: true }
-    : { id, firstSeen: now, lastSeen: now, messages: 0, contextChars, lastResponseChars: 0, family: 'other', seeded: true };
+  const base: ConversationMeta = existing
+    ? withoutLegacy(existing)
+    : { id, firstSeen: now, lastSeen: now, messages: 0, contextTokens: 0, lastResponseTokens: 0, family: familyOf(model) };
+  conversations[id] = { ...base, contextTokens: m.contextTokens, unmeasuredFiles: m.unmeasuredFiles, model, seeded: true };
   await chrome.storage.local.set({ [KEYS.conversations]: pruneConversations(conversations) });
 }
 
@@ -186,6 +239,7 @@ async function saveLimits(snapshot: LimitsSnapshot) {
     [KEYS.limitHistory]: history.length > MAX_LIMIT_SAMPLES ? history.slice(-MAX_LIMIT_SAMPLES) : history,
   });
   if (snapshot.source === 'api') await limitsOk();
+  if (isOn(await getSettings(), 'replyForecast')) await completeWithLimits(merged).catch(() => undefined);
   await updateBadge();
   await checkThresholds(merged);
 }
@@ -202,7 +256,8 @@ async function updateBadge() {
     return;
   }
   const pct = Math.round(session.utilization);
-  const color = pct >= DANGER_AT ? '#B53324' : pct >= WARN_AT ? '#C96442' : '#3D3D3A';
+  // Same colour meanings as the UI tokens: neutral progress, mustard warning, red critical.
+  const color = pct >= DANGER_AT ? BADGE_COLORS.danger : pct >= WARN_AT ? BADGE_COLORS.caution : BADGE_COLORS.neutral;
   await chrome.action.setBadgeBackgroundColor({ color });
   await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
   await chrome.action.setBadgeText({ text: `${pct}%` });
@@ -247,14 +302,19 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       serial(() => limitsFailed(msg.reason, msg.status)).then(() => sendResponse({ ok: true }));
       return true;
     case 'cu/seed-conversation':
-      serial(() => seedConversation(msg.conversationId, Math.max(0, msg.contextChars))).then(() =>
+      serial(() =>
+        seedConversation(msg.conversationId, {
+          contextTokens: Math.max(0, Math.round(msg.contextTokens)),
+          model: typeof msg.model === 'string' ? msg.model.slice(0, 100) : null,
+          unmeasuredFiles: Math.max(0, Math.round(msg.unmeasuredFiles)),
+        }),
+      ).then(() =>
         sendResponse({ ok: true }),
       );
       return true;
     case 'cu/test-notification':
-      testNotification();
-      sendResponse({ ok: true });
-      return false;
+      testNotification().then(sendResponse, (e) => sendResponse({ at: Date.now(), kind: 'test', ok: false, error: String(e) }));
+      return true;
     case 'cu/index/sync-list':
       serial(() => syncList(msg.items)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
@@ -278,6 +338,9 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       return true;
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
+      return true;
+    case 'cu/calibration/reset':
+      serial(resetCalibration).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
     case 'cu/clear':
       serial(async () => {

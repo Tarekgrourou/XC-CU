@@ -5,9 +5,11 @@ import type { WidgetView } from '../shared/types';
 export interface BusEvents {
   /** open the floating panel on a tab (sidebar row, background request) */
   'open-panel': { view: WidgetView };
+  /** the sidebar row: open the panel, or close it if it's already open */
+  'toggle-panel': void;
   'open-index': void;
-  /** open the compression dialog for the current chat */
-  'open-compress': void;
+  /** open "Continue in new chat" for the current chat */
+  'open-continue': void;
   /** Claude started/finished streaming a reply (Focus Mode) */
   stream: { state: 'start' | 'end'; conversationId: string };
   /** a completion finished and was reported */

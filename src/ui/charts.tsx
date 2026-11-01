@@ -4,8 +4,8 @@
 
 import { useMemo, useState } from 'react';
 import { formatCompact, formatDay } from '../shared/format';
-import { FAMILIES, FAMILY_COLOR, FAMILY_LABEL } from '../shared/models';
-import type { DayBucket } from '../shared/stats';
+import { familyColor, familyLabel } from '../shared/models';
+import { familiesIn, type DayBucket } from '../shared/stats';
 import type { ModelFamily } from '../shared/types';
 import { Swatch, Tooltip } from './primitives';
 
@@ -30,7 +30,7 @@ function topRounded(x: number, y: number, w: number, h: number, r: number): stri
 
 export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; width: number; height?: number }) {
   const [hover, setHover] = useState<number | null>(null);
-  const pad = { l: 28, r: 4, t: 8, b: 18 };
+  const pad = { l: 34, r: 4, t: 8, b: 24 };
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
   const max = niceMax(Math.max(...data.map((d) => d.messages)));
@@ -39,10 +39,11 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
   const y = (v: number) => pad.t + innerH - (v / max) * innerH;
   const labelIdx = new Set([0, Math.floor((data.length - 1) / 2), data.length - 1]);
   const h = hover !== null ? data[hover] : null;
+  const families = useMemo(() => familiesIn(data), [data]);
 
   return (
     <div className="relative">
-      <svg width={width} height={height} role="img" aria-label="Messages per day by model" onMouseLeave={() => setHover(null)}>
+      <svg width={width} height={height} overflow="visible" role="img" aria-label="Messages per day by model" onMouseLeave={() => setHover(null)}>
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
             <line x1={pad.l} x2={width - pad.r} y1={y(max * f)} y2={y(max * f)} stroke={GRID} />
@@ -54,7 +55,7 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
         {data.map((d, i) => {
           const x = pad.l + i * slot + (slot - barW) / 2;
           let acc = 0;
-          const present = FAMILIES.filter((f) => d.byFamily[f] > 0);
+          const present = families.filter((f) => (d.byFamily[f] ?? 0) > 0);
           return (
             <g key={d.key} opacity={hover === null || hover === i ? 1 : 0.45} className="transition-opacity duration-150">
               {present.map((f, k) => {
@@ -66,9 +67,9 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
                 const gap = isTop ? 0 : 2;
                 const hgt = Math.max(0, y0 - y1 - gap);
                 return isTop ? (
-                  <path key={f} d={topRounded(x, y1, barW, y0 - y1, 3)} fill={FAMILY_COLOR[f]} />
+                  <path key={f} d={topRounded(x, y1, barW, y0 - y1, 3)} fill={familyColor(f)} />
                 ) : (
-                  <rect key={f} x={x} y={y1 + gap} width={barW} height={hgt} fill={FAMILY_COLOR[f]} />
+                  <rect key={f} x={x} y={y1 + gap} width={barW} height={hgt} fill={familyColor(f)} />
                 );
               })}
               {/* hit target: the whole column, bigger than the mark */}
@@ -82,7 +83,7 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
             <text
               key={d.key}
               x={pad.l + i * slot + slot / 2}
-              y={height - 4}
+              y={height - 7}
               textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'}
               fontSize="9.5"
               fill={AXIS}
@@ -101,9 +102,9 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
           <div className="mb-0.5 font-medium">
             {formatDay(h.ts, { weekday: 'short', month: 'short', day: 'numeric' })} · {h.messages} msg
           </div>
-          {FAMILIES.filter((f) => h.byFamily[f] > 0).map((f) => (
+          {families.filter((f) => (h.byFamily[f] ?? 0) > 0).map((f) => (
             <div key={f} className="flex items-center gap-1.5 opacity-90">
-              <Swatch family={f} /> {FAMILY_LABEL[f]} {h.byFamily[f]}
+              <Swatch family={f} /> {familyLabel(f)} {h.byFamily[f]}
             </div>
           ))}
         </Tooltip>
@@ -141,7 +142,7 @@ export function LineChart({
   xDomain?: [number, number];
 }) {
   const [hoverX, setHoverX] = useState<number | null>(null);
-  const pad = { l: 32, r: 6, t: 8, b: 18 };
+  const pad = { l: 40, r: 6, t: 8, b: 24 };
   const innerW = width - pad.l - pad.r;
   const innerH = height - pad.t - pad.b;
 
@@ -194,6 +195,7 @@ export function LineChart({
       <svg
         width={width}
         height={height}
+        overflow="visible"
         role="img"
         aria-label={series.map((s) => s.label).join(', ')}
         onMouseMove={(e) => {
@@ -217,7 +219,7 @@ export function LineChart({
           </g>
         ))}
         {[x0, x1].map((x, i) => (
-          <text key={i} x={sx(x)} y={height - 4} textAnchor={i === 0 ? 'start' : 'end'} fontSize="9.5" fill={AXIS}>
+          <text key={i} x={sx(x)} y={height - 7} textAnchor={i === 0 ? 'start' : 'end'} fontSize="9.5" fill={AXIS}>
             {formatX(x)}
           </text>
         ))}
@@ -257,27 +259,34 @@ export function LineChart({
 
 // ---- donut ------------------------------------------------------------------------
 
+/** Extra stroke width of the hovered donut segment. */
+const HOVER_GROW = 3;
+
 export function Donut({
   items,
   size = 132,
   thickness = 16,
   centerLabel,
+  period,
 }: {
   items: Array<{ family: ModelFamily; value: number }>;
   size?: number;
   thickness?: number;
   centerLabel: string;
+  /** shown under the total, e.g. "all time" */
+  period: string;
 }) {
   const [hover, setHover] = useState<ModelFamily | null>(null);
   const total = items.reduce((s, i) => s + i.value, 0);
-  const r = (size - thickness) / 2;
+  // Leave room for the hovered segment, which is drawn HOVER_GROW px thicker.
+  const r = (size - thickness - HOVER_GROW) / 2;
   const c = 2 * Math.PI * r;
   const gap = items.length > 1 ? 2 : 0;
   let offset = 0;
   const active = hover ? items.find((i) => i.family === hover) : null;
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Model share: ${centerLabel}`} onMouseLeave={() => setHover(null)}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Model share: ${centerLabel} messages, ${period}`} onMouseLeave={() => setHover(null)}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--cu-line) / 0.08)" strokeWidth={thickness} />
       {total > 0 &&
         items.map((it) => {
@@ -290,8 +299,8 @@ export function Donut({
               cy={size / 2}
               r={r}
               fill="none"
-              stroke={FAMILY_COLOR[it.family]}
-              strokeWidth={hover === it.family ? thickness + 3 : thickness}
+              stroke={familyColor(it.family)}
+              strokeWidth={hover === it.family ? thickness + HOVER_GROW : thickness}
               strokeDasharray={`${dash} ${c - dash}`}
               strokeDashoffset={-offset}
               transform={`rotate(-90 ${size / 2} ${size / 2})`}
@@ -303,11 +312,14 @@ export function Donut({
           offset += len;
           return el;
         })}
-      <text x="50%" y="47%" textAnchor="middle" fontSize="17" fontWeight={600} fill="rgb(var(--cu-ink))">
+      <text x="50%" y="43%" textAnchor="middle" fontSize="17" fontWeight={600} fill="rgb(var(--cu-ink))">
         {active ? `${Math.round((active.value / total) * 100)}%` : centerLabel}
       </text>
-      <text x="50%" y="61%" textAnchor="middle" fontSize="10" fill={AXIS}>
-        {active ? FAMILY_LABEL[active.family] : 'messages'}
+      <text x="50%" y="56%" textAnchor="middle" fontSize="10" fill={AXIS}>
+        {active ? familyLabel(active.family) : 'messages'}
+      </text>
+      <text x="50%" y="66%" textAnchor="middle" fontSize="9.5" fill={AXIS}>
+        {period}
       </text>
     </svg>
   );

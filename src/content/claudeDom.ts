@@ -1,3 +1,5 @@
+import { ICON_ONLY_BELOW_PX, insertionGroup, rightPanelOffset, sidebarStateFromWidth, type Box, type SidebarState } from './placement';
+
 /* Everything that depends on claude.ai's markup lives here, so a Claude UI
  * change means editing one file. Nothing in here throws: if a hook point can't
  * be found, the feature quietly stays off and the floating widget still works. */
@@ -57,43 +59,91 @@ export function claudeFont(): string {
   return document.body ? getComputedStyle(document.body).fontFamily : '';
 }
 
-// ---- sidebar rows ---------------------------------------------------------------
+// ---- sidebar row ------------------------------------------------------------------
 
-/* Our sidebar rows live in their own shadow root (see content/SidebarRows.tsx), so
- * Claude's CSS never touches them. This module only anchors that host inside
- * Claude's nav and measures a real nav row, so our rows line up with Claude's:
- * icon column, text column, height, radius, font and text color. (Cloning
- * Claude's own rows proved fragile — they depend on parent structure and state.) */
+/* Our row lives in its own shadow root (content/SidebarRows.tsx), so Claude's CSS never
+ * touches it. This module only places that host in Claude's sidebar and measures a real
+ * nav item, so the row lines up with Claude's: icon column, height, radius, font, colour.
+ *
+ * Placement is structural and name-free: right after the group that holds the last
+ * native nav item before the first section (Pinned, Recents…) or chat/project link.
+ * Users can reorder or hide items ("Edit sidebar…"), so no item is named. The host goes
+ * *outside* that group's own list, so React never inserts items around it. */
 
 const MARK = 'data-cu-sidebar';
-/** Claude nav rows to anchor after, in order of preference. */
-const ANCHOR_HREFS = ['/artifacts', '/projects', '/recents', '/code'];
-/** A nav narrower than this is Claude's collapsed, icon-only sidebar. */
-const COMPACT_NAV_WIDTH = 90;
+/** Links into the content lists (projects, chats) — the main navigation ended before them. */
+const CONTENT_LINK = /\/(chat|project)\//;
 
-function findAnchor(): HTMLAnchorElement | null {
-  for (const href of ANCHOR_HREFS) {
-    const link = [...document.querySelectorAll<HTMLAnchorElement>(`nav a[href="${href}"], aside a[href="${href}"]`)].find(
-      (a) => a.offsetParent !== null,
-    );
-    if (link) return link;
+function sidebarRoot(): HTMLElement | null {
+  const labelled = document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]');
+  if (labelled) return labelled;
+  let best: HTMLElement | null = null;
+  let most = 0;
+  for (const el of document.querySelectorAll<HTMLElement>('nav, aside')) {
+    const n = el.querySelectorAll('a[href]').length;
+    if (n > most) {
+      most = n;
+      best = el;
+    }
   }
-  return null;
+  return best;
 }
 
-/** Climb single-child wrappers (e.g. <li><a/></li>) to the element that is one row of the list. */
-function rowOf(link: HTMLElement): HTMLElement {
-  let row: HTMLElement = link;
-  while (row.parentElement && row.parentElement.children.length === 1 && !/^(NAV|ASIDE|UL|OL)$/.test(row.parentElement.tagName)) {
-    row = row.parentElement;
+/** A section header (Pinned, Starred, Recents…) or a project/chat link. */
+function isBoundary(el: Element): boolean {
+  if (el.matches('[data-group-toggle]') || el.closest('h2, h3, [data-group-toggle]')) return true;
+  return CONTENT_LINK.test(el.getAttribute('href') ?? '');
+}
+
+/**
+ * The whole nav item a link belongs to — including extras on the same row, such as the
+ * "+" next to Artifacts. Climbs until the parent also holds a link on a *different* row
+ * (the next nav item).
+ */
+function navItemOf(link: HTMLElement): HTMLElement {
+  const box = link.getBoundingClientRect();
+  const onOtherRow = (a: Element) => Math.abs(a.getBoundingClientRect().top - box.top) > box.height / 2;
+  let item: HTMLElement = link;
+  while (item.parentElement && !/^(NAV|ASIDE)$/.test(item.parentElement.tagName)) {
+    const parent = item.parentElement;
+    const current = item;
+    // Hover-only extras (Artifacts' "+") have no box while hidden; they're not another row.
+    if (visibleNavEls(parent).some((a) => !current.contains(a) && onOtherRow(a))) break;
+    item = parent;
   }
-  return row;
+  return item;
+}
+
+interface MainNav {
+  root: HTMLElement;
+  /** the last native nav item (link or button), and its whole row */
+  last: HTMLElement;
+  item: HTMLElement;
+  /** what our host goes right after: the item's group, or the item when it isn't grouped */
+  after: HTMLElement;
+}
+
+/** Rendered links and buttons inside `el` (not hidden, not ours). */
+function visibleNavEls(el: Element): HTMLElement[] {
+  return [...el.querySelectorAll<HTMLElement>('a[href], button')].filter((a) => !a.closest(`[${MARK}]`) && a.getClientRects().length > 0);
+}
+
+function findMainNav(): MainNav | null {
+  const root = sidebarRoot();
+  if (!root) return null;
+  const rows = visibleNavEls(root).map((el) => ({ group: el, boundary: isBoundary(el) }));
+  const last = insertionGroup(rows);
+  if (!last) return null;
+  const item = navItemOf(last);
+  const group = item.parentElement;
+  const after = group && group !== root && visibleNavEls(group).some((a) => !item.contains(a)) ? group : item;
+  return { root, last, item, after };
 }
 
 /** Text color of a nav row that isn't the current page (active rows are highlighted). */
-function restingColor(fallback: HTMLElement): string {
-  const idle = [...document.querySelectorAll<HTMLAnchorElement>('nav a[href], aside a[href]')].find(
-    (a) => a.offsetParent !== null && a.getAttribute('aria-current') !== 'page' && ANCHOR_HREFS.includes(a.getAttribute('href') ?? '') && !location.pathname.startsWith(a.getAttribute('href') ?? '\u0000'),
+function restingColor(fallback: HTMLElement, root: HTMLElement): string {
+  const idle = [...root.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
+    (a) => a.getAttribute('aria-current') !== 'page' && !isBoundary(a) && !location.pathname.startsWith(a.getAttribute('href') ?? '\u0000'),
   );
   return getComputedStyle(idle ?? fallback).color;
 }
@@ -101,94 +151,129 @@ function restingColor(fallback: HTMLElement): string {
 let host: HTMLElement | null = null;
 let observer: MutationObserver | null = null;
 let scheduled = 0;
-let lastNavWidth = -1;
-/**
- * Collapsing Claude's sidebar may change only a class and a width — no child nodes —
- * so watch the nav's size and its own attributes too.
- */
-let navResize: ResizeObserver | null = null;
-/** The nav's text color changes with Claude's theme, so measurements must follow it. */
+/** Re-measure when the last item's or the sidebar's width changes (collapse, overlay, resize). */
+let sizes: ResizeObserver | null = null;
+/** Backup for the ResizeObserver: collapsing flips a class/style on the sidebar itself. */
+let rootAttrs: MutationObserver | null = null;
+let observed: { root: Element; link: Element } | null = null;
 let stopThemeWatch: (() => void) | null = null;
-let navAttrs: MutationObserver | null = null;
-let observedNav: Element | null = null;
+let lastMeasureKey = '';
 
 function remeasure() {
-  lastNavWidth = -1;
+  lastMeasureKey = '';
   schedule();
 }
 
-function watchNav(nav: Element | null) {
-  if (nav === observedNav) return;
-  navResize?.disconnect();
-  navAttrs?.disconnect();
-  observedNav = nav;
-  if (!nav) return;
-  navResize ??= new ResizeObserver(remeasure);
-  navAttrs ??= new MutationObserver(remeasure);
-  navResize.observe(nav);
-  navAttrs.observe(nav, { attributes: true, attributeFilter: ['class', 'style', 'data-state', 'data-collapsed', 'aria-expanded'] });
+function watchSizes(root: Element, link: Element) {
+  if (observed?.root === root && observed.link === link) return;
+  sizes?.disconnect();
+  sizes ??= new ResizeObserver(remeasure);
+  sizes.observe(root);
+  sizes.observe(link);
+  rootAttrs?.disconnect();
+  rootAttrs ??= new MutationObserver(remeasure);
+  rootAttrs.observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-state', 'data-collapsed'] });
+  observed = { root, link };
 }
 
-function measure(link: HTMLAnchorElement) {
+function measure(nav: MainNav) {
   if (!host) return;
-  const row = rowOf(link);
-  const rowRect = row.getBoundingClientRect();
+  const link = nav.last;
   const linkRect = link.getBoundingClientRect();
   const icon = link.querySelector('svg, img');
   const iconRect = icon?.getBoundingClientRect();
-  const nav = link.closest('nav, aside') as HTMLElement | null;
-  const navWidth = nav?.getBoundingClientRect().width ?? rowRect.width;
-  lastNavWidth = navWidth;
 
-  // Only geometry that is robust to Claude's markup is copied: the row box and the
-  // icon position. Type comes from Claude's UI font (body), text sits a fixed gap
-  // after the icon — label-level measurements proved unreliable on the live site.
+  // Only geometry that is robust to Claude's markup is copied: the row box and the icon position.
   const iconLeft = iconRect && iconRect.width > 0 ? Math.max(4, Math.round(iconRect.left - linkRect.left)) : 10;
   const iconSize = iconRect && iconRect.width >= 12 && iconRect.width <= 24 ? Math.round(iconRect.width) : 16;
+  host.style.marginTop = '0px';
+  const hostRect = host.getBoundingClientRect();
   const vars: Record<string, string> = {
-    '--cu-sb-inset': `${Math.max(0, Math.round(linkRect.left - rowRect.left))}px`,
+    '--cu-sb-inset': `${Math.max(0, Math.round(linkRect.left - hostRect.left))}px`,
     '--cu-sb-width': `${Math.round(linkRect.width)}px`,
     '--cu-sb-h': `${Math.max(32, Math.round(linkRect.height))}px`,
     '--cu-sb-radius': getComputedStyle(link).borderTopLeftRadius || '8px',
     '--cu-sb-icon-left': `${iconLeft}px`,
     '--cu-sb-icon-size': `${iconSize}px`,
     '--cu-sb-text-left': `${iconLeft + iconSize + 10}px`,
-    '--cu-sb-color': restingColor(link),
+    '--cu-sb-color': restingColor(link, nav.root),
     '--cu-font': claudeFont(),
   };
   for (const [k, v] of Object.entries(vars)) host.style.setProperty(k, v);
-  host.toggleAttribute('data-compact', navWidth < COMPACT_NAV_WIDTH);
+  // Icon-only only when Claude's own items are (mirrors the neighbours, never the aside's width:
+  // the temporary overlay shows full labels inside a narrow aside).
+  host.toggleAttribute('data-compact', linkRect.width > 0 && linkRect.width < ICON_ONLY_BELOW_PX);
+
+  // Sit one native gap below the last item (absorbs the group's trailing spacer).
+  const prev = nav.item.previousElementSibling;
+  const gap = prev ? Math.max(0, Math.round(nav.item.getBoundingClientRect().top - prev.getBoundingClientRect().bottom)) : 2;
+  const shift = Math.round(nav.item.getBoundingClientRect().bottom + gap - host.getBoundingClientRect().top);
+  host.style.marginTop = `${Math.max(-12, Math.min(0, shift))}px`;
+}
+
+// ---- sidebar state (for the floating pill) ----
+
+export interface SidebarInfo {
+  state: SidebarState;
+  /** our row is in the sidebar right now */
+  rowAttached: boolean;
+}
+
+let info: SidebarInfo = { state: 'none', rowAttached: false };
+const infoListeners = new Set<(info: SidebarInfo) => void>();
+
+function publish(root: HTMLElement | null) {
+  const next: SidebarInfo = {
+    state: sidebarStateFromWidth(root ? root.getBoundingClientRect().width : null),
+    rowAttached: Boolean(host?.isConnected && root?.contains(host)),
+  };
+  if (next.state === info.state && next.rowAttached === info.rowAttached) return;
+  info = next;
+  infoListeners.forEach((fn) => fn(next));
+}
+
+/** Pinned open / collapsed (decided from the sidebar's rendered width), and whether our row is in it. */
+export function watchSidebarState(fn: (info: SidebarInfo) => void): () => void {
+  infoListeners.add(fn);
+  fn(info);
+  return () => infoListeners.delete(fn);
+}
+
+/** Hosts left behind by an earlier copy of the content script (e.g. after an extension reload). */
+function removeStaleHosts() {
+  for (const el of document.querySelectorAll(`[${MARK}]`)) if (el !== host) el.remove();
 }
 
 function ensureHost() {
   scheduled = 0;
-  if (!host) return;
-  const link = findAnchor();
-  if (!link) return;
-  const row = rowOf(link);
-  watchNav(link.closest('nav, aside'));
+  removeStaleHosts();
+  const nav = host ? findMainNav() : null;
+  if (!host || !nav) return publish(sidebarRoot());
+  watchSizes(nav.root, nav.last);
   try {
-    if (row.nextElementSibling !== host) {
-      // Re-attach the same element, so the React root inside it survives Claude's re-renders.
-      row.after(host);
-      measure(link);
-      return;
+    if (nav.after.nextElementSibling !== host) {
+      // Re-attach the same element (idempotent), so the React root inside it survives Claude's re-renders.
+      nav.after.after(host);
+      lastMeasureKey = '';
     }
-    const navWidth = (link.closest('nav, aside') as HTMLElement | null)?.getBoundingClientRect().width ?? -1;
-    if (navWidth !== lastNavWidth) measure(link);
+    const key = `${Math.round(nav.root.getBoundingClientRect().width)}:${Math.round(nav.last.getBoundingClientRect().width)}:${nav.item.getBoundingClientRect().bottom}`;
+    if (key !== lastMeasureKey) {
+      lastMeasureKey = key;
+      measure(nav);
+    }
   } catch {
     /* sidebar mid-render — the observer will try again */
   }
+  publish(nav.root);
 }
 
 function schedule() {
   if (!scheduled) scheduled = window.setTimeout(ensureHost, 250);
 }
 
-
 /**
- * Places `el` (the shadow host for our rows) in Claude's sidebar and keeps it
- * there as Claude re-renders; `null` removes it.
+ * Places `el` (the shadow host for our row) in Claude's sidebar and keeps it there as Claude
+ * re-renders; `null` removes it.
  */
 export function setSidebarHost(el: HTMLElement | null) {
   if (host && host !== el) host.remove();
@@ -203,16 +288,83 @@ export function setSidebarHost(el: HTMLElement | null) {
       window.addEventListener('resize', remeasure);
       stopThemeWatch = watchClaudeTheme(() => window.setTimeout(remeasure, 50));
     }
-    lastNavWidth = -1;
+    lastMeasureKey = '';
     ensureHost();
-  } else if (observer) {
-    observer.disconnect();
-    observer = null;
-    watchNav(null);
-    window.removeEventListener('resize', remeasure);
-    stopThemeWatch?.();
-    stopThemeWatch = null;
+  } else {
+    publish(sidebarRoot());
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+      sizes?.disconnect();
+      rootAttrs?.disconnect();
+      observed = null;
+      window.removeEventListener('resize', remeasure);
+      stopThemeWatch?.();
+      stopThemeWatch = null;
+    }
   }
+}
+
+// ---- right-side panel (artifacts, files) ----
+
+const panelListeners = new Set<(offset: number) => void>();
+let panelOffset = 0;
+let panelTimer = 0;
+let panelObserver: MutationObserver | null = null;
+
+/** `main`, else the composer's first full-height ancestor. */
+function chatColumn(): Element | null {
+  const main = document.querySelector('main');
+  if (main) return main;
+  let el: Element | null = findComposer();
+  while (el && el.getBoundingClientRect().height < window.innerHeight * 0.6) el = el.parentElement;
+  return el;
+}
+
+function checkRightPanel() {
+  panelTimer = 0;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const candidates: Box[] = [];
+  // The chat column, so neither it, anything in it, nor the page shell around it is mistaken for a panel.
+  const column = chatColumn();
+  const related = (el: Element) => (column ? el.contains(column) || column.contains(el) : undefined);
+  // The topmost elements near the bottom-right corner, and their ancestors (our UI is in shadow roots, so never matched).
+  for (const [x, y] of [[w - 24, h - 24], [w - 24, h / 2]]) {
+    for (let el = document.elementFromPoint(x, y) as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
+      if (el.hasAttribute('data-cu-root')) break;
+      const r = el.getBoundingClientRect();
+      candidates.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, holdsMain: related(el) });
+    }
+  }
+  const next = rightPanelOffset(candidates, { w, h });
+  if (next === panelOffset) return;
+  panelOffset = next;
+  panelListeners.forEach((fn) => fn(next));
+}
+
+function schedulePanelCheck() {
+  if (!panelTimer) panelTimer = window.setTimeout(checkRightPanel, 250);
+}
+
+/** How far from the right edge floating UI must stay to sit left of Claude's side panel (0 when none is open). */
+export function watchRightPanel(fn: (offset: number) => void): () => void {
+  panelListeners.add(fn);
+  if (!panelObserver) {
+    panelObserver = new MutationObserver(schedulePanelCheck);
+    panelObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'data-state'] });
+    window.addEventListener('resize', schedulePanelCheck);
+  }
+  checkRightPanel();
+  fn(panelOffset);
+  return () => {
+    panelListeners.delete(fn);
+    if (!panelListeners.size && panelObserver) {
+      panelObserver.disconnect();
+      panelObserver = null;
+      window.removeEventListener('resize', schedulePanelCheck);
+    }
+  };
 }
 
 // ---- composer -------------------------------------------------------------------
@@ -231,6 +383,17 @@ export function findComposer(): HTMLElement | null {
     if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el;
   }
   return editor;
+}
+
+/**
+ * On-screen boxes of the page's headings (the new-chat greeting, the chat title bar),
+ * which overlays such as the context hint must never cover. Our own UI lives in shadow
+ * roots, so it's never matched here.
+ */
+export function pageHeadingRects(): DOMRect[] {
+  return [...document.querySelectorAll<HTMLElement>('main h1, main h2, h1, header, [data-testid="chat-title"]')]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight);
 }
 
 /** Use Claude's own "New chat" link so navigation stays in-app. */

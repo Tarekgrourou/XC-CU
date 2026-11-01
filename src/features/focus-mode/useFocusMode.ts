@@ -2,9 +2,12 @@
  *
  *   normal     today's behavior (pill or panel) — Focus Mode off, or before the first reply
  *   streaming  Claude is replying: everything collapses to a small brain icon
- *   hidden     reply finished: nothing but a faint handle at the screen edge
- *   peek       pointer lingered at that edge (or an explicit open): the panel slides in,
+ *   hidden     reply finished: only a small handle tab where the panel was (FocusHandle)
+ *   peek       the handle was hovered or clicked (or an explicit open): the panel slides in,
  *              and hides again after `autoHideMs` without interaction
+ *
+ * There is deliberately no invisible hover zone at the screen edge: it collided with
+ * the page's scrollbar.
  *
  * "Always show" keeps the collapse-while-streaming but returns to `normal` afterwards. */
 
@@ -12,25 +15,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { bus } from '../../content/bus';
 
 export type FocusPhase = 'normal' | 'streaming' | 'hidden' | 'peek';
-export type Side = 'left' | 'right';
-
-/** Width of the reveal zone at the screen edge, and how long the pointer must rest there. */
-const EDGE_PX = 14;
-const DWELL_MS = 180;
-/** Vertical reach of the zone around the widget's anchor (keeps the rest of the edge, e.g. scrollbars, free). */
-const BAND_ABOVE = 260;
-const BAND_BELOW = 60;
+export type { Side } from './handle';
 
 export interface FocusOptions {
   enabled: boolean;
   alwaysShow: boolean;
   autoHideMs: number;
-  side: Side;
-  /** viewport y of the widget's bottom edge */
-  anchorY: number;
 }
 
-export function useFocusMode({ enabled, alwaysShow, autoHideMs, side, anchorY }: FocusOptions) {
+export function useFocusMode({ enabled, alwaysShow, autoHideMs }: FocusOptions) {
   const [phase, setPhase] = useState<FocusPhase>('normal');
   const streams = useRef(0);
   const timer = useRef(0);
@@ -62,30 +55,9 @@ export function useFocusMode({ enabled, alwaysShow, autoHideMs, side, anchorY }:
     });
   }, [enabled, alwaysShow]);
 
-  // Reveal on edge hover — a passive listener, so no overlay ever blocks Claude's UI.
-  useEffect(() => {
-    if (phase !== 'hidden') return;
-    let since = 0;
-    const onMove = (e: MouseEvent) => {
-      const atEdge = side === 'right' ? e.clientX >= window.innerWidth - EDGE_PX : e.clientX <= EDGE_PX;
-      const inBand = e.clientY >= anchorY - BAND_ABOVE && e.clientY <= anchorY + BAND_BELOW;
-      if (!atEdge || !inBand) {
-        since = 0;
-        return;
-      }
-      since ||= performance.now();
-      if (performance.now() - since >= DWELL_MS) {
-        setPhase('peek');
-        arm();
-      }
-    };
-    window.addEventListener('mousemove', onMove, { passive: true });
-    return () => window.removeEventListener('mousemove', onMove);
-  }, [phase, side, anchorY, arm]);
-
   useEffect(() => clear, []);
 
-  /** Explicit open (sidebar item, brain icon, keyboard): behaves like a peek. */
+  /** Open from the handle, the brain icon, the sidebar or the keyboard: a peek that auto-hides. */
   const reveal = useCallback(() => {
     if (!enabled || phase === 'normal') return false;
     setPhase('peek');

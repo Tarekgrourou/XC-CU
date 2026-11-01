@@ -86,8 +86,15 @@ const badge = { text: '' };
   },
   alarms: { create: () => undefined, onAlarm: event() },
   notifications: {
-    create: (id: string, opts: { title: string; message: string }) =>
-      document.dispatchEvent(new CustomEvent('mock-notification', { detail: { id, ...opts } })),
+    // Set window.__mockNotificationError = '…' in the console to simulate Chrome rejecting one.
+    create: (id: string, opts: { title: string; message: string }, cb?: () => void) => {
+      const error = (window as unknown as { __mockNotificationError?: string }).__mockNotificationError;
+      if (!error) document.dispatchEvent(new CustomEvent('mock-notification', { detail: { id, ...opts } }));
+      ((window as any).chrome.runtime as { lastError?: { message: string } }).lastError = error ? { message: error } : undefined;
+      cb?.();
+      ((window as any).chrome.runtime as { lastError?: { message: string } }).lastError = undefined;
+    },
+    getPermissionLevel: (cb: (level: string) => void) => cb('granted'),
     clear: () => undefined,
     onClicked: event(),
   },
@@ -97,7 +104,9 @@ const badge = { text: '' };
       badge.text = text;
       document.dispatchEvent(new CustomEvent('mock-badge', { detail: text }));
     },
-    setBadgeBackgroundColor: async () => undefined,
+    setBadgeBackgroundColor: async ({ color }: { color: string }) => {
+      document.dispatchEvent(new CustomEvent('mock-badge-color', { detail: color }));
+    },
     setBadgeTextColor: async () => undefined,
   },
   tabs: {

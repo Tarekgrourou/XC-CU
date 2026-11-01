@@ -1,49 +1,117 @@
+/* Model identifiers, parsed generically: any "claude-<family>-<version>" id
+ * yields its own family and version, so new families (and versions) show up on
+ * their own without code changes. Nothing is ever folded into another family. */
+
 import type { ModelFamily } from './types';
 
-export const FAMILIES: ModelFamily[] = ['opus', 'sonnet', 'haiku', 'other'];
+export interface ParsedModel {
+  /** lowercase family, e.g. "sonnet"; "unknown" when the id can't be parsed */
+  family: ModelFamily;
+  /** dotted version, e.g. "4.5"; "" when absent */
+  version: string;
+  /** display label, e.g. "Sonnet 4.5" */
+  label: string;
+}
 
-export const FAMILY_LABEL: Record<ModelFamily, string> = {
-  opus: 'Opus',
-  sonnet: 'Sonnet',
-  haiku: 'Haiku',
-  other: 'Other',
-};
+export const UNKNOWN_FAMILY = 'unknown';
 
-/** Tailwind background class per family (colors live in tokens.css, validated for CVD). */
-export const FAMILY_BG: Record<ModelFamily, string> = {
-  opus: 'bg-opus',
-  sonnet: 'bg-sonnet',
-  haiku: 'bg-haiku',
-  other: 'bg-other',
-};
+const titleCase = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
-/** CSS color per family for SVG fills. */
-export const FAMILY_COLOR: Record<ModelFamily, string> = {
+/**
+ * "claude-sonnet-4-5-20250929" → sonnet 4.5 · "claude-3-5-haiku-20241022" → haiku 3.5 ·
+ * "claude-opus-4-1" → opus 4.1 · "claude-fable-5-1" → fable 5.1 · "claude-mythos" → mythos.
+ * Dates, "latest", provider prefixes and suffixes like "@20250929" / "-v1:0" are ignored.
+ */
+export function parseModel(id: string | null | undefined): ParsedModel {
+  const raw = (id ?? '').toLowerCase().trim();
+  const body = raw
+    .replace(/^.*?claude-/, '') // provider prefixes such as "anthropic.claude-"
+    .replace(/[@:].*$/, '') // "@20250929", ":0"
+    .replace(/-v\d+$/, '')
+    .replace(/-latest$/, '');
+  const parts = body.split(/[-_.\s]+/).filter(Boolean);
+  const words: string[] = [];
+  const numbers: string[] = [];
+  for (const p of parts) {
+    if (/^\d{8}$/.test(p)) continue; // release date
+    if (/^\d+$/.test(p)) numbers.push(String(Number(p)));
+    else if (/^[a-z][a-z0-9]*$/.test(p)) words.push(p);
+  }
+  // Nothing reported at all: the only case that is "unknown".
+  if (!raw || raw === UNKNOWN_FAMILY) return { family: UNKNOWN_FAMILY, version: '', label: 'Unknown model' };
+  // Any other id is kept as its own family — never dropped or merged with other models.
+  if (!raw.includes('claude') || words.length === 0) {
+    const family = raw.replace(/[@:].*$/, '').replace(/-\d{8}$/, '');
+    return { family, version: numbers.join('.'), label: id!.trim() };
+  }
+  const family = words.join(' ');
+  const version = numbers.join('.');
+  return { family, version, label: version ? `${titleCase(family)} ${version}` : titleCase(family) };
+}
+
+export function familyOf(model: string | null | undefined): ModelFamily {
+  return parseModel(model).family;
+}
+
+export function familyLabel(family: ModelFamily): string {
+  if (family === UNKNOWN_FAMILY) return 'Unknown';
+  // Claude families are words ("sonnet", "opus"); anything else is a raw id, shown as is.
+  return /^[a-z ]+$/.test(family) ? titleCase(family) : family;
+}
+
+export function prettyModel(model: string): string {
+  return parseModel(model).label;
+}
+
+// ---- colors (validated for CVD separation and contrast in both themes; see tokens.css) ----
+
+const KNOWN_COLOR: Record<string, string> = {
   opus: 'rgb(var(--cu-opus))',
   sonnet: 'rgb(var(--cu-sonnet))',
   haiku: 'rgb(var(--cu-haiku))',
-  other: 'rgb(var(--cu-other))',
+  [UNKNOWN_FAMILY]: 'rgb(var(--cu-other))',
 };
+const EXTRA_COLORS = ['rgb(var(--cu-fam-1))', 'rgb(var(--cu-fam-2))', 'rgb(var(--cu-fam-3))'];
 
-export function familyOf(model: string | undefined | null): ModelFamily {
-  const m = (model ?? '').toLowerCase();
-  if (m.includes('opus')) return 'opus';
-  if (m.includes('sonnet')) return 'sonnet';
-  if (m.includes('haiku')) return 'haiku';
-  return 'other';
+/** Stable color per family: fixed for known families, a hash-chosen extra slot for new ones. */
+export function familyColor(family: ModelFamily): string {
+  if (KNOWN_COLOR[family]) return KNOWN_COLOR[family];
+  let h = 0;
+  for (const c of family) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return EXTRA_COLORS[h % EXTRA_COLORS.length];
 }
 
-/** "claude-sonnet-4-5-20250929" → "Sonnet 4.5" */
-export function prettyModel(model: string): string {
-  const m = model.toLowerCase();
-  const family = familyOf(m);
-  if (family === 'other') return model || 'Unknown';
-  const version = m
-    .replace(/^claude-/, '')
-    .replace(family, '')
-    .replace(/-?\d{8}$/, '')
-    .split('-')
-    .filter((p) => /^\d+$/.test(p))
-    .join('.');
-  return version ? `${FAMILY_LABEL[family]} ${version}` : FAMILY_LABEL[family];
+/** Display order: the three long-standing families first, then others alphabetically, unknown last. */
+export function compareFamilies(a: ModelFamily, b: ModelFamily): number {
+  const rank = (f: string) => (f === UNKNOWN_FAMILY ? 99 : ['opus', 'sonnet', 'haiku'].indexOf(f) + 1 || 50);
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+
+// ---- context windows ----
+
+/**
+ * Context window per family/version, first match wins. claude.ai's windows are
+ * not published per plan in a machine-readable way, so this table holds the
+ * documented defaults; extend it here when a model's window differs.
+ */
+export const CONTEXT_WINDOWS: Array<{ family?: string; minVersion?: number; tokens: number }> = [
+  { family: 'opus', tokens: 200_000 },
+  { family: 'sonnet', tokens: 200_000 },
+  { family: 'haiku', tokens: 200_000 },
+];
+export const DEFAULT_CONTEXT_WINDOW = 200_000;
+
+export interface ContextWindow {
+  tokens: number;
+  /** false when the model is unknown or not in the table, i.e. the window is assumed */
+  known: boolean;
+  model: ParsedModel | null;
+}
+
+export function contextWindowFor(model: string | null | undefined): ContextWindow {
+  if (!model) return { tokens: DEFAULT_CONTEXT_WINDOW, known: false, model: null };
+  const parsed = parseModel(model);
+  const v = parseFloat(parsed.version) || 0;
+  const hit = CONTEXT_WINDOWS.find((e) => (!e.family || e.family === parsed.family) && (e.minVersion === undefined || v >= e.minVersion));
+  return hit ? { tokens: hit.tokens, known: true, model: parsed } : { tokens: DEFAULT_CONTEXT_WINDOW, known: false, model: parsed };
 }

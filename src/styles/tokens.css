@@ -21,6 +21,10 @@
   --cu-sonnet: 63 127 191; /* #3F7FBF */
   --cu-haiku: 122 143 58; /* #7A8F3A */
   --cu-other: 145 143 135;
+  /* Extra model families (anything beyond Opus/Sonnet/Haiku), validated with the three above. */
+  --cu-fam-1: 154 91 181; /* #9A5BB5 plum */
+  --cu-fam-2: 19 144 127; /* #13907F teal */
+  --cu-fam-3: 176 128 42; /* #B0802A ochre */
   --cu-shadow-a: 0.08;
   color-scheme: light;
 }
@@ -42,6 +46,9 @@
   --cu-sonnet: 92 143 207; /* #5C8FCF */
   --cu-haiku: 134 154 71; /* #869A47 */
   --cu-other: 125 123 116;
+  --cu-fam-1: 176 122 208; /* #B07AD0 */
+  --cu-fam-2: 31 160 140; /* #1FA08C */
+  --cu-fam-3: 184 137 47; /* #B8892F */
   --cu-shadow-a: 0.35;
   color-scheme: dark;
 }

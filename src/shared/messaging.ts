@@ -3,10 +3,12 @@ import type { ChatEdit, ChatListItem, CompletionReport, LimitsFailure, LimitsSna
 export interface AnalyzeChatPayload {
   id: string;
   title: string;
-  /** capped text sample; tagged in memory by the background and never stored */
-  text: string;
+  /** capped text sample, one entry per message; tagged in memory by the background and never stored */
+  parts: string[];
   claudeProjectId: string | null;
   claudeProjectName: string | null;
+  /** a background retry for an unreadable chat, not the user opening it */
+  retry?: boolean;
 }
 
 /** Messages sent to the background service worker. */
@@ -15,8 +17,9 @@ export type BackgroundMessage =
   | { type: 'cu/limits'; snapshot: LimitsSnapshot }
   | { type: 'cu/refresh' }
   | { type: 'cu/clear' }
+  | { type: 'cu/calibration/reset' }
   | { type: 'cu/limits-failed'; reason: LimitsFailure; status?: number }
-  | { type: 'cu/seed-conversation'; conversationId: string; contextChars: number }
+  | { type: 'cu/seed-conversation'; conversationId: string; contextTokens: number; model: string | null; unmeasuredFiles: number }
   | { type: 'cu/test-notification' }
   | { type: 'cu/index/sync-list'; items: ChatListItem[] }
   | { type: 'cu/index/analyze'; chat: AnalyzeChatPayload }

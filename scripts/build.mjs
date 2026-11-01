@@ -19,6 +19,7 @@ import react from '@vitejs/plugin-react';
 import autoprefixer from 'autoprefixer';
 import tailwindcss from 'tailwindcss';
 import { build } from 'vite';
+import { brandHtml, brandManifest } from './brand.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -29,7 +30,7 @@ const shared = {
   configFile: false,
   publicDir: false,
   logLevel: 'warn',
-  plugins: [react()],
+  plugins: [react(), brandHtml()],
   css: {
     postcss: { plugins: [tailwindcss(resolve(root, 'tailwind.config.js')), autoprefixer()] },
   },
@@ -64,6 +65,7 @@ if (!existsSync(resolve(root, 'public/icons/icon128.png'))) {
   await import('./generate-icons.mjs');
 }
 cpSync(resolve(root, 'public'), dist, { recursive: true });
+brandManifest(resolve(dist, 'manifest.json'));
 
 for (const page of ['popup', 'options']) {
   await build({

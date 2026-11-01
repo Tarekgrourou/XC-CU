@@ -1,4 +1,6 @@
-export type ModelFamily = 'opus' | 'sonnet' | 'haiku' | 'other';
+import type { CalibrationSummary } from './calibration';
+/** Lowercase model family parsed from the model id (see shared/models.ts) — open-ended, e.g. 'sonnet', 'opus', 'fable'. */
+export type ModelFamily = string;
 
 /** One assistant turn observed on claude.ai. Token counts are estimates. */
 export interface UsageEvent {
@@ -11,6 +13,8 @@ export interface UsageEvent {
   outputTokens: number;
   durationMs: number;
   kind: 'message' | 'retry';
+  /** claude.ai's id of the reply — each reply is recorded once (absent on events from before v1.2) */
+  messageId?: string;
 }
 
 export interface ConversationMeta {
@@ -18,12 +22,20 @@ export interface ConversationMeta {
   firstSeen: number;
   lastSeen: number;
   messages: number;
-  /** Running size of the visible transcript, used to estimate re-sent context. */
-  contextChars: number;
-  lastResponseChars: number;
+  /** Estimated tokens in the visible transcript, i.e. what the next reply re-reads. */
+  contextTokens: number;
+  lastResponseTokens: number;
   family: ModelFamily;
-  /** contextChars was measured from the real transcript, not only from observed turns. */
+  /** Latest model observed replying in this chat (from the reply stream or the conversation data). */
+  model?: string;
+  /** Files/images in the chat whose content the page doesn't expose, so they can't be measured. */
+  unmeasuredFiles?: number;
+  /** contextTokens was measured from the real transcript, not only from observed turns. */
   seeded?: boolean;
+  /** @deprecated v1.0/1.1 stored characters; read via conversationContextTokens(). */
+  contextChars?: number;
+  /** @deprecated */
+  lastResponseChars?: number;
 }
 
 export interface LimitWindow {
@@ -44,6 +56,10 @@ export interface LimitsSnapshot {
   modelWeekly: ModelLimit[];
   source: 'api' | 'stream';
   fetchedAt: number;
+  /** Settings → Usage response only: every model-limit key Claude sent, with its % (null = not limited) */
+  modelKeysSeen?: Array<{ key: string; utilization: number | null }>;
+  /** keys that looked like a limit but couldn't be read — a data bug to report */
+  modelKeysUnparsed?: string[];
 }
 
 export interface LimitSample {
@@ -62,16 +78,19 @@ export type FeatureId =
   | 'autoTagging'
   | 'tokenDetector'
   | 'paceIndicator'
-  | 'focusMode';
+  | 'focusMode'
+  | 'replyForecast';
 
 export interface Settings {
+  /** 1 (implicit) or 2; see normalizeSettings */
+  settingsVersion: number;
   theme: ThemePref;
-  showWidget: boolean;
+  /** Floating pill on claude.ai. Off by default; it's always shown when the sidebar row isn't. (v1: `showWidget`) */
+  showPill: boolean;
+  /** The product row in Claude's sidebar; clicking it opens the panel. */
   showSidebarItem: boolean;
   trackingEnabled: boolean;
   showBadge: boolean;
-  /** Characters per token used for estimates. ~4 for English prose. */
-  charsPerToken: number;
   /** Desktop notification at 80% / 95% of a limit. */
   notifyLimits: boolean;
   /** Desktop notification when a limit you'd run high on resets. */
@@ -83,6 +102,8 @@ export interface Settings {
   focusAutoHideMs: 3000 | 5000 | 10000;
   /** Focus Mode: collapse while Claude replies, but don't hide at the edge afterwards. */
   focusAlwaysShow: boolean;
+  /** Auto tagging: also show a conversation type (Coding, Research…) when confident. Off by default. */
+  showCategories: boolean;
 }
 
 export interface WidgetPosition {
@@ -124,6 +145,8 @@ export interface StoreState {
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];
+  /** replies-left calibration, per model family */
+  calibration: Record<string, CalibrationSummary>;
   settings: Settings;
   ui: UiState;
   health: SyncHealth;
@@ -159,25 +182,38 @@ export interface ChatRecord {
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number | null;
+  /** The real Claude Project this chat belongs to (from claude.ai) — only this is ever called a "Project". */
   claudeProjectId: string | null;
   claudeProjectName: string | null;
-  project: string;
+  /** Automatic (or user-chosen) grouping for chats; "Unsorted" when none. Never called a project. */
+  collection: string;
   category: ChatCategory;
+  /** 0–1; automatic categories are shown only at or above CATEGORY_CONFIDENCE */
+  categoryConfidence: number;
+  /** best confident phrase, '' when none */
   topic: string;
+  /** ≤ 3, confident only (or user-edited) */
   tags: string[];
+  /** top terms, unthresholded — internal, for collection matching */
   keywords: string[];
-  /** Fields the user changed by hand; re-analysis never overwrites them. */
-  edited: { project?: boolean; tags?: boolean; category?: boolean };
+  /** this chat's contribution to document frequencies, so updates stay incremental */
+  terms?: string[];
+  /** Fields the user changed by hand; re-analysis, sync and migrations never overwrite them. */
+  edited: { collection?: boolean; tags?: boolean; category?: boolean };
+  /** Set once the user has changed anything on this chat by hand; later automatic features skip such chats. */
+  userEdited?: boolean;
   analyzedFrom: 'none' | 'title' | 'transcript';
   analyzedAt: number | null;
+  /** No usable text (placeholder or empty title, messages couldn't be read): kept in Unsorted, untagged, retryable. */
+  unreadable?: boolean;
 }
 
 export type ChatEdit =
   | { op: 'add-tag'; id: string; tag: string }
   | { op: 'remove-tag'; id: string; tag: string }
   | { op: 'set-category'; id: string; category: ChatCategory }
-  | { op: 'set-project'; id: string; project: string }
-  | { op: 'rename-project'; from: string; to: string };
+  | { op: 'set-collection'; id: string; collection: string }
+  | { op: 'rename-collection'; from: string; to: string };
 
 export interface Snapshot {
   chatId: string;
@@ -191,6 +227,10 @@ export interface Snapshot {
 export interface CompletionReport {
   orgId: string;
   conversationId: string;
+  /** the reply's message id, when known (transcript-backed reports); used to de-duplicate */
+  messageId?: string;
+  /** tokens Claude read to write this reply, when measured from the transcript */
+  contextTokens?: number;
   kind: 'message' | 'retry';
   model: string;
   promptChars: number;
@@ -198,6 +238,14 @@ export interface CompletionReport {
   responseChars: number;
   thinkingChars: number;
   toolChars: number;
+  /** Script-aware estimates of the same parts (see shared/estimate.ts). */
+  promptTokens: number;
+  attachmentTokens: number;
+  responseTokens: number;
+  thinkingTokens: number;
+  toolTokens: number;
+  /** files attached to this message whose content the page doesn't expose */
+  unmeasuredFiles: number;
   startedAt: number;
   finishedAt: number;
 }

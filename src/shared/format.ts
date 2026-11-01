@@ -71,3 +71,29 @@ export function formatDay(ts: number, opts: Intl.DateTimeFormatOptions = { month
 export function formatPct(n: number | null | undefined): string {
   return n === null || n === undefined ? '—' : `${Math.round(n)}%`;
 }
+
+/**
+ * The only way to show an estimated token or context figure (CLAUDE.md rule 1):
+ * always prefixed with "~". "~144K", "~2.1M".
+ */
+export function formatTokens(n: number): string {
+  return `~${formatCompact(n)}`;
+}
+
+/** "~143.6K": one decimal from 1K up, for headline figures where the rounding would hide changes. */
+export function formatTokensPrecise(n: number): string {
+  const abs = Math.abs(n);
+  if (abs < 1_000) return `~${Math.round(n)}`;
+  if (abs < 1_000_000) return `~${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return `~${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
+}
+
+/** "~144K / 200K" — the window size itself is not an estimate. */
+export function formatTokensOf(used: number, max: number): string {
+  return `~${formatCompact(used)} / ${formatCompact(max)}`;
+}
+
+/** A percentage derived from estimates: "~72%". */
+export function formatEstimatePct(pct: number): string {
+  return `~${Math.round(pct)}%`;
+}

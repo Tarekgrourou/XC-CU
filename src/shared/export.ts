@@ -1,3 +1,4 @@
+import { STRINGS } from './brand';
 import { sendToBackground } from './messaging';
 import { readStore } from './storage';
 import type { ChatRecord } from './types';
@@ -13,14 +14,12 @@ function download(filename: string, type: string, body: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
-
 export async function exportJson(): Promise<void> {
   const { events, conversations, limits, limitHistory, settings } = await readStore();
   const chatIndex = (await sendToBackground<ChatRecord[]>({ type: 'cu/index/query' })) ?? [];
   const body = JSON.stringify(
     {
-      format: 'claude-usage-export',
+      format: STRINGS.exportFormat,
       version: 1,
       exportedAt: new Date().toISOString(),
       note: 'Token counts are client-side estimates (characters ÷ charsPerToken).',
@@ -34,7 +33,7 @@ export async function exportJson(): Promise<void> {
     null,
     2,
   );
-  download(`claude-usage-${stamp()}.json`, 'application/json', body);
+  download(STRINGS.exportFileName('json'), 'application/json', body);
 }
 
 const csvCell = (v: unknown) => {
@@ -50,5 +49,5 @@ export async function exportCsv(): Promise<void> {
       .map(csvCell)
       .join(','),
   );
-  download(`claude-usage-${stamp()}.csv`, 'text/csv', [header.join(','), ...rows].join('\n'));
+  download(STRINGS.exportFileName('csv'), 'text/csv', [header.join(','), ...rows].join('\n'));
 }

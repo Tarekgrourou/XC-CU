@@ -16,6 +16,8 @@ interface Msg {
   text: string;
   created_at: string;
   attachments?: Array<{ file_name: string; extracted_content: string }>;
+  /** assistant replies: null while streaming, "end_turn" when finished (like claude.ai) */
+  stop_reason?: string | null;
 }
 interface Conv {
   uuid: string;
@@ -23,6 +25,8 @@ interface Conv {
   created_at: string;
   updated_at: string;
   project?: { uuid: string; name: string };
+  /** like claude.ai: the conversation's model */
+  model?: string;
   chat_messages: Msg[];
 }
 
@@ -32,9 +36,11 @@ const uid = (i: number) => `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0'
 function conv(id: string, name: string, turns: Array<[string, string, Msg['attachments']?]>, daysAgo: number, project?: string): Conv {
   const msgs: Msg[] = [];
   turns.forEach(([human, assistant, attachments]) => {
-    const h: Msg = { uuid: `msg-${++seq}`, parent_message_uuid: msgs[msgs.length - 1]?.uuid ?? 'root', sender: 'human', text: human, created_at: nowIso(-daysAgo * 86_400_000), attachments };
+    // Seeded history is at least an hour old and finished, like any real chat you open.
+    const at = nowIso(-daysAgo * 86_400_000 - 3_600_000);
+    const h: Msg = { uuid: `msg-${++seq}`, parent_message_uuid: msgs[msgs.length - 1]?.uuid ?? 'root', sender: 'human', text: human, created_at: at, attachments };
     msgs.push(h);
-    msgs.push({ uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: assistant, created_at: nowIso(-daysAgo * 86_400_000) });
+    msgs.push({ uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: assistant, created_at: at, stop_reason: 'end_turn' });
   });
   return {
     uuid: id,
@@ -42,6 +48,7 @@ function conv(id: string, name: string, turns: Array<[string, string, Msg['attac
     created_at: nowIso(-daysAgo * 86_400_000 - 3_600_000),
     updated_at: nowIso(-daysAgo * 86_400_000),
     project: project ? { uuid: `proj-${project}`, name: project } : undefined,
+    model: 'claude-sonnet-4-5-20250929',
     chat_messages: msgs,
   };
 }
@@ -82,8 +89,15 @@ const store = new Map<string, Conv>([
     conv(uid(8), 'Q3 pricing strategy', [['Plan our Q3 pricing strategy and positioning against competitors.', 'A pricing strategy with three tiers and clear positioning.']], 12),
     conv(uid(9), 'Remote work blog post draft', [['Draft a blog post about remote work; rewrite the intro in a friendlier tone.', 'Here is a draft blog article with a friendlier tone.']], 15),
     conv(uid(10), 'Kyoto trip itinerary', [['Plan a 5 day itinerary schedule for Kyoto with a timeline.', 'Day 1: Fushimi Inari. Day 2: Arashiyama…']], 20),
+    // claude.ai's own placeholder names. The first has no messages at all (stays unreadable); the
+    // second is listed without a summary but its transcript reads fine (a Re-index retry fixes it).
+    conv(uid(11), 'Incomplete conversation', [], 22),
+    conv(uid(12), 'Incomplete message', [['Plan the Kyoto itinerary timeline for day 3 and the Kyoto temple schedule.', 'Kyoto day 3: temples in the morning, itinerary timeline below.']], 23),
   ].map((c) => [c.uuid, c] as [string, Conv]),
 ]);
+
+/** claude.ai lists most chats with a short summary; placeholder-named ones here have none. */
+const summaryOf = (c: Conv) => (c.name.startsWith('Incomplete') ? null : c.chat_messages.find((m) => m.sender === 'human')?.text.slice(0, 200) ?? null);
 
 const snapshotReply = `${SNAPSHOT_HEADING}
 
@@ -132,21 +146,135 @@ const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, head
 
 const original = window.fetch.bind(window);
 
+// ---- RPC transport (what claude.ai uses since late Oct 2026) ------------------------------
+// Sends go to …/PerformAction; replies stream over a long-lived …/StreamTimeline as Connect
+// envelopes of binary protobuf (gzip for big frames). Field layout mimics what was observed.
+
+const RPC = '/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/';
+let useRpc = true;
+export function toggleTransport(): string {
+  useRpc = !useRpc;
+  return useRpc ? 'RPC' : 'REST';
+}
+
+const pv = (n: number): number[] => {
+  const out: number[] = [];
+  while (n > 127) {
+    out.push((n & 127) | 128);
+    n = Math.floor(n / 128);
+  }
+  out.push(n);
+  return out;
+};
+const pnum = (no: number, v: number) => [...pv(no * 8), ...pv(v)];
+const pbytes = (no: number, b: number[]) => [...pv(no * 8 + 2), ...pv(b.length), ...b];
+const pstr = (no: number, x: string) => pbytes(no, [...new TextEncoder().encode(x)]);
+const pmsg = (no: number, ...parts: number[][]) => pbytes(no, parts.flat());
+const envelope = (flags: number, body: number[] | Uint8Array) => {
+  const b = [...body];
+  return Uint8Array.from([flags, (b.length >>> 24) & 255, (b.length >>> 16) & 255, (b.length >>> 8) & 255, b.length & 255, ...b]);
+};
+async function gzip(parts: number[]): Promise<Uint8Array> {
+  const stream = new Blob([Uint8Array.from(parts)]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+const meta = [...pmsg(10, pstr(1, 'm'.repeat(15))), ...pnum(11, 1)];
+const snapshotFrame = (c: Conv, leaf: string, busy: boolean) =>
+  pmsg(1, meta, pmsg(1, pmsg(2, pstr(1, c.uuid), pstr(2, c.name), pnum(3, busy ? 2 : 1), pmsg(6, pstr(2, c.model ?? 'claude-sonnet-5-5')), pstr(7, leaf))));
+const deltaFrame = (text: string) => pmsg(1, meta, pmsg(2, pstr(1, 'b'.repeat(29)), pstr(2, text)));
+const heartbeatFrame = (n: number) => pmsg(1, pmsg(6, pnum(1, n)));
+
+/** Open timeline streams per conversation (claude.ai keeps one open while you're in the chat). */
+const timelines = new Map<string, Set<ReadableStreamDefaultController<Uint8Array>>>();
+let beat = 0;
+function push(convId: string, bytes: Uint8Array) {
+  for (const ctl of timelines.get(convId) ?? []) {
+    try {
+      ctl.enqueue(bytes);
+    } catch {
+      timelines.get(convId)!.delete(ctl);
+    }
+  }
+}
+const uuidsIn = (b: Uint8Array) => [...new TextDecoder('latin1').decode(b).matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g)].map((m) => m[0]);
+const bodyBytes = async (input: RequestInfo | URL, init?: RequestInit) =>
+  init?.body instanceof Uint8Array ? init.body : input instanceof Request ? new Uint8Array(await input.clone().arrayBuffer()) : new Uint8Array(0);
+
+function openTimeline(convId: string): Response {
+  let ctl!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      ctl = c;
+      timelines.set(convId, (timelines.get(convId) ?? new Set()).add(c));
+      c.enqueue(envelope(0, heartbeatFrame(++beat)));
+    },
+    cancel() {
+      timelines.get(convId)?.delete(ctl);
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'content-type': 'application/connect+proto' } });
+}
+
+async function performSend(convId: string, humanId: string, assistantId: string, prompt: string) {
+  const c = store.get(convId);
+  if (!c) return;
+  const last = c.chat_messages[c.chat_messages.length - 1]?.uuid ?? 'root';
+  const human: Msg = { uuid: humanId, parent_message_uuid: last, sender: 'human', text: prompt, created_at: nowIso() };
+  const reply: Msg = { uuid: assistantId, parent_message_uuid: humanId, sender: 'assistant', text: '', created_at: nowIso(), stop_reason: null };
+  c.chat_messages.push(human, reply);
+  const full = `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
+  const chunks = full.match(/[\s\S]{1,60}/g) ?? [];
+  push(convId, envelope(1, await gzip(snapshotFrame(c, assistantId, true))));
+  for (const [i, chunk] of chunks.entries()) {
+    await new Promise((r) => setTimeout(r, 120));
+    reply.text += chunk;
+    push(convId, envelope(0, deltaFrame(chunk)));
+    if (i % 4 === 0) push(convId, envelope(0, heartbeatFrame(++beat)));
+  }
+  reply.stop_reason = 'end_turn';
+  c.updated_at = nowIso();
+  const chars = c.chat_messages.reduce((n, x) => n + x.text.length + (x.attachments ?? []).reduce((a, f) => a + (f.extracted_content?.length ?? 0), 0), 0);
+  sessionUsed += 0.3 + chars / 4 / 100_000;
+  push(convId, envelope(1, await gzip(snapshotFrame(c, assistantId, false))));
+}
+
+/** Changes the open chat's model, like picking another model in claude.ai's selector. */
+export function switchModel(): string {
+  const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
+  const c = chat ? store.get(chat) : undefined;
+  if (!c) return '—';
+  c.model = c.model === 'claude-opus-5-5' ? 'claude-sonnet-5-5' : 'claude-opus-5-5';
+  return c.model;
+}
+
+/** Session usage grows with each simulated reply (≈ 0.3% + 1% per 100K tokens re-read), like the real meter. */
+let sessionUsed = 58;
+const sessionResetsAt = Date.now() + 40 * 60_000;
+
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.origin);
   const p = url.pathname;
   if (p === '/api/organizations') return json([{ uuid: ORG, capabilities: ['chat'] }]);
   if (p === `/api/organizations/${ORG}/usage`) {
     return json({
-      five_hour: { utilization: 58, resets_at: nowIso(40 * 60_000) },
+      five_hour: { utilization: Math.min(100, Math.round(sessionUsed)), resets_at: new Date(sessionResetsAt).toISOString() },
       seven_day: { utilization: 72, resets_at: nowIso(Math.round(0.6 * 7 * 86_400_000)) },
       seven_day_opus: { utilization: 31, resets_at: nowIso(Math.round(0.6 * 7 * 86_400_000)) },
     });
   }
   if (p === `/api/organizations/${ORG}/chat_conversations`) {
     return json(
-      [...store.values()].map((c) => ({ uuid: c.uuid, name: c.name, created_at: c.created_at, updated_at: c.updated_at, project: c.project ?? null })),
+      [...store.values()].map((c) => ({ uuid: c.uuid, name: c.name, summary: summaryOf(c), created_at: c.created_at, updated_at: c.updated_at, project: c.project ?? null })),
     );
+  }
+  if (p === `${RPC}StreamTimeline`) {
+    const conv = uuidsIn(await bodyBytes(input, init))[0];
+    return conv ? openTimeline(conv) : new Response(null, { status: 400 });
+  }
+  if (p === `${RPC}PerformAction`) {
+    const [conv, humanId, assistantId] = uuidsIn(await bodyBytes(input, init));
+    if (conv && humanId && assistantId) void performSend(conv, humanId, assistantId, 'Harness message');
+    return new Response(new Uint8Array(0), { status: 200, headers: { 'content-type': 'application/proto' } });
   }
   const m = /^\/api\/organizations\/[^/]+\/chat_conversations\/([^/]+)(\/completion)?$/.exec(p);
   if (m && !m[2]) {
@@ -162,7 +290,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       : `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
     const last = c.chat_messages[c.chat_messages.length - 1]?.uuid ?? 'root';
     const h: Msg = { uuid: `msg-${++seq}`, parent_message_uuid: last, sender: 'human', text: prompt, created_at: nowIso() };
-    c.chat_messages.push(h, { uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: reply, created_at: nowIso() });
+    c.chat_messages.push(h, { uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: reply, created_at: nowIso(), stop_reason: 'end_turn' });
+    const chars = c.chat_messages.reduce((n, x) => n + x.text.length + (x.attachments ?? []).reduce((a, f) => a + (f.extracted_content?.length ?? 0), 0), 0);
+    sessionUsed += 0.3 + chars / 4 / 100_000;
     c.updated_at = nowIso();
     const chunks = reply.match(/[\s\S]{1,120}/g) ?? [];
     return sse(
@@ -184,6 +314,20 @@ export async function sendFromComposer() {
   const text = editor?.innerText.trim() ?? '';
   if (!chat) return alert('Open a chat first (the "Long chat" button).');
   if (editor) editor.textContent = '';
+  if (useRpc) {
+    // Like claude.ai today: keep a timeline stream open for the chat, then send via PerformAction.
+    if (!timelines.get(chat)?.size) {
+      void fetch(`${RPC}StreamTimeline`, { method: 'POST', body: Uint8Array.from(pmsg(1, pstr(1, chat))) }).then(async (r) => {
+        const reader = r.body?.getReader();
+        for (;;) if (!reader || (await reader.read()).done) break; // the page consumes it
+      });
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const id = () => crypto.randomUUID();
+    const body = Uint8Array.from([...pmsg(1, pstr(2, chat), pnum(3, 3)), ...pmsg(2, pstr(1, id()), pstr(2, id()), pstr(3, text || 'Continue'))]);
+    await fetch(`${RPC}PerformAction`, { method: 'POST', body });
+    return;
+  }
   const res = await fetch(`/api/organizations/${ORG}/chat_conversations/${chat}/completion`, {
     method: 'POST',
     body: JSON.stringify({ prompt: text || 'Continue', model: 'claude-sonnet-4-5-20250929' }),

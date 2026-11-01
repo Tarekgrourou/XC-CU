@@ -13,6 +13,12 @@ export const KEYS = {
   notified: 'cu.notified',
   /** Bumped by the background after every chat-index write; UIs re-query on change. */
   indexVersion: 'cu.indexVersion',
+  /** progress of "Index all chats" (features/chat-index/backfill.ts) */
+  indexBackfill: 'cu.indexBackfill',
+  /** per-family fit summaries for the replies-left estimate (samples themselves live in IndexedDB) */
+  calibration: 'cu.calibration',
+  /** recent replies seen and the last notification result (shared/diagnostics.ts) */
+  diagnostics: 'cu.diagnostics',
 } as const;
 
 /** window.postMessage channel between the page-world interceptor and the content script. */
@@ -26,21 +32,27 @@ export const DEFAULT_FEATURES: Record<FeatureId, boolean> = {
   tokenDetector: true,
   paceIndicator: true,
   focusMode: true,
+  replyForecast: true,
 };
 
+/** Current shape of stored settings; normalizeSettings migrates older ones. */
+export const SETTINGS_VERSION = 2;
+
 export const DEFAULT_SETTINGS: Settings = {
+  settingsVersion: SETTINGS_VERSION,
   theme: 'auto',
-  showWidget: true,
+  // The sidebar row opens the panel, so the floating pill is opt-in.
+  showPill: false,
   showSidebarItem: true,
   trackingEnabled: true,
   showBadge: true,
-  charsPerToken: 4,
   notifyLimits: true,
   notifyReset: true,
   showChatHint: true,
   features: DEFAULT_FEATURES,
   focusAutoHideMs: 5000,
   focusAlwaysShow: false,
+  showCategories: false,
 };
 
 export const DEFAULT_HEALTH: SyncHealth = {
@@ -57,10 +69,9 @@ export const NOTIFY_THRESHOLDS = [80, 95] as const;
 /** A reset is announced only if the window had reached this. */
 export const NOTIFY_RESET_FROM = 80;
 
-/** Long-chat hint below the Monitor level: history re-read on every reply is already costly here. */
+/** Long-chat hint below the Growing level: history re-read on every reply is already costly here. */
 export const LONG_CHAT_TOKENS = 50_000;
-/** Context window used for pressure levels (Healthy/Monitor/Compress soon/Critical). */
-export const CONTEXT_WINDOW_TOKENS = 200_000;
+/* Context windows per model live in shared/models.ts (CONTEXT_WINDOWS / DEFAULT_CONTEXT_WINDOW). */
 
 export const DEFAULT_UI: UiState = {
   position: null,
@@ -78,9 +89,12 @@ export const MAX_LIMIT_SAMPLES = 3_000;
 /** How often an open claude.ai tab re-reads limits while visible. */
 export const POLL_INTERVAL_MS = 60_000;
 
-/** Utilization thresholds that change a meter's color. */
+/** Utilization thresholds that change a meter's color: mustard (warning) and red (critical). */
 export const WARN_AT = 80;
 export const DANGER_AT = 95;
+
+/** Toolbar badge colours, matching --cu-meter / --cu-caution / --cu-danger (light). */
+export const BADGE_COLORS = { neutral: '#3D3D3A', caution: '#A87F12', danger: '#B0243A' } as const;
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;

@@ -1,8 +1,10 @@
 /* Token waste detection over the current branch of a chat. Every reply re-reads
  * the whole transcript, so anything repeated, duplicated or no longer relevant
- * is paid for again on each message. All estimates use the same chars-per-token
+ * is paid for again on each message. All token figures come from the shared
+ * script-aware estimator (shared/estimate.ts), like the rest of the extension —
  * ratio as the rest of the extension. */
 
+import { estimateTokens } from '../../shared/estimate';
 import type { Transcript, TranscriptMessage } from '../../shared/transcript';
 import { countWords, hash, normalizeSentence, sentences, tokenize, truncate } from '../tagging/text';
 
@@ -24,10 +26,30 @@ export interface WasteReport {
   /** potential reduction as % of context */
   percent: number;
   suggestions: WasteSuggestion[];
-  /** repeated user instructions, in first-seen wording — for "Compress repetition" */
+  /** repeated user instructions, in first-seen wording (merged into one Rules line by "Continue in new chat") */
   standingInstructions: string[];
-  /** messages a checkpoint can safely leave out (stale sections) */
+  /** messages a snapshot can safely leave out (stale sections) */
   excludedMessageIds: string[];
+  /** per-item detail behind the suggestions, for the "What to include" checklist */
+  details: WasteDetails;
+}
+
+export interface WasteDetails {
+  stale: Array<{ messageId: string; role: 'user' | 'assistant'; preview: string; text: string; tokens: number }>;
+  /** repeated instructions, first-seen wording; `count` copies across your messages */
+  repeats: Array<{ text: string; tokens: number; count: number }>;
+  /** each duplicated block, with the messages it appears in (oldest first) */
+  duplicates: Array<{ label: string; text: string; tokens: number; messageIds: string[] }>;
+  unusedFiles: Array<{ name: string; text: string; tokens: number; messageId: string }>;
+}
+
+/** The panel shows waste suggestions only when they're worth acting on: ≥ 10% of context or ≥ 5K tokens. */
+export const WORTH_SHOWING_PERCENT = 10;
+export const WORTH_SHOWING_TOKENS = 5_000;
+
+export function wasteWorthShowing(report: WasteReport | null): boolean {
+  if (!report || report.suggestions.length === 0) return false;
+  return report.percent >= WORTH_SHOWING_PERCENT || report.potentialTokens >= WORTH_SHOWING_TOKENS;
 }
 
 // Pleasantries and steering words that repeat naturally and aren't worth flagging.
@@ -47,10 +69,9 @@ const STALE_RECENT_WINDOW = 6;
 const STALE_MAX_OVERLAP = 0.15;
 const STALE_MIN_CHARS = 400;
 
-const tok = (chars: number, cpt: number) => Math.round(chars / cpt);
 
 function detectRepetition(users: TranscriptMessage[], skip: Set<string>) {
-  const seen = new Map<string, { text: string; msgs: string[]; chars: number }>();
+  const seen = new Map<string, { text: string; msgs: string[]; chars: number; tokens: number }>();
   for (const m of users) {
     const perMessage = new Set<string>();
     for (const s of sentences(m.text)) {
@@ -58,15 +79,15 @@ function detectRepetition(users: TranscriptMessage[], skip: Set<string>) {
       const words = countWords(key);
       if (words < 2 || isPastedSentence(s) || key.length < 12 || IGNORED_REPEATS.has(key) || perMessage.has(key)) continue;
       perMessage.add(key);
-      const entry = seen.get(key) ?? { text: s, msgs: [], chars: s.length };
+      const entry = seen.get(key) ?? { text: s, msgs: [], chars: s.length, tokens: estimateTokens(s) };
       entry.msgs.push(m.id);
       seen.set(key, entry);
     }
   }
   const repeats = [...seen.values()].filter((e) => e.msgs.length >= 2);
   // Extra copies cost; copies inside stale messages are already counted there.
-  const waste = repeats.reduce((sum, e) => sum + e.chars * e.msgs.slice(1).filter((id) => !skip.has(id)).length, 0);
-  repeats.sort((a, b) => b.msgs.length * b.chars - a.msgs.length * a.chars);
+  const waste = repeats.reduce((sum, e) => sum + e.tokens * e.msgs.slice(1).filter((id) => !skip.has(id)).length, 0);
+  repeats.sort((a, b) => b.msgs.length * b.tokens - a.msgs.length * a.tokens);
   return { repeats, waste };
 }
 
@@ -77,10 +98,10 @@ function blocksOf(text: string): string[] {
 }
 
 function detectDuplicates(messages: TranscriptMessage[], skip: Set<string>) {
-  const seen = new Map<string, { sample: string; chars: number; msgs: string[] }>();
+  const seen = new Map<string, { sample: string; text: string; chars: number; tokens: number; msgs: string[] }>();
   const record = (content: string, msgId: string, label?: string) => {
     const key = hash(content.replace(/\s+/g, ' '));
-    const entry = seen.get(key) ?? { sample: label ?? content, chars: content.length, msgs: [] };
+    const entry = seen.get(key) ?? { sample: label ?? content, text: content, chars: content.length, tokens: estimateTokens(content), msgs: [] };
     entry.msgs.push(msgId);
     seen.set(key, entry);
   };
@@ -93,7 +114,7 @@ function detectDuplicates(messages: TranscriptMessage[], skip: Set<string>) {
   // Pasted text embedded in otherwise different messages: long sentences seen in 2+ messages.
   // Whole duplicate blocks are removed first so nothing is counted twice.
   const dupBlocks = new Set(blockDups.map((d) => d.sample));
-  const sentenceSeen = new Map<string, { sample: string; chars: number; msgs: string[] }>();
+  const sentenceSeen = new Map<string, { sample: string; text: string; chars: number; tokens: number; msgs: string[] }>();
   for (const m of messages) {
     let text = m.text;
     for (const b of dupBlocks) text = text.split(b).join(' ');
@@ -103,14 +124,14 @@ function detectDuplicates(messages: TranscriptMessage[], skip: Set<string>) {
       const key = normalizeSentence(s);
       if (perMessage.has(key)) continue;
       perMessage.add(key);
-      const entry = sentenceSeen.get(key) ?? { sample: s, chars: s.length, msgs: [] };
+      const entry = sentenceSeen.get(key) ?? { sample: s, text: s, chars: s.length, tokens: estimateTokens(s), msgs: [] };
       entry.msgs.push(m.id);
       sentenceSeen.set(key, entry);
     }
   }
   const dups = [...blockDups, ...[...sentenceSeen.values()].filter((e) => e.msgs.length >= 2)];
-  const waste = dups.reduce((sum, e) => sum + e.chars * e.msgs.slice(1).filter((id) => !skip.has(id)).length, 0);
-  dups.sort((a, b) => b.chars * b.msgs.length - a.chars * a.msgs.length);
+  const waste = dups.reduce((sum, e) => sum + e.tokens * e.msgs.slice(1).filter((id) => !skip.has(id)).length, 0);
+  dups.sort((a, b) => b.tokens * b.msgs.length - a.tokens * a.msgs.length);
   return { dups, waste };
 }
 
@@ -138,7 +159,7 @@ function detectStale(messages: TranscriptMessage[]) {
 }
 
 function detectUnusedFiles(messages: TranscriptMessage[]) {
-  const unused: Array<{ name: string; chars: number; msgId: string }> = [];
+  const unused: Array<{ name: string; text: string; tokens: number; msgId: string }> = [];
   messages.forEach((m, i) => {
     if (i >= messages.length - 2) return; // just uploaded — too early to judge
     const later = messages
@@ -146,20 +167,19 @@ function detectUnusedFiles(messages: TranscriptMessage[]) {
       .map((x) => x.text.toLowerCase())
       .join('\n');
     for (const a of m.attachments) {
-      if (a.chars === 0) continue;
+      if (!a.measured) continue;
       const base = a.name.toLowerCase().replace(/\.[a-z0-9]+$/, '');
       if (base.length >= 3 && later.includes(base)) continue;
       const terms = [...keywordSet(a.text, 8)];
       const hits = terms.filter((t) => later.includes(t)).length;
       if (hits >= 2) continue;
-      unused.push({ name: a.name, chars: a.chars, msgId: m.id });
+      unused.push({ name: a.name, text: a.text, tokens: a.tokens, msgId: m.id });
     }
   });
   return unused;
 }
 
-export function analyzeTranscript(t: Transcript, charsPerToken = 4): WasteReport {
-  const cpt = Math.max(1, charsPerToken);
+export function analyzeTranscript(t: Transcript): WasteReport {
   const messages = t.messages;
   const users = messages.filter((m) => m.role === 'user');
   const suggestions: WasteSuggestion[] = [];
@@ -178,7 +198,7 @@ export function analyzeTranscript(t: Transcript, charsPerToken = 4): WasteReport
         repeats.length === 1
           ? `You repeated “${truncate(top.text, 60)}” ${top.msgs.length} times.`
           : `${repeats.length} instructions were repeated across your messages.`,
-      tokens: tok(repeatWaste, cpt),
+      tokens: repeatWaste,
       examples: repeats.slice(0, 3).map((r) => `“${truncate(r.text, 70)}” ×${r.msgs.length}`),
       messageIds: [...new Set(repeats.flatMap((r) => r.msgs.slice(1)))],
     });
@@ -190,37 +210,37 @@ export function analyzeTranscript(t: Transcript, charsPerToken = 4): WasteReport
       kind: 'duplicate',
       title: 'Duplicate information',
       detail: `${dups.length} block${dups.length === 1 ? ' appears' : 's appear'} more than once (pasted text, code or files).`,
-      tokens: tok(dupWaste, cpt),
+      tokens: dupWaste,
       examples: dups.slice(0, 3).map((d) => `${truncate(d.sample.replace(/\s+/g, ' '), 70)} ×${d.msgs.length}`),
       messageIds: [...new Set(dups.flatMap((d) => d.msgs.slice(1)))],
     });
   }
 
   if (stale.length) {
-    const chars = stale.reduce((s, m) => s + m.chars, 0);
+    const staleTokens = stale.reduce((s, m) => s + m.tokens, 0);
     suggestions.push({
       kind: 'stale',
       title: 'Old sections that look unrelated',
       detail: `${stale.length} earlier message${stale.length === 1 ? '' : 's'} share almost nothing with the recent conversation.`,
-      tokens: tok(chars, cpt),
+      tokens: staleTokens,
       examples: stale.slice(0, 3).map((m) => `${m.role === 'user' ? 'You' : 'Claude'}: ${truncate(m.text.replace(/\s+/g, ' '), 70)}`),
       messageIds: stale.map((m) => m.id),
     });
   }
 
-  const unusedChars = unusedFiles.filter((f) => !staleIds.has(f.msgId)).reduce((s, f) => s + f.chars, 0);
-  if (unusedFiles.length && unusedChars > 0) {
+  const unusedTokens = unusedFiles.filter((f) => !staleIds.has(f.msgId)).reduce((s, f) => s + f.tokens, 0);
+  if (unusedFiles.length && unusedTokens > 0) {
     suggestions.push({
       kind: 'unused-file',
       title: 'Uploaded files never referenced',
       detail: `${unusedFiles.length} file${unusedFiles.length === 1 ? ' was' : 's were'} uploaded but not discussed afterwards.`,
-      tokens: tok(unusedChars, cpt),
+      tokens: unusedTokens,
       examples: unusedFiles.slice(0, 3).map((f) => f.name),
       messageIds: [...new Set(unusedFiles.map((f) => f.msgId))],
     });
   }
 
-  const contextTokens = tok(t.chars, cpt);
+  const contextTokens = t.tokens;
   const potential = Math.min(
     suggestions.reduce((s, x) => s + x.tokens, 0),
     Math.round(contextTokens * 0.9),
@@ -234,5 +254,25 @@ export function analyzeTranscript(t: Transcript, charsPerToken = 4): WasteReport
     suggestions,
     standingInstructions: repeats.map((r) => r.text.trim()),
     excludedMessageIds: stale.map((m) => m.id),
+    details: {
+      stale: stale.map((m) => ({
+        messageId: m.id,
+        role: m.role,
+        preview: truncate(m.text.replace(/\s+/g, ' '), 70),
+        // the whole section as the chat re-reads it: the message and any file text attached to it
+        text: [m.text, ...m.attachments.filter((a) => a.measured && a.text).map((a) => `[${a.name}]\n${a.text}`)].join('\n\n'),
+        tokens: m.tokens,
+      })),
+      repeats: repeats.map((r) => ({ text: r.text.trim(), tokens: r.tokens, count: r.msgs.length })),
+      duplicates: dups.map((d) => ({
+        label: truncate(d.sample.replace(/\s+/g, ' '), 70),
+        text: d.text,
+        tokens: d.tokens,
+        messageIds: d.msgs,
+      })),
+      unusedFiles: unusedFiles
+        .filter((f) => !staleIds.has(f.msgId))
+        .map((f) => ({ name: f.name, text: f.text, tokens: f.tokens, messageId: f.msgId })),
+    },
   };
 }

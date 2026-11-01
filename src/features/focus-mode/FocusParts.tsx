@@ -1,7 +1,8 @@
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { BrainIcon } from '../../ui/Icons';
-import { cx } from '../../ui/primitives';
-import type { Side } from './useFocusMode';
+import { HANDLE_H, HANDLE_W, handlePosition, type BoxRect, type Side } from './handle';
+
+export type { BoxRect } from './handle';
 
 /** Shown while Claude streams: a small, quiet icon in place of the pill/panel. */
 export function FocusIcon({ onClick, onPointerDown }: { onClick: () => void; onPointerDown?: (e: ReactPointerEvent) => void }) {
@@ -19,14 +20,38 @@ export function FocusIcon({ onClick, onPointerDown }: { onClick: () => void; onP
   );
 }
 
-/** The only trace of the panel while hidden: a faint handle where it will slide in from. */
-export function EdgeHandle({ side, anchorY }: { side: Side; anchorY: number }) {
-  const style: CSSProperties = { top: Math.max(8, anchorY - 60), [side]: 2 };
+/** Invisible padding around the 6×40 tab, so it's easy to hit without being bigger on screen. */
+const HIT_PAD = 6;
+/** How long the pointer rests on the tab before it opens the panel (avoids accidental reveals). */
+const HOVER_MS = 120;
+
+/** While hidden, the only trace of the panel: a small muted tab. Hover or click it to reveal the panel. */
+export function FocusHandle({ rect, side, onReveal }: { rect: BoxRect; side: Side; onReveal: () => void }) {
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const { left, top } = handlePosition(rect, side, { w: window.innerWidth, h: window.innerHeight });
+  const style: CSSProperties = { left: left - HIT_PAD, top: top - HIT_PAD, padding: HIT_PAD };
   return (
-    <span
-      aria-hidden="true"
-      className={cx('pointer-events-none fixed z-[2147483000] h-10 w-1 animate-cu-fade rounded-full bg-line/25')}
+    <button
+      type="button"
+      aria-label="Show the usage panel"
+      title="Show the usage panel"
+      onClick={() => {
+        window.clearTimeout(timer.current);
+        onReveal();
+      }}
+      onPointerEnter={() => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(onReveal, HOVER_MS);
+      }}
+      onPointerLeave={() => window.clearTimeout(timer.current)}
+      className="group fixed z-[2147483000] animate-cu-fade rounded-full focus-visible:outline-none"
       style={style}
-    />
+    >
+      <span
+        className="block rounded-full bg-line/30 transition-colors duration-150 group-hover:bg-line/50 group-focus-visible:bg-accent"
+        style={{ width: HANDLE_W, height: HANDLE_H }}
+      />
+    </button>
   );
 }

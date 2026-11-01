@@ -7,8 +7,11 @@
 
 import { KEYS, NOTIFY_RESET_FROM, NOTIFY_THRESHOLDS } from '../shared/constants';
 import { formatResetIn } from '../shared/format';
+import { STRINGS } from '../shared/brand';
 import { getSettings } from '../shared/storage';
+import type { NotificationResult } from '../shared/diagnostics';
 import type { LimitWindow, LimitsSnapshot } from '../shared/types';
+import { recordNotification } from './diagnostics';
 
 type WindowName = 'session' | 'weekly';
 
@@ -34,14 +37,31 @@ async function readNotified(): Promise<NotifiedState> {
   return ((await chrome.storage.local.get(KEYS.notified))[KEYS.notified] as NotifiedState) ?? {};
 }
 
-function show(id: string, title: string, message: string) {
-  chrome.notifications.create(`cu:${id}:${Date.now()}`, {
-    type: 'basic',
-    iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-    title,
-    message,
-    priority: 1,
+/**
+ * Shows a notification and records whether Chrome accepted it. Chrome reports failures only
+ * through runtime.lastError; a notification it accepted can still be hidden by the OS
+ * (e.g. Windows notifications off for Chrome, or Do not disturb).
+ */
+async function show(id: string, title: string, message: string): Promise<NotificationResult> {
+  const permission = await new Promise<'granted' | 'denied'>((resolve) =>
+    chrome.notifications.getPermissionLevel((level) => resolve(level as 'granted' | 'denied')),
+  ).catch(() => undefined);
+  const result = await new Promise<NotificationResult>((resolve) => {
+    try {
+      chrome.notifications.create(
+        `cu:${id}:${Date.now()}`,
+        { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title, message, priority: 1 },
+        () => {
+          const err = chrome.runtime.lastError?.message;
+          resolve({ at: Date.now(), kind: id, ok: !err && permission !== 'denied', permission, error: err });
+        },
+      );
+    } catch (e) {
+      resolve({ at: Date.now(), kind: id, ok: false, permission, error: e instanceof Error ? e.message : String(e) });
+    }
   });
+  await recordNotification(result);
+  return result;
 }
 
 /** Announces the reset of a finished window instance if it ran high. Returns true if state changed. */
@@ -57,7 +77,7 @@ function announceReset(
   notified[`${name}:reset`] = { resetsAt: peak.resetsAt, firedAt: now };
   // Don't announce resets that happened long ago (e.g. the browser was closed).
   if (enabled && (peak.peak ?? 0) >= NOTIFY_RESET_FROM && now - peak.resetsAt < 15 * 60_000) {
-    show(
+    void show(
       `${name}-reset`,
       `Your Claude ${LABEL[name]} limit has reset`,
       name === 'session' ? "You're back to a full session." : "You're back to a full week.",
@@ -103,7 +123,7 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
     if (settings.notifyLimits) {
       const top = crossed[crossed.length - 1];
       const pct = Math.round(win.utilization);
-      show(
+      void show(
         `${name}-${top}`,
         pct >= 100 ? `Claude ${LABEL[name]} limit reached` : `${pct}% of your Claude ${LABEL[name]} limit used`,
         win.resetsAt ? `${formatResetIn(win.resetsAt, now)}.` : 'Check the usage panel for details.',
@@ -132,8 +152,8 @@ function prune(state: NotifiedState, now: number): NotifiedState {
   return Object.fromEntries(Object.entries(state).filter(([, v]) => now - v.firedAt < 14 * 86_400_000));
 }
 
-export function testNotification() {
-  show('test', 'Claude Usage notifications are on', "You'll be notified at 80% and 95% of your limits, and when they reset.");
+export function testNotification(): Promise<NotificationResult> {
+  return show('test', STRINGS.testNotificationTitle, "You'll be notified at 80% and 95% of your limits, and when they reset.");
 }
 
 /** Clicking a notification brings claude.ai to the front. */

@@ -1,19 +1,30 @@
 /* Hint just above Claude's message box when the open chat is expensive or its
  * context is filling up. Positioned from the composer's rect (never inserted
- * into Claude's DOM), dismissible per chat, and re-shown if the chat escalates. */
+ * into Claude's DOM), dismissible per chat, and re-shown if the chat escalates.
+ * Only on a /chat/{id} page for that same chat (conversation guard), and never over
+ * the page heading: if it would cover one, it isn't shown. */
 
 import { useEffect, useState } from 'react';
-import { findComposer, startNewChat } from '../../content/claudeDom';
+import { findComposer, pageHeadingRects, startNewChat } from '../../content/claudeDom';
 import { LONG_CHAT_TOKENS } from '../../shared/constants';
-import { formatCompact } from '../../shared/format';
+import { formatTokens, formatTokensOf } from '../../shared/format';
+import { isCurrentScope, type Route } from '../../shared/scope';
 import { CloseIcon } from '../../ui/Icons';
 import { cx } from '../../ui/primitives';
-import { TONE_BG } from './ContextHealthCard';
+import { TONE_BG, TONE_TEXT } from './ContextHealthCard';
+import { hintOverlapsHeading, HINT_OFFSET } from './hintPlacement';
 import { contextPressure, type PressureLevel } from './pressure';
 import type { ChatCost } from './useChatCost';
 
-type HintLevel = 'long' | PressureLevel;
-const RANK: Record<HintLevel, number> = { healthy: 0, long: 1, monitor: 2, compress: 3, critical: 4 };
+/** 'none': nothing worth saying; 'long': still Light, but each reply already re-reads a lot. */
+type HintLevel = 'none' | 'long' | Exclude<PressureLevel, 'light'>;
+const RANK: Record<HintLevel, number> = { none: 0, long: 1, growing: 2, heavy: 3, 'near-limit': 4 };
+
+export function hintLevel(level: PressureLevel | null, tokens: number): HintLevel {
+  if (!level) return 'none';
+  if (level !== 'light') return level;
+  return tokens >= LONG_CHAT_TOKENS ? 'long' : 'none';
+}
 
 const DISMISS_KEY = 'cu-chat-hint-dismissed';
 
@@ -31,6 +42,8 @@ interface Anchor {
   maxWidth: number;
 }
 
+const coversHeading = (r: DOMRect) => hintOverlapsHeading(r, pageHeadingRects());
+
 function useComposerAnchor(active: boolean): Anchor | null {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   useEffect(() => {
@@ -40,9 +53,10 @@ function useComposerAnchor(active: boolean): Anchor | null {
     }
     const measure = () => {
       const r = findComposer()?.getBoundingClientRect();
+      const fits = r && r.width >= 240 && r.top > 60 && r.bottom <= window.innerHeight + 1;
       const next =
-        r && r.width >= 240 && r.top > 60 && r.bottom <= window.innerHeight + 1
-          ? { right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.top + 8), maxWidth: Math.round(r.width) }
+        r && fits && !coversHeading(r)
+          ? { right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.top + HINT_OFFSET), maxWidth: Math.round(r.width) }
           : null;
       setAnchor((prev) =>
         prev && next && prev.right === next.right && prev.bottom === next.bottom && prev.maxWidth === next.maxWidth ? prev : next,
@@ -59,14 +73,15 @@ function useComposerAnchor(active: boolean): Anchor | null {
   return anchor;
 }
 
-export function ChatHint({ cost, onCreateSummary }: { cost: ChatCost | null; onCreateSummary?: () => void }) {
+export function ChatHint({ cost, route, onContinue }: { cost: ChatCost | null; route: Route; onContinue?: () => void }) {
   const [dismissed, setDismissed] = useState(readDismissed);
   const tokens = cost?.contextTokens ?? null;
-  const pressure = tokens === null ? null : contextPressure(tokens);
-  const level: HintLevel =
-    !pressure ? 'healthy' : pressure.level !== 'healthy' ? pressure.level : (tokens ?? 0) >= LONG_CHAT_TOKENS ? 'long' : 'healthy';
+  const pressure = tokens === null || !cost ? null : contextPressure(tokens, cost.window.tokens);
+  const level = hintLevel(pressure?.level ?? null, tokens ?? 0);
   const prior = cost ? dismissed[cost.id] : undefined;
-  const hidden = !cost || level === 'healthy' || (prior !== undefined && RANK[prior] >= RANK[level]);
+  // Conversation guard: only on a chat page, and only with this chat's own numbers.
+  const onThisChat = route.kind === 'chat' && cost !== null && isCurrentScope(cost.id, route.conversationId);
+  const hidden = !onThisChat || level === 'none' || (prior !== undefined && RANK[prior] >= RANK[level]);
   const anchor = useComposerAnchor(!hidden);
   if (hidden || !anchor || !cost || !pressure || tokens === null) return null;
 
@@ -80,35 +95,33 @@ export function ChatHint({ cost, onCreateSummary }: { cost: ChatCost | null; onC
     }
   };
 
-  const summarize = level !== 'long' && onCreateSummary;
+  const toSnapshot = level !== 'long' ? onContinue : undefined;
   return (
     <div
       role="note"
       className="fixed z-[2147482999] flex animate-cu-in items-center gap-2 rounded-full border border-line/10 bg-surface py-1 pl-3 pr-1 text-xs text-ink-2 shadow-pill"
       style={{ right: anchor.right, bottom: anchor.bottom, maxWidth: anchor.maxWidth }}
     >
-      <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', level === 'long' ? 'bg-accent' : TONE_BG[pressure.tone])} />
+      <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', level === 'long' ? 'bg-meter' : TONE_BG[pressure.tone])} />
       <span className="truncate">
         {level === 'long' ? (
           <>
             <span className="font-medium text-ink">Long chat</span> · each reply re-reads{' '}
-            <span className="cu-num">~{formatCompact(tokens)}</span> tokens
+            <span className="cu-num">{formatTokens(tokens)}</span> tokens
           </>
         ) : (
           <>
-            <span className="font-medium text-ink">{pressure.title}</span> ·{' '}
-            <span className="cu-num">
-              {formatCompact(tokens)} / {formatCompact(pressure.max)}
-            </span>
+            <span className={cx('font-medium', pressure.tone === 'neutral' ? 'text-ink' : TONE_TEXT[pressure.tone])}>{pressure.label}</span> ·{' '}
+            <span className="cu-num">{formatTokensOf(tokens, pressure.max)}</span>
           </>
         )}
       </span>
       <button
         type="button"
-        onClick={summarize ? onCreateSummary : startNewChat}
-        className="shrink-0 rounded-full px-2 py-0.5 font-medium text-accent hover:bg-accent/10"
+        onClick={toSnapshot ?? startNewChat}
+        className="shrink-0 rounded-full px-2 py-0.5 font-medium text-ink hover:bg-line/10"
       >
-        {summarize ? 'Create summary' : 'New chat'}
+        {toSnapshot ? 'Continue in new chat' : 'New chat'}
       </button>
       <button
         type="button"

@@ -1,5 +1,5 @@
 import { LIMITS_FAILURES_TO_WARN, STREAM_FAILURES_TO_WARN } from './constants';
-import type { SyncHealth } from './types';
+import type { LimitsSnapshot, SyncHealth } from './types';
 
 export interface HealthIssue {
   /** `info` = nothing is broken (e.g. signed out); `warn` = Claude probably changed something. */
@@ -46,4 +46,14 @@ export function healthIssue(health: SyncHealth): HealthIssue | null {
     };
   }
   return null;
+}
+
+/** Claude reported a model-specific limit we couldn't read: Settings → Usage would show more than we do. */
+export function modelLimitIssue(limits: LimitsSnapshot | null): HealthIssue | null {
+  if (!limits?.modelKeysUnparsed?.length) return null;
+  return {
+    level: 'info',
+    title: "A model limit couldn't be read",
+    detail: "Claude reports a model-specific limit this version doesn't understand; usage shown may be incomplete.",
+  };
 }

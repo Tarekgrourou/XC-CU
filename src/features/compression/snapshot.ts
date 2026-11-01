@@ -1,9 +1,12 @@
 /* Conversation Memory Snapshot — the local (heuristic) draft, the prompt that
  * asks Claude to write a better one, and detection of Claude's reply. */
 
+import { STRINGS } from '../../shared/brand';
 import type { Transcript, TranscriptMessage } from '../../shared/transcript';
-import { normalizeSentence, sentences, truncate } from '../tagging/text';
-import type { WasteReport } from '../token-analyzer/analyze';
+import { formatTokens } from '../../shared/format';
+import { UNSORTED } from '../tagging/tagger';
+import { normalizeSentence, sentences, tokenize, truncate } from '../tagging/text';
+import type { DraftSelection } from './include';
 
 export const SNAPSHOT_HEADING = '# Conversation Memory Snapshot';
 
@@ -58,32 +61,79 @@ export function findClaudeSnapshot(t: Transcript): string | null {
 }
 
 // ---- local draft -------------------------------------------------------------------
+//
+// Every sentence is routed to exactly one section, in priority order:
+// Objective → Rules / Constraints → Decisions → Pending → Important Context.
+// A sentence used by one section (compared with normalizeSentence) is never repeated in another.
 
 const DECISION_RE =
-  /\b(decided|decide to|we('ll| will) (use|go|keep|build|stick)|let'?s (use|go with|keep|stick)|going with|agreed|settled on|confirmed|chose|chosen|final (choice|decision)|approved)\b/i;
+  /\b(decided|decide to|we('ll| will) (use|go|keep|build|stick)|let'?s (use|go with|keep|stick)|let us (use|go with|keep|stick)|going with|agreed|settled on|confirmed|chose|chosen|final (choice|decision)|approved)\b/i;
+/** Instructions about how Claude should behave: "Answer professionally", "always…", "never…", "every item must…". */
+const IMPERATIVE_RE =
+  /^(?:please\s+)?(?:answer|reply|respond|keep|be|avoid|always|never|don'?t|do not|make sure|ensure|only|stop|limit|stick to|follow|format|use|write in|refer to|call it)\b/i;
 const RULE_RE =
-  /\b(must|never|always|don'?t|do not|should not|shouldn'?t|make sure|avoid|only use|required|requirement|constraint|no more than|at least|without)\b/i;
+  /\b(must|never|always|should not|shouldn'?t|do not|don'?t|make sure|avoid|only use|required|requirement|constraint|no more than|at least|at most)\b|\bevery \w+(?: \w+)? (?:must|should|needs? to|has to)\b/i;
 const CONTEXT_RE =
-  /\b(i am|i'm|we are|we're|our|my (company|team|project|client|app|site|business)|the project|background|context|currently|for context|target audience|users are)\b/i;
+  /\b(i am|i'm|i run|i work|we are|we're|our|my (company|team|project|client|app|site|business|store|shop)|the project|background|context|currently|for context|target audience|users are)\b/i;
 const PENDING_RE =
   /\b(todo|to-do|next step|next steps|still need|remaining|pending|follow[- ]up|not yet|later we|we should|you should|will need to|then (we|you) (can|should))\b/i;
+/** Where the goal starts in a first message: "…and need to organize X" → "organize X". */
+const GOAL_RE =
+  /\b(?:need|want|would like|'d like|am trying|are trying|'m trying|'re trying|am looking|are looking|'m looking|plan|hope|have) to\s+|\bhelp me(?: to)?\s+|\bthe goal is to\s+|\bi'?m working on\s+/i;
 const URL_RE = /\bhttps?:\/\/[^\s)>\]"']+/g;
 const FILE_RE =
   /(?:^|[\s`'"(])((?:[\w-]+\/)*[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|py|rb|go|rs|java|kt|swift|cs|cpp|c|h|php|md|mdx|json|ya?ml|toml|css|scss|html|sql|csv|xlsx?|docx?|pdf|pptx?|png|jpe?g|svg|txt|sh))\b/gi;
 
-function pick(messages: TranscriptMessage[], re: RegExp, limit: number, maxLen = 220): string[] {
+const OBJECTIVE_MAX = 120;
+
+export function isRuleSentence(s: string): boolean {
+  if (s.trim().endsWith('?')) return false;
+  return IMPERATIVE_RE.test(s.trim()) || RULE_RE.test(s);
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/[.!?;:,\s]+$/, '').trim();
+
+/** Single-line goal from the first message, plus the sentence it consumed and any leftover lead-in for context. */
+export function extractObjective(firstUserText: string, title: string): { objective: string; source: string | null; leadIn: string | null } {
+  const list = sentences(firstUserText).filter((s) => !isRuleSentence(s));
+  for (const s of list) {
+    const m = GOAL_RE.exec(s);
+    if (!m) continue;
+    const goal = clean(s.slice(m.index + m[0].length));
+    if (goal.length < 6) continue;
+    const lead = clean(
+      s
+        .slice(0, m.index)
+        .replace(/\b(?:i|we|you)(?:\s+(?:would|really|also|just|will))?\s*$/i, '')
+        .replace(/\b(?:and|so|but)\s*$/i, ''),
+    );
+    return { objective: truncate(capitalize(goal), OBJECTIVE_MAX), source: s, leadIn: lead.length >= 12 ? lead : null };
+  }
+  if (title) return { objective: truncate(title, OBJECTIVE_MAX), source: null, leadIn: null };
+  const first = list[0];
+  return first ? { objective: truncate(clean(first), OBJECTIVE_MAX), source: first, leadIn: null } : { objective: '', source: null, leadIn: null };
+}
+
+/** Sentences already placed in a section. */
+class Used {
+  private keys = new Set<string>();
+  has = (s: string) => this.keys.has(normalizeSentence(s));
+  add = (s: string) => void this.keys.add(normalizeSentence(s));
+  /** Adds and returns true if new. */
+  claim = (s: string) => (this.has(s) ? false : (this.add(s), true));
+}
+
+function pick(messages: TranscriptMessage[], test: (s: string) => boolean, limit: number, used: Used, latest = false, maxLen = 220): string[] {
   const out: string[] = [];
-  const seen = new Set<string>();
   for (const m of messages) {
     for (const s of sentences(m.text)) {
-      if (s.length < 12 || !re.test(s)) continue;
-      const key = normalizeSentence(s);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(truncate(s, maxLen));
+      if (s.length < 12 || used.has(s) || !test(s)) continue;
+      out.push(s);
     }
   }
-  return out.slice(-limit);
+  const chosen = latest ? out.slice(-limit) : out.slice(0, limit);
+  return chosen.filter(used.claim).map((s) => truncate(s, maxLen));
 }
 
 function bullets(items: string[]): string {
@@ -91,36 +141,70 @@ function bullets(items: string[]): string {
 }
 
 export interface LocalSnapshotOptions {
-  report?: WasteReport | null;
-  project?: string | null;
+  /** from the "What to include" checklist (include.ts selectionFor); omitted = the whole chat, nothing merged */
+  selection?: DraftSelection;
+  /** the chat's real Claude Project, if any */
+  claudeProject?: string | null;
+  /** the chat's automatic or user-set Collection */
+  collection?: string | null;
   tags?: string[];
-  charsPerToken?: number;
 }
 
 export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {}): string {
-  const excluded = new Set(opts.report?.excludedMessageIds ?? []);
+  const sel = opts.selection;
+  const excluded = new Set(sel?.excludeMessageIds ?? []);
   const kept = t.messages.filter((m) => !excluded.has(m.id));
   const users = kept.filter((m) => m.role === 'user');
   const assistants = kept.filter((m) => m.role === 'assistant');
   const firstUser = users[0];
   const lastAssistant = assistants[assistants.length - 1];
   const lastUser = users[users.length - 1];
+  const used = new Used();
 
-  const firstAsk = firstUser ? sentences(firstUser.text).slice(0, 2).join(' ') : '';
-  const objective = [t.title && `**${t.title}**`, firstAsk && truncate(firstAsk, 320)].filter(Boolean).join(' — ');
+  // Objective: one line, never the pasted first message.
+  const goal = extractObjective(firstUser?.text ?? '', t.title);
+  if (goal.source) used.add(goal.source);
 
-  const context = [
-    ...(opts.project && opts.project !== 'Unsorted' ? [`Project: ${opts.project}`] : []),
-    ...(opts.tags?.length ? [`Topics: ${opts.tags.join(', ')}`] : []),
-    ...pick(users, CONTEXT_RE, 6),
+  // Rules: repeated instructions as one merged line (or left out, if unticked), then other imperatives.
+  for (const r of sel?.repeatedInstructions ?? []) used.add(r);
+  const rules = [
+    ...(sel?.standingInstructions ? [sel.standingInstructions] : []),
+    ...users
+      .flatMap((m) => sentences(m.text))
+      .filter((s) => s.length >= 8 && isRuleSentence(s))
+      .filter(used.claim)
+      .slice(0, 10)
+      .map((s) => truncate(s, 200)),
   ];
 
-  const decisions = pick(kept, DECISION_RE, 8);
+  const decisions = pick(kept, (s) => DECISION_RE.test(s), 8, used, true);
 
-  const rules = [
-    ...(opts.report?.standingInstructions ?? []).map((s) => truncate(s, 200)),
-    ...pick(users, RULE_RE, 10),
-  ].filter((r, i, all) => all.findIndex((x) => normalizeSentence(x) === normalizeSentence(r)) === i).slice(0, 10);
+  const checklist = lastAssistant
+    ? lastAssistant.text
+        .split('\n')
+        .filter((l) => /^\s*[-*]\s*\[ \]/.test(l))
+        .map((l) => l.replace(/^\s*[-*]\s*\[ \]\s*/, '').trim())
+        .filter((l) => l && used.claim(l))
+    : [];
+  const pending = [
+    ...checklist,
+    ...pick([lastUser, lastAssistant].filter(Boolean) as TranscriptMessage[], (s) => PENDING_RE.test(s), 6, used).map((s) =>
+      capitalize(s.replace(/^(?:next steps?|todo|to-do)\s*:\s*/i, '')),
+    ),
+  ].slice(0, 8);
+
+  const topics = (opts.tags ?? []).filter((tag) => tokenize(tag).length > 0);
+  const group = opts.claudeProject
+    ? `Project: ${opts.claudeProject}`
+    : opts.collection && opts.collection !== UNSORTED
+      ? `Collection: ${opts.collection}`
+      : null;
+  const context = [
+    ...(group ? [group] : []),
+    ...(topics.length ? [`Topics: ${topics.join(', ')}`] : []),
+    ...(goal.leadIn && used.claim(goal.leadIn) ? [goal.leadIn] : []),
+    ...pick(users, (s) => CONTEXT_RE.test(s), 6, used),
+  ];
 
   const files = new Set<string>();
   for (const m of kept) {
@@ -128,29 +212,21 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
     for (const u of m.text.matchAll(URL_RE)) files.add(u[0].replace(/[.,;:]+$/, ''));
     for (const f of m.text.matchAll(FILE_RE)) files.add(f[1]);
   }
+  // Unreferenced files you left unticked aren't mentioned, so the new chat doesn't expect them.
+  for (const name of sel?.omitFiles ?? []) files.delete(name);
 
-  const pending = [
-    ...(lastAssistant ? lastAssistant.text.split('\n').filter((l) => /^\s*[-*]\s*\[ \]/.test(l)).map((l) => l.replace(/^\s*[-*]\s*\[ \]\s*/, '')) : []),
-    ...pick([lastUser, lastAssistant].filter(Boolean) as TranscriptMessage[], PENDING_RE, 6),
-  ].slice(0, 8);
-
-  const nextStep = pending[0] ?? (lastUser ? truncate(sentences(lastUser.text)[0] ?? '', 160) : '');
   const nextPrompt = [
     'Here is a memory snapshot of a previous conversation. Please read it and continue from where we left off.',
-    t.title ? `We were working on: ${t.title}.` : '',
-    nextStep ? `Next: ${nextStep}` : 'First, confirm your understanding of the objective and open tasks.',
-  ]
-    .filter(Boolean)
-    .join(' ');
+    pending.length ? 'Start with the first item under Pending Tasks.' : 'First, confirm your understanding of the objective and the rules.',
+  ].join(' ');
 
-  const cpt = opts.charsPerToken ?? 4;
-  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ~${Math.round(t.chars / cpt / 100) / 10}K tokens · local draft${excluded.size ? ` · ${excluded.size} stale message${excluded.size === 1 ? '' : 's'} left out` : ''}_`;
+  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ${formatTokens(t.tokens)} tokens · ${STRINGS.snapshotGeneratedBy}${excluded.size ? ` · ${excluded.size} unrelated message${excluded.size === 1 ? '' : 's'} left out of the summary` : ''}_`;
 
   return [
     SNAPSHOT_HEADING,
     meta,
     '## Objective',
-    objective || '_Not detected._',
+    goal.objective || '_Not detected._',
     '## Important Context',
     bullets(context),
     '## Decisions Made',
@@ -166,6 +242,16 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
   ].join('\n\n');
 }
 
+/**
+ * The text that goes into the new chat: a snapshot (the local draft or Claude's), plus anything
+ * ticked to carry over word for word. Its size is what "New chat starts at ~X tokens" measures.
+ */
+export function composeSnapshot(base: string, carried: DraftSelection['carried']): string {
+  if (!carried.length) return base.trim();
+  const blocks = carried.map((c) => `### ${c.title}\n\n~~~\n${c.text.trim()}\n~~~`);
+  return [base.trim(), '## Carried over from the previous chat', ...blocks].join('\n\n');
+}
+
 /** What to paste into a fresh chat. */
 export function continuationMessage(snapshot: string): string {
   return `${snapshot.trim()}\n\n---\nContinue from this snapshot.`;
@@ -177,5 +263,5 @@ export function snapshotFilename(title: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 50);
-  return `snapshot-${slug || 'chat'}-${new Date().toISOString().slice(0, 10)}.md`;
+  return STRINGS.snapshotFileName(slug);
 }

@@ -1,47 +1,48 @@
 import { useEffect, useState } from 'react';
-import { formatCompact } from '../../shared/format';
+import { formatEstimatePct, formatTokens } from '../../shared/format';
+import { isCurrentScope } from '../../shared/scope';
 import type { Transcript } from '../../shared/transcript';
-import { copyText } from '../../ui/clipboard';
-import { CheckCircleIcon, CompressIcon, CopyIcon } from '../../ui/Icons';
+import { CheckCircleIcon } from '../../ui/Icons';
 import { cx, SectionLabel } from '../../ui/primitives';
 import { analyzeTranscript, type WasteKind, type WasteReport } from './analyze';
 
 /** Runs the analyzer off the render path; recomputes when the transcript changes. */
-export function useWasteReport(transcript: Transcript | null, enabled: boolean, charsPerToken: number): WasteReport | null {
+/** Runs off the render path; results are tagged with their chat id and dropped if the chat changed meanwhile. */
+export function useWasteReport(transcript: Transcript | null, enabled: boolean, conversationId: string | null): WasteReport | null {
   const [report, setReport] = useState<{ source: Transcript; value: WasteReport } | null>(null);
   useEffect(() => {
     if (!enabled || !transcript) return;
-    const t = window.setTimeout(() => setReport({ source: transcript, value: analyzeTranscript(transcript, charsPerToken) }), 0);
+    const t = window.setTimeout(() => setReport({ source: transcript, value: analyzeTranscript(transcript) }), 0);
     return () => window.clearTimeout(t);
-  }, [transcript, enabled, charsPerToken]);
-  return enabled && transcript && report?.source === transcript ? report.value : null;
+  }, [transcript, enabled]);
+  if (!enabled || !transcript || report?.source !== transcript) return null;
+  return isCurrentScope(transcript.id, conversationId) ? report.value : null;
 }
 
+/** Kinds are told apart by their label; the dots are neutral (these are suggestions, not warnings). */
 const KIND_DOT: Record<WasteKind, string> = {
-  repetition: 'bg-caution',
-  duplicate: 'bg-accent',
+  repetition: 'bg-ink-3',
+  duplicate: 'bg-ink-3',
   stale: 'bg-line/40',
-  'unused-file': 'bg-sonnet',
+  'unused-file': 'bg-line/40',
 };
 
-export function standingInstructionsBlock(report: WasteReport): string {
-  return ['Standing instructions (apply to every reply):', ...report.standingInstructions.map((s) => `- ${s}`)].join('\n');
-}
-
+/**
+ * What the open chat re-reads for nothing on every reply. Display only: acting on it happens
+ * in "Continue in new chat", whose checklist is built from the same report.
+ */
 export function OptimizationReport({
   report,
-  onCheckpoint,
-  onToast,
+  bare = false,
 }: {
   report: WasteReport | null;
-  /** omitted when the compression feature is off */
-  onCheckpoint?: () => void;
-  onToast: (msg: string) => void;
+  /** no section title (the panel's disclosure already has one) */
+  bare?: boolean;
 }) {
   if (!report) {
     return (
       <section>
-        <SectionLabel>Token optimization</SectionLabel>
+        {!bare && <SectionLabel>Token optimization</SectionLabel>}
         <p className="text-2xs text-ink-3">Analyzing this chat…</p>
       </section>
     );
@@ -49,26 +50,28 @@ export function OptimizationReport({
   const { suggestions } = report;
   return (
     <section aria-label="Token optimization report" className="space-y-3">
-      <SectionLabel right={`${suggestions.length} suggestion${suggestions.length === 1 ? '' : 's'}`}>Token optimization</SectionLabel>
+      {!bare && (
+        <SectionLabel right={`${suggestions.length} suggestion${suggestions.length === 1 ? '' : 's'}`}>Token optimization</SectionLabel>
+      )}
 
       <dl className="cu-num grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg bg-surface-2 px-2 py-2">
           <dt className="text-2xs text-ink-3">Context</dt>
-          <dd className="text-sm font-semibold text-ink">{formatCompact(report.contextTokens)}</dd>
+          <dd className="text-sm font-semibold text-ink">{formatTokens(report.contextTokens)}</dd>
         </div>
         <div className="rounded-lg bg-surface-2 px-2 py-2">
           <dt className="text-2xs text-ink-3">Could save</dt>
-          <dd className="text-sm font-semibold text-ink">{formatCompact(report.potentialTokens)}</dd>
+          <dd className="text-sm font-semibold text-ink">{formatTokens(report.potentialTokens)}</dd>
         </div>
         <div className="rounded-lg bg-surface-2 px-2 py-2">
           <dt className="text-2xs text-ink-3">Improvement</dt>
-          <dd className="text-sm font-semibold text-ink">{Math.round(report.percent)}%</dd>
+          <dd className="text-sm font-semibold text-ink">{formatEstimatePct(report.percent)}</dd>
         </div>
       </dl>
 
       {suggestions.length === 0 ? (
         <p className="flex items-center gap-1.5 text-xs text-ink-2">
-          <CheckCircleIcon size={14} className="text-good" /> No waste found — this chat is lean.
+          <CheckCircleIcon size={14} className="text-ink-3" /> No waste found — this chat is lean.
         </p>
       ) : (
         <ul className="space-y-2.5">
@@ -79,7 +82,7 @@ export function OptimizationReport({
                   <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', KIND_DOT[s.kind])} />
                   {s.title}
                 </span>
-                <span className="cu-num shrink-0 text-2xs text-ink-2">~{formatCompact(s.tokens)} tokens</span>
+                <span className="cu-num shrink-0 text-2xs text-ink-2">{formatTokens(s.tokens)} tokens</span>
               </div>
               <p className="text-2xs text-ink-2">{s.detail}</p>
               {s.examples.length > 0 && (
@@ -97,34 +100,9 @@ export function OptimizationReport({
       )}
 
       {suggestions.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={!report.standingInstructions.length}
-              onClick={() =>
-                copyText(standingInstructionsBlock(report)).then((ok) =>
-                  onToast(ok ? 'Copied — paste it once at the start of your next chat' : 'Copy failed'),
-                )
-              }
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-line/15 px-2 py-1.5 text-xs font-medium text-ink hover:bg-line/5 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <CopyIcon size={13} /> Compress repetition
-            </button>
-            {onCheckpoint && (
-              <button
-                type="button"
-                onClick={onCheckpoint}
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-xs font-medium text-white hover:bg-accent/90"
-              >
-                <CompressIcon size={13} /> Create checkpoint
-              </button>
-            )}
-          </div>
-          <p className="text-2xs text-ink-3">
-            Claude can't delete parts of a chat. A checkpoint leaves unnecessary sections out when you continue in a new chat.
-          </p>
-        </div>
+        <p className="text-2xs text-ink-3">
+          Claude can't delete parts of a chat. In “Continue in new chat” you choose which of these to leave out of the new one.
+        </p>
       )}
     </section>
   );

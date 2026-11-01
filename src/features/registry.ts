@@ -16,6 +16,7 @@ export const FEATURES: FeatureMeta[] = [
   { id: 'autoTagging', label: 'Auto tagging', description: 'Detect category, topic, keywords and project for each chat' },
   { id: 'tokenDetector', label: 'Token waste detector', description: 'Find repeated instructions, duplicates, stale sections and unused files' },
   { id: 'paceIndicator', label: 'Pace indicator', description: 'Compare weekly usage with how much of the week has passed' },
+  { id: 'replyForecast', label: 'Replies-left estimate', description: 'How many more replies fit in this session, learned from your own usage' },
   { id: 'focusMode', label: 'Focus mode', description: 'Hide the panel while Claude replies; reveal it from the screen edge' },
 ];
 

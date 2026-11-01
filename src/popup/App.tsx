@@ -1,27 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PaceCard } from '../features/pace-indicator/PaceCard';
+import { weeklyPaceRow } from '../features/pace-indicator/PaceCard';
 import { isOn } from '../features/registry';
 import { DAY } from '../shared/constants';
-import { formatAgo, formatCompact, formatDay, formatNumber } from '../shared/format';
-import { healthIssue } from '../shared/health';
+import { formatAgo, formatCompact, formatDay, formatNumber, formatTokens } from '../shared/format';
+import { healthIssue, modelLimitIssue } from '../shared/health';
+import { effectiveWindow } from '../shared/limits';
 import { sendToBackground, type RefreshResult } from '../shared/messaging';
-import { FAMILY_LABEL, familyOf, prettyModel } from '../shared/models';
-import { dailySeries, type Stats } from '../shared/stats';
+import { familyLabel, familyOf, prettyModel } from '../shared/models';
+import { dailySeries, familiesIn, limitHitsSince, startOfMonth, tokensSince, type Stats } from '../shared/stats';
 import type { StoreState } from '../shared/types';
 import { Donut, LineChart, StackedBars } from '../ui/charts';
 import { useDocumentTheme, useNow, useStats, useStore } from '../ui/hooks';
 import { ChevronLeftIcon, ExternalIcon, GaugeIcon, LockIcon, RefreshIcon, SettingsIcon } from '../ui/Icons';
 import { Card, cx, IconButton, Legend, SectionLabel, Segmented, Swatch } from '../ui/primitives';
 import { SettingsView } from '../ui/SettingsView';
-import { Empty, HealthBanner, Heatmap, LimitsList, ModelList, StatGrid, TokenSummary } from '../ui/usage';
+import { BRAND, STRINGS } from '../shared/brand';
+import { Empty, HealthBanner, Heatmap, HourBars, ModelList, SessionHero, StatGrid, TokenLine, WeeklyCard } from '../ui/usage';
+import { withDebugOverrides } from './debug';
 
 type Tab = 'overview' | 'history' | 'models';
 const CHART_W = 336;
 
 
 export function App() {
-  const state = useStore();
+  const stored = useStore();
   const now = useNow(15_000);
+  const minute = Math.floor(now / 60_000);
+  // Debug overrides (popup/debug.ts) are display-only; recomputed once a minute.
+  const state = useMemo(() => (stored ? withDebugOverrides(stored, now) : null), [stored, minute]);
   const stats = useStats(state, now);
   const [tab, setTab] = useState<Tab>('overview');
   const [showSettings, setShowSettings] = useState(false);
@@ -48,18 +54,21 @@ export function App() {
   if (!state || !stats) return null;
 
   return (
-    <div className="flex h-[580px] flex-col">
+    // Fits its content (up to Chrome's 600px popup limit); long tabs scroll inside <main>.
+    <div className="flex max-h-[600px] flex-col">
       <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
         <div className="flex items-center gap-2.5">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white">
             <GaugeIcon size={16} strokeWidth={1.7} />
           </span>
           <div>
-            <h1 className="text-base font-semibold leading-5 text-ink">Claude Usage</h1>
+            <h1 className="text-base font-semibold leading-5 text-ink" title={BRAND.disclaimer}>
+              {STRINGS.popupTitle}
+            </h1>
             {healthIssue(state.health)?.level === 'warn' ? (
-              <p className="text-2xs font-medium text-accent">Needs attention</p>
+              <p className="text-2xs font-medium text-caution">Needs attention</p>
             ) : (
-              <p className="cu-num text-2xs text-ink-3">Synced {formatAgo(state.limits?.fetchedAt, now)}</p>
+              <p className="cu-num text-2xs text-ink-3">{state.limits ? `Synced ${formatAgo(state.limits.fetchedAt, now)}` : 'Not synced yet'}</p>
             )}
           </div>
         </div>
@@ -90,7 +99,7 @@ export function App() {
         </div>
       )}
 
-      <main key={showSettings ? 'settings' : tab} className="cu-scroll min-h-0 flex-1 animate-cu-fade space-y-3 overflow-y-auto px-4 pb-4">
+      <main key={showSettings ? 'settings' : tab} className="cu-scroll min-h-0 animate-cu-fade space-y-3 overflow-y-auto px-4 pb-4">
         {showSettings ? (
           <>
             <SettingsView state={state} onToast={setToast} />
@@ -135,53 +144,46 @@ export function App() {
 
 // ---- overview ---------------------------------------------------------------------
 
+/** Session · Weekly (+ model limits) · Tokens — each card one job, one large number (Session). */
 function Overview({ state, stats, now }: { state: StoreState; stats: Stats; now: number }) {
-  const empty = stats.messages === 0 && !state.limits;
-  const issue = healthIssue(state.health);
+  const issue = healthIssue(state.health) ?? modelLimitIssue(state.limits);
+  const weekly = effectiveWindow(state.limits?.weekly ?? null, now);
+  // "This week" follows Claude's weekly window when its reset time is known; else the last 7 days.
+  const weekStart = weekly?.resetsAt ? weekly.resetsAt - 7 * DAY : null;
+  const week = useMemo(
+    () => (weekStart === null ? stats.last7d : tokensSince(state.events, weekStart)),
+    [weekStart, state.events, stats.last7d],
+  );
   return (
     <>
       {issue && <HealthBanner issue={issue} />}
-      {empty && (
-        <Card className="bg-surface-2">
-          <p className="text-sm font-medium text-ink">Nothing tracked yet</p>
-          <p className="mt-1 text-xs text-ink-2">
-            Open claude.ai and send a message. Limits sync from your account; messages and token estimates are recorded
-            locally as you chat.
-          </p>
-        </Card>
-      )}
       <Card>
-        <LimitsList limits={state.limits} stats={stats} now={now} />
-      </Card>
-      {isOn(state.settings, 'paceIndicator') && (
-        <Card>
-          <PaceCard weekly={state.limits?.weekly ?? null} now={now} />
-        </Card>
-      )}
-      <Card>
-        <SectionLabel>Tokens</SectionLabel>
-        <TokenSummary stats={stats} />
+        <SessionHero limits={state.limits} events={state.events} now={now} />
       </Card>
       <Card>
-        <SectionLabel right={stats.firstTs ? `since ${formatDay(stats.firstTs)}` : undefined}>All time</SectionLabel>
-        <StatGrid stats={stats} />
+        <WeeklyCard
+          limits={state.limits}
+          now={now}
+          pace={weeklyPaceRow(state.limits?.weekly ?? null, now, isOn(state.settings, 'paceIndicator'))}
+        />
       </Card>
       <Card>
-        <SectionLabel right="22 weeks">Activity</SectionLabel>
-        <Heatmap stats={stats} weeks={22} now={now} />
+        <div className="mb-1 text-sm font-medium text-ink">Tokens</div>
+        <TokenLine week={week} today={stats.today} weekLabel={weekStart === null ? 'last 7 days' : 'this week'} />
       </Card>
     </>
   );
 }
 
-// ---- history ----------------------------------------------------------------------
+// ---- history (activity heatmap first, then trends) ---------------------------------
 
 function History({ state, stats, now }: { state: StoreState; stats: Stats; now: number }) {
+  const limitHits = useMemo(() => limitHitsSince(state.limitHistory, startOfMonth(now)), [state.limitHistory, now]);
   const [range, setRange] = useState<'7' | '30' | '90'>('30');
   const days = Number(range);
   const series = useMemo(() => dailySeries(stats.days, days, now), [stats.days, days, now]);
   const families = useMemo(
-    () => (['opus', 'sonnet', 'haiku', 'other'] as const).filter((f) => series.some((d) => d.byFamily[f] > 0)),
+    () => familiesIn(series),
     [series],
   );
   const totals = series.reduce((a, d) => ({ messages: a.messages + d.messages, tokens: a.tokens + d.tokens }), {
@@ -194,9 +196,19 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
 
   return (
     <>
+      {stats.messages === 0 && (
+        <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
+          No usage tracked yet. Send a message on claude.ai and your history will start filling in here.
+        </p>
+      )}
+      <Card>
+        <SectionLabel right="last 22 weeks">Activity</SectionLabel>
+        <Heatmap stats={stats} weeks={22} now={now} />
+      </Card>
+
       <div className="flex items-center justify-between">
         <p className="cu-num text-xs text-ink-3">
-          {formatNumber(totals.messages)} messages · {formatCompact(totals.tokens)} tokens
+          {formatNumber(totals.messages)} messages · {formatTokens(totals.tokens)} tokens · last {days} days
         </p>
         <Segmented
           value={range}
@@ -210,7 +222,7 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
       </div>
 
       <Card>
-        <SectionLabel>Messages per day</SectionLabel>
+        <SectionLabel right={`last ${days} days`}>Messages per day</SectionLabel>
         <StackedBars data={series} width={CHART_W} />
         {families.length > 1 && (
           <div className="mt-2">
@@ -220,15 +232,16 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
       </Card>
 
       <Card>
-        <SectionLabel>Tokens per day (est.)</SectionLabel>
+        <SectionLabel right={`last ${days} days`}>Tokens per day (est.)</SectionLabel>
         <LineChart
           width={CHART_W}
           area
+          formatY={formatTokens}
           series={[
             {
               key: 'tokens',
               label: 'Tokens',
-              color: 'rgb(var(--cu-accent))',
+              color: 'rgb(var(--cu-meter))',
               points: series.map((d) => ({ x: d.ts, y: d.tokens })),
             },
           ]}
@@ -236,7 +249,7 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
       </Card>
 
       <Card>
-        <SectionLabel>Limit utilization</SectionLabel>
+        <SectionLabel right={`last ${days} days`}>Limit utilization</SectionLabel>
         {samples.length < 2 ? (
           <Empty>Limit history builds up as the extension syncs with claude.ai.</Empty>
         ) : (
@@ -253,27 +266,36 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
                 {
                   key: 'session',
                   label: 'Session',
-                  color: 'rgb(var(--cu-accent))',
+                  color: 'rgb(var(--cu-meter))',
                   points: samples.map((s) => ({ x: s.ts, y: s.session })),
                 },
                 {
                   key: 'weekly',
                   label: 'Weekly',
-                  color: 'rgb(var(--cu-meter))',
+                  color: 'rgb(var(--cu-ink-3))',
                   points: samples.map((s) => ({ x: s.ts, y: s.weekly })),
                 },
               ]}
             />
             <ul className="mt-2 flex gap-3 text-2xs text-ink-2">
               <li className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 rounded bg-accent" /> Session (5h)
+                <span className="h-0.5 w-3 rounded bg-meter" /> Session (5h)
               </li>
               <li className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 rounded bg-meter" /> Weekly
+                <span className="h-0.5 w-3 rounded bg-ink-3" /> Weekly
               </li>
             </ul>
           </>
         )}
+      </Card>
+
+      <Card>
+        <SectionLabel right="all time · local time">Time of day</SectionLabel>
+        <HourBars stats={stats} />
+      </Card>
+      <Card>
+        <SectionLabel right={stats.firstTs ? `since ${formatDay(stats.firstTs)}` : undefined}>All time</SectionLabel>
+        <StatGrid stats={stats} limitHits={limitHits} />
       </Card>
     </>
   );
@@ -310,15 +332,16 @@ function Models({ state, stats }: { state: StoreState; stats: Stats }) {
           <Donut
             items={stats.byFamily.map((f) => ({ family: f.family, value: f.messages }))}
             centerLabel={formatCompact(stats.messages)}
+            period="all time"
           />
           <div className="min-w-0 flex-1">
-            <SectionLabel>Share of messages</SectionLabel>
+            <SectionLabel right="all time">Share of messages</SectionLabel>
             <ul className="space-y-1.5">
               {stats.byFamily.map((f) => (
                 <li key={f.family} className="flex items-center justify-between gap-2 text-sm">
                   <span className="flex items-center gap-1.5 text-ink">
                     <Swatch family={f.family} />
-                    {FAMILY_LABEL[f.family]}
+                    {familyLabel(f.family)}
                   </span>
                   <span className="cu-num text-xs text-ink-3">{Math.round(f.share * 100)}%</span>
                 </li>
@@ -329,21 +352,21 @@ function Models({ state, stats }: { state: StoreState; stats: Stats }) {
       </Card>
 
       <Card>
-        <SectionLabel>Share of tokens (est.)</SectionLabel>
+        <SectionLabel right="all time">Share of tokens (est.)</SectionLabel>
         <ModelList stats={stats} metric="tokens" />
       </Card>
 
       <Card className="px-0 pb-2">
         <div className="px-4">
-          <SectionLabel>By model version</SectionLabel>
+          <SectionLabel right="all time">By model version</SectionLabel>
         </div>
         <table className="cu-num w-full text-xs">
           <thead>
             <tr className="text-2xs text-ink-3">
               <th className="px-4 pb-1.5 text-left font-normal">Model</th>
               <th className="pb-1.5 text-right font-normal">Msgs</th>
-              <th className="pb-1.5 text-right font-normal">In</th>
-              <th className="px-4 pb-1.5 text-right font-normal">Out</th>
+              <th className="pb-1.5 text-right font-normal">~In</th>
+              <th className="px-4 pb-1.5 text-right font-normal">~Out</th>
             </tr>
           </thead>
           <tbody>
@@ -356,8 +379,8 @@ function Models({ state, stats }: { state: StoreState; stats: Stats }) {
                   </span>
                 </td>
                 <td className="py-1.5 text-right text-ink-2">{formatNumber(row.messages)}</td>
-                <td className="py-1.5 text-right text-ink-2">{formatCompact(row.input)}</td>
-                <td className="px-4 py-1.5 text-right text-ink-2">{formatCompact(row.output)}</td>
+                <td className="py-1.5 text-right text-ink-2">{formatTokens(row.input)}</td>
+                <td className="px-4 py-1.5 text-right text-ink-2">{formatTokens(row.output)}</td>
               </tr>
             ))}
           </tbody>

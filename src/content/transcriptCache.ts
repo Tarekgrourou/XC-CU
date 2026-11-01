@@ -4,7 +4,9 @@
 
 import { useEffect, useState } from 'react';
 import { parseTranscript, type Transcript } from '../shared/transcript';
+import { guardScope, isCurrentScope, tagScope, type Scoped } from '../shared/scope';
 import { bus } from './bus';
+import { currentConversationId } from './conversation';
 import { resolveOrgId } from './usageSync';
 
 interface Entry {
@@ -52,16 +54,26 @@ export function loadTranscript(id: string, opts: { force?: boolean; maxAgeMs?: n
   return p;
 }
 
-/** Live transcript for a chat: loads on demand and re-renders when it's refreshed. */
+/**
+ * Live transcript for a chat. Every value is tagged with the chat id it was loaded
+ * for; a load that finishes after the user moved to another chat is dropped, and
+ * a value for another chat is never returned.
+ */
 export function useTranscript(id: string | null, enabled = true): Transcript | null {
-  const [t, setT] = useState<Transcript | null>(() => cachedTranscript(id));
+  const [state, setState] = useState<Scoped<Transcript | null>>(() => tagScope(id, cachedTranscript(id)));
   useEffect(() => {
-    setT(cachedTranscript(id));
+    setState(tagScope(id, cachedTranscript(id)));
     if (!id || !enabled) return;
-    void loadTranscript(id).then((x) => x && setT(x));
-    return bus.on('transcript', ({ conversationId }) => {
-      if (conversationId === id) setT(cachedTranscript(id));
+    let active = true;
+    const apply = guardScope<Transcript>(id, () => (active ? currentConversationId() : null), (x) => setState(tagScope(id, x)));
+    void loadTranscript(id).then((x) => x && apply(x));
+    const off = bus.on('transcript', ({ conversationId }) => {
+      if (conversationId === id) apply(cachedTranscript(id)!);
     });
+    return () => {
+      active = false;
+      off();
+    };
   }, [id, enabled]);
-  return enabled ? t : null;
+  return enabled && isCurrentScope(state.conversationId, id) ? state.value : null;
 }

@@ -1,17 +1,34 @@
 import type { ReactNode } from 'react';
 import { DANGER_AT, WARN_AT } from '../shared/constants';
-import { FAMILY_BG, FAMILY_LABEL } from '../shared/models';
+import { familyColor, familyLabel } from '../shared/models';
 import type { ModelFamily } from '../shared/types';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
+/**
+ * Colour meanings, everywhere: neutral for progress, mustard for warning only, red for critical
+ * only. Clay is reserved for primary buttons and the brand mark.
+ */
 export function meterTone(pct: number): string {
   if (pct >= DANGER_AT) return 'bg-danger';
-  if (pct >= WARN_AT) return 'bg-accent';
+  if (pct >= WARN_AT) return 'bg-caution';
   return 'bg-meter';
 }
+
+/** Text colour for a usage percentage, same thresholds as meterTone. */
+export function pctTextTone(pct: number): string {
+  if (pct >= DANGER_AT) return 'text-danger';
+  if (pct >= WARN_AT) return 'text-caution';
+  return 'text-ink';
+}
+
+/** One primary action per view: clay fill. Everything else is `buttonSecondary`. */
+export const buttonPrimary =
+  'flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90';
+export const buttonSecondary =
+  'flex items-center justify-center gap-1.5 rounded-lg border border-line/15 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-line/5';
 
 export function Meter({ value, className, tone }: { value: number | null; className?: string; tone?: string }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
@@ -82,7 +99,7 @@ export function Card({ children, className }: { children: ReactNode; className?:
 }
 
 export function Swatch({ family, className }: { family: ModelFamily; className?: string }) {
-  return <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', FAMILY_BG[family], className)} />;
+  return <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', className)} style={{ background: familyColor(family) }} />;
 }
 
 export function Legend({ families }: { families: ModelFamily[] }) {
@@ -91,7 +108,7 @@ export function Legend({ families }: { families: ModelFamily[] }) {
       {families.map((f) => (
         <li key={f} className="flex items-center gap-1.5 text-2xs text-ink-2">
           <Swatch family={f} />
-          {FAMILY_LABEL[f]}
+          {familyLabel(f)}
         </li>
       ))}
     </ul>
@@ -111,9 +128,21 @@ export function Tooltip({ x, y, children, align = 'center' }: { x: number; y: nu
   );
 }
 
-export function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 py-2">
+    <label className={cx('flex items-center justify-between gap-3 py-2', disabled ? 'cursor-default opacity-40' : 'cursor-pointer')}>
       <span className="min-w-0">
         <span className="block text-sm text-ink">{label}</span>
         {hint && <span className="block text-2xs text-ink-3">{hint}</span>}
@@ -123,6 +152,7 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cx(
           'relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200',
@@ -131,7 +161,7 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
       >
         <span
           className={cx(
-            'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out',
+            'absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out',
             checked ? 'translate-x-[18px]' : 'translate-x-0.5',
           )}
         />
@@ -152,7 +182,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="tablist" className={cx('inline-flex rounded-lg bg-line/5 p-0.5', className)}>
+    <div role="tablist" className={cx('inline-flex shrink-0 rounded-lg bg-line/5 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -161,7 +191,7 @@ export function Segmented<T extends string>({
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
+            'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150',
             o.value === value ? 'bg-surface text-ink shadow-pill' : 'text-ink-3 hover:text-ink',
           )}
         >

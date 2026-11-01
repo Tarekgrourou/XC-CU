@@ -1,10 +1,25 @@
-import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS } from './constants';
+import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
 import type { Settings, StoreState, UiState, WidgetView } from './types';
 
-/** Merges stored settings over defaults, including nested feature flags added in later versions. */
+type StoredSettings = Partial<Settings> & { showWidget?: boolean };
+
+/**
+ * Merges stored settings over defaults (including feature flags added later) and migrates
+ * older shapes, so no choice the user made is ever reset:
+ *   v1 → v2  `showWidget` (floating pill/panel) becomes `showPill`, keeping its value.
+ * Only a fresh install gets the new default (pill off, sidebar row on).
+ */
 export function normalizeSettings(v: unknown): Settings {
-  const raw = (v ?? {}) as Partial<Settings>;
-  return { ...DEFAULT_SETTINGS, ...raw, features: { ...DEFAULT_SETTINGS.features, ...(raw.features ?? {}) } };
+  const { showWidget, ...raw } = (v ?? {}) as StoredSettings;
+  const migrated: Partial<Settings> = {};
+  if (raw.showPill === undefined && showWidget !== undefined) migrated.showPill = showWidget;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    ...migrated,
+    settingsVersion: SETTINGS_VERSION,
+    features: { ...DEFAULT_SETTINGS.features, ...(raw.features ?? {}) },
+  };
 }
 
 const VIEWS: WidgetView[] = ['overview', 'chat', 'dashboard'];
@@ -22,6 +37,7 @@ export async function readStore(): Promise<StoreState> {
     KEYS.conversations,
     KEYS.limits,
     KEYS.limitHistory,
+    KEYS.calibration,
     KEYS.settings,
     KEYS.ui,
     KEYS.health,
@@ -31,6 +47,7 @@ export async function readStore(): Promise<StoreState> {
     conversations: raw[KEYS.conversations] ?? {},
     limits: raw[KEYS.limits] ?? null,
     limitHistory: raw[KEYS.limitHistory] ?? [],
+    calibration: raw[KEYS.calibration] ?? {},
     settings: normalizeSettings(raw[KEYS.settings]),
     ui: normalizeUi(raw[KEYS.ui]),
     health: normalizeHealth(raw[KEYS.health]),
@@ -43,6 +60,7 @@ export const FIELD_BY_KEY: Record<string, keyof StoreState> = {
   [KEYS.conversations]: 'conversations',
   [KEYS.limits]: 'limits',
   [KEYS.limitHistory]: 'limitHistory',
+  [KEYS.calibration]: 'calibration',
   [KEYS.settings]: 'settings',
   [KEYS.ui]: 'ui',
   [KEYS.health]: 'health',
@@ -80,5 +98,7 @@ export async function clearUsageData(): Promise<void> {
     KEYS.limitHistory,
     KEYS.health,
     KEYS.notified,
+    KEYS.indexBackfill,
+    KEYS.calibration,
   ]);
 }

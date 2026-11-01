@@ -1,21 +1,26 @@
 /* Smart Chat Index drawer: a left slide-over on claude.ai, opened from the
- * "Chat index" sidebar row. Search, tag filters, sorting and a project tree. */
+ * "Chat index" sidebar row. Search, tag filters, sorting and a tree of real Claude
+ * Projects and automatic Collections. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { openChat } from '../../content/claudeDom';
 import { formatAgo } from '../../shared/format';
 import type { ChatRecord } from '../../shared/types';
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon, PencilIcon, SearchIcon } from '../../ui/Icons';
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon, PencilIcon, ProjectIcon, SearchIcon } from '../../ui/Icons';
 import { cx, Segmented } from '../../ui/primitives';
 import { TagChip, TagEditor } from '../tagging/TagEditor';
-import { UNSORTED } from '../tagging/tagger';
+import { UNSORTED, visibleCategory } from '../tagging/tagger';
+import { groupRecords, tagCloud, visibleTagRow } from './groups';
+import { pauseBackfill, runBackfill, useBackfill } from './backfill';
+import { coverageLabel, indexCoverage } from './coverage';
+import { retryUnreadable } from './sync';
 import { editChatIndex } from './useChatIndex';
 
-type Sort = 'recent' | 'project' | 'name' | 'opened';
+type Sort = 'recent' | 'collection' | 'name' | 'opened';
 
 function matches(r: ChatRecord, terms: string[]): boolean {
   if (!terms.length) return true;
-  const hay = [r.title, r.topic, r.project, r.category, ...r.tags, ...r.keywords].join(' ').toLowerCase();
+  const hay = [r.title, r.topic, r.collection, r.claudeProjectName ?? '', ...r.tags, ...r.keywords].join(' ').toLowerCase();
   return terms.every((t) => hay.includes(t));
 }
 
@@ -27,21 +32,85 @@ function sortRecords(list: ChatRecord[], sort: Sort): ChatRecord[] {
   return out;
 }
 
+function CategoryChip({ category }: { category: string | null }) {
+  return category ? <span className="shrink-0 rounded bg-line/10 px-1.5 py-px text-ink-2">{category}</span> : null;
+}
+
+const COVERAGE_TITLE =
+  "Indexed: chats in this browser's index (from your recent chat list, chats you opened, and \"Index all chats\"). The account's total is known once a full run reaches the end of your chat list; until then, chats you've messaged since install are the lower bound.";
+
+/** Progress of re-reading unreadable chats, shared by the header and the Unsorted group. */
+type RetryState = { done: number; total: number } | null;
+
+function Coverage({
+  recordIds,
+  trackedChatIds,
+  retry,
+  onReindex,
+}: {
+  recordIds: string[];
+  trackedChatIds: string[];
+  retry: RetryState;
+  onReindex: () => void;
+}) {
+  const backfill = useBackfill();
+  const coverage = indexCoverage(recordIds, trackedChatIds, backfill.total);
+  const busy = backfill.status === 'running';
+  return (
+    <div className="flex items-center justify-between gap-2 text-2xs text-ink-3">
+      <span className="cu-num cursor-help" title={COVERAGE_TITLE}>
+        {coverageLabel(coverage)}
+        {busy && ` · indexing… ${backfill.fetched} read`}
+        {retry && ` · re-reading ${retry.done}/${retry.total}`}
+        {backfill.status === 'error' && ` · ${backfill.message ?? 'indexing failed'}`}
+      </span>
+      {busy ? (
+        <button type="button" onClick={pauseBackfill} className="shrink-0 rounded-md px-2 py-0.5 font-medium text-ink-2 hover:bg-line/5 hover:text-ink">
+          Pause
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onReindex}
+          disabled={Boolean(retry)}
+          title="Reads your whole chat list from claude.ai (titles only, one page every 1.5 s), then re-reads chats that couldn't be analyzed"
+          className="shrink-0 rounded-md border border-line/15 px-2 py-0.5 font-medium text-ink hover:bg-line/5 disabled:opacity-50"
+        >
+          {backfill.status === 'paused'
+            ? 'Resume indexing'
+            : backfill.status === 'error'
+              ? 'Retry'
+              : coverage.complete
+                ? 'Re-index'
+                : 'Index all chats'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function IndexDrawer({
   records,
   currentId,
+  trackedChatIds,
+  showCategories,
   onClose,
 }: {
   records: ChatRecord[] | null;
   currentId: string | null;
+  /** chats with tracked replies (what the dashboard counts) */
+  trackedChatIds: string[];
+  showCategories: boolean;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('project');
+  const [sort, setSort] = useState<Sort>('collection');
   const [tags, setTags] = useState<Set<string>>(new Set());
+  const [allTags, setAllTags] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
+  const [retry, setRetry] = useState<RetryState>(null);
   const now = Date.now();
 
   useEffect(() => {
@@ -56,21 +125,32 @@ export function IndexDrawer({
     return all.filter((r) => matches(r, terms));
   }, [all, query]);
   const filtered = useMemo(() => searched.filter((r) => [...tags].every((t) => r.tags.includes(t))), [searched, tags]);
-  const projects = useMemo(() => [...new Set(all.map((r) => r.project))].sort(), [all]);
+  const collections = useMemo(
+    () => [...new Set(all.filter((r) => !r.claudeProjectName).map((r) => r.collection))].filter((c) => c !== UNSORTED).sort(),
+    [all],
+  );
 
-  const topTags = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const r of searched) for (const t of r.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-    const top = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12).map(([t]) => t);
-    return [...new Set([...tags, ...top])];
-  }, [searched, tags]);
+  const cloud = useMemo(() => tagCloud(searched, tags), [searched, tags]);
+  const tagRow = visibleTagRow(cloud, tags, allTags);
+  const unreadableIds = useMemo(() => all.filter((r) => r.unreadable).map((r) => r.id), [all]);
 
-  const groups = useMemo(() => {
-    if (sort !== 'project') return null;
-    const m = new Map<string, ChatRecord[]>();
-    for (const r of sortRecords(filtered, 'recent')) m.set(r.project, [...(m.get(r.project) ?? []), r]);
-    return [...m].sort(([a, ra], [b, rb]) => (a === UNSORTED ? 1 : b === UNSORTED ? -1 : rb[0].updatedAt - ra[0].updatedAt));
-  }, [filtered, sort]);
+  /** Re-read chats that couldn't be analyzed (quietly, one every 1.5 s). */
+  const retryUnreadableChats = async (ids: string[]) => {
+    if (!ids.length || retry) return;
+    setRetry({ done: 0, total: ids.length });
+    try {
+      await retryUnreadable(ids, (done, total) => setRetry({ done, total }));
+    } finally {
+      setRetry(null);
+    }
+  };
+  /** "Re-index": backfill the chat list (resumable), then retry the unreadable chats. */
+  const reindex = async () => {
+    await runBackfill();
+    await retryUnreadableChats(unreadableIds);
+  };
+
+  const groups = useMemo(() => (sort === 'collection' ? groupRecords(sortRecords(filtered, 'recent')) : null), [filtered, sort]);
 
   const toggleTag = (t: string) =>
     setTags((prev) => {
@@ -80,12 +160,12 @@ export function IndexDrawer({
       return next;
     });
 
-  const row = (r: ChatRecord, showProject: boolean) => (
+  const row = (r: ChatRecord, showGroup: boolean) => (
     <li key={r.id}>
       <div
         className={cx(
           'group relative rounded-lg px-2.5 py-2 transition-colors',
-          r.id === currentId ? 'bg-accent/10' : 'hover:bg-line/5',
+          r.id === currentId ? 'bg-line/10' : 'hover:bg-line/5',
         )}
       >
         <button
@@ -96,15 +176,29 @@ export function IndexDrawer({
           }}
           className="block w-full min-w-0 pr-7 text-left"
         >
-          <div className="truncate text-sm text-ink">{r.title}</div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-ink-3">
-            <span className="shrink-0 rounded bg-line/10 px-1.5 py-px text-ink-2">{r.category}</span>
-            {showProject && <span className="truncate">{r.project}</span>}
-            <span className="cu-num ml-auto shrink-0">{formatAgo(r.updatedAt, now)}</span>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm text-ink">{r.title}</span>
+            <span className="cu-num shrink-0 text-2xs text-ink-3">{formatAgo(r.updatedAt, now)}</span>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 text-2xs text-ink-3 [&:not(:empty)]:mt-0.5">
+            <CategoryChip category={visibleCategory(r, showCategories)} />
+            {r.unreadable && <span title="No text could be read from this chat yet. Re-index retries it.">Couldn't read this chat</span>}
+            {showGroup && r.claudeProjectName && (
+              <span className="flex min-w-0 items-center gap-1" title="Claude Project">
+                <ProjectIcon size={11} className="shrink-0" />
+                <span className="truncate">{r.claudeProjectName}</span>
+              </span>
+            )}
+            {showGroup && !r.claudeProjectName && r.collection !== UNSORTED && (
+              <span className="flex min-w-0 items-center gap-1" title="Collection">
+                <FolderIcon size={11} className="shrink-0" />
+                <span className="truncate">{r.collection}</span>
+              </span>
+            )}
           </div>
           {r.tags.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
-              {r.tags.slice(0, 4).map((t) => (
+              {r.tags.map((t) => (
                 <TagChip key={t} tag={t} active={tags.has(t)} />
               ))}
             </div>
@@ -125,7 +219,7 @@ export function IndexDrawer({
       </div>
       {editing === r.id && (
         <div className="mx-1 mb-2 mt-1 animate-cu-fade rounded-lg border border-line/10 bg-surface-2 p-2.5">
-          <TagEditor key={`${r.id}-${r.project}`} record={r} projects={projects} />
+          <TagEditor key={`${r.id}-${r.collection}`} record={r} collections={collections} showCategories={showCategories} />
         </div>
       )}
     </li>
@@ -142,7 +236,10 @@ export function IndexDrawer({
         <header className="space-y-2.5 border-b border-line/10 px-4 pb-3 pt-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-ink">
-              Chat index <span className="cu-num text-sm font-normal text-ink-3">{filtered.length}</span>
+              Chat index
+              {filtered.length !== all.length && (
+                <span className="cu-num text-sm font-normal text-ink-3"> · {filtered.length} shown</span>
+              )}
             </h2>
             <button
               type="button"
@@ -153,7 +250,8 @@ export function IndexDrawer({
               <CloseIcon />
             </button>
           </div>
-          <label className="flex items-center gap-2 rounded-lg border border-line/15 bg-surface-2 px-2.5 py-1.5 focus-within:border-accent/50">
+          <Coverage recordIds={all.map((r) => r.id)} trackedChatIds={trackedChatIds} retry={retry} onReindex={() => void reindex()} />
+          <label className="flex items-center gap-2 rounded-lg border border-line/15 bg-surface-2 px-2.5 py-1.5 focus-within:border-line/40">
             <SearchIcon size={14} className="text-ink-3" />
             <input
               autoFocus
@@ -169,17 +267,27 @@ export function IndexDrawer({
             onChange={setSort}
             className="w-full [&>button]:flex-1"
             options={[
-              { value: 'project', label: 'Projects' },
+              { value: 'collection', label: 'Collections' },
               { value: 'recent', label: 'Recent' },
               { value: 'opened', label: 'Opened' },
               { value: 'name', label: 'A–Z' },
             ]}
           />
-          {topTags.length > 0 && (
-            <div className="flex flex-wrap gap-1" aria-label="Filter by tag">
-              {topTags.map((t) => (
+          {cloud.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1" aria-label="Filter by tag">
+              {tagRow.shown.map((t) => (
                 <TagChip key={t} tag={t} active={tags.has(t)} onClick={() => toggleTag(t)} />
               ))}
+              {tagRow.hasMore && (
+                <button
+                  type="button"
+                  aria-expanded={allTags}
+                  onClick={() => setAllTags((v) => !v)}
+                  className="rounded-full px-1.5 py-0.5 text-2xs font-medium text-ink-3 hover:text-ink"
+                >
+                  {allTags ? 'Less' : 'More'}
+                </button>
+              )}
             </div>
           )}
         </header>
@@ -196,59 +304,74 @@ export function IndexDrawer({
             <p className="px-2 py-4 text-xs text-ink-3">No chats match.</p>
           ) : groups ? (
             <ul className="space-y-1">
-              {groups.map(([project, list]) => {
-                const open = !collapsed.has(project);
+              {groups.map((g) => {
+                const open = !collapsed.has(g.key);
+                const renamable = g.kind === 'collection' && g.name !== UNSORTED;
+                const GroupIcon = g.kind === 'project' ? ProjectIcon : FolderIcon;
+                const unreadableHere = g.kind === 'collection' && g.name === UNSORTED ? g.records.filter((r) => r.unreadable).map((r) => r.id) : [];
                 return (
-                  <li key={project}>
+                  <li key={g.key}>
                     <div className="group flex items-center gap-1 rounded-lg px-1.5 py-1 hover:bg-line/5">
-                      {renaming?.from === project ? (
+                      {renamable && renaming?.from === g.name ? (
                         <input
                           autoFocus
                           value={renaming.to}
-                          onChange={(e) => setRenaming({ from: project, to: e.target.value })}
+                          onChange={(e) => setRenaming({ from: g.name, to: e.target.value })}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
-                              void editChatIndex({ op: 'rename-project', from: project, to: renaming.to });
+                              void editChatIndex({ op: 'rename-collection', from: g.name, to: renaming.to });
                               setRenaming(null);
                             }
                             if (e.key === 'Escape') setRenaming(null);
                           }}
                           onBlur={() => setRenaming(null)}
-                          aria-label="Project name"
-                          className="flex-1 rounded-md border border-accent/50 bg-surface px-2 py-0.5 text-sm text-ink focus:outline-none"
+                          aria-label="Collection name"
+                          className="flex-1 rounded-md border border-line/40 bg-surface px-2 py-0.5 text-sm text-ink focus:outline-none"
                         />
                       ) : (
                         <button
                           type="button"
                           aria-expanded={open}
+                          title={g.kind === 'project' ? 'Claude Project' : renamable ? 'Collection (automatic, editable)' : undefined}
                           onClick={() =>
                             setCollapsed((prev) => {
                               const next = new Set(prev);
-                              if (next.has(project)) next.delete(project);
-                              else next.add(project);
+                              if (next.has(g.key)) next.delete(g.key);
+                              else next.add(g.key);
                               return next;
                             })
                           }
                           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                         >
                           {open ? <ChevronDownIcon size={13} className="text-ink-3" /> : <ChevronRightIcon size={13} className="text-ink-3" />}
-                          <FolderIcon size={14} className="text-ink-2" />
-                          <span className="truncate text-sm font-medium text-ink">{project}</span>
-                          <span className="cu-num text-2xs text-ink-3">{list.length}</span>
+                          <GroupIcon size={14} className="text-ink-2" />
+                          <span className="truncate text-sm font-medium text-ink">{g.name}</span>
+                          <span className="cu-num text-2xs text-ink-3">{g.records.length}</span>
                         </button>
                       )}
-                      {project !== UNSORTED && !renaming && (
+                      {unreadableHere.length > 0 && (
                         <button
                           type="button"
-                          aria-label={`Rename project ${project}`}
-                          onClick={() => setRenaming({ from: project, to: project })}
+                          disabled={Boolean(retry)}
+                          onClick={() => void retryUnreadableChats(unreadableHere)}
+                          title="Read these chats from claude.ai again (one every 1.5 s) and re-tag the ones that now have text"
+                          className="shrink-0 rounded-md px-1.5 py-0.5 text-2xs text-ink-3 hover:bg-line/10 hover:text-ink disabled:opacity-50"
+                        >
+                          {retry ? 'Re-reading…' : `Re-read ${unreadableHere.length}`}
+                        </button>
+                      )}
+                      {renamable && !renaming && (
+                        <button
+                          type="button"
+                          aria-label={`Rename collection ${g.name}`}
+                          onClick={() => setRenaming({ from: g.name, to: g.name })}
                           className="flex h-6 w-6 items-center justify-center rounded-md text-ink-3 opacity-0 hover:bg-line/10 hover:text-ink focus:opacity-100 group-hover:opacity-100"
                         >
                           <PencilIcon size={12} />
                         </button>
                       )}
                     </div>
-                    {open && <ul className="ml-3 border-l border-line/10 pl-1.5">{list.map((r) => row(r, false))}</ul>}
+                    {open && <ul className="ml-3 border-l border-line/10 pl-1.5">{g.records.map((r) => row(r, false))}</ul>}
                   </li>
                 );
               })}

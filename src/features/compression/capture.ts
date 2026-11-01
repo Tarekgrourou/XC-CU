@@ -1,4 +1,4 @@
-/* After "Ask Claude for a better snapshot", watch that chat's transcript
+/* After "Improve with Claude", watch that chat's transcript
  * refreshes (one follows every completion) for Claude's reply, then store it. */
 
 import { bus } from '../../content/bus';

@@ -53,20 +53,37 @@ function labelFor(key: string): string {
 }
 
 const IGNORED_MODEL_KEYS = new Set(['oauth_apps']);
+/** Names that suggest a per-model weekly limit (not e.g. `extra_usage`, which is paid credits). */
+const MODEL_LIMIT_HINT = /week|7d|seven|opus|sonnet|haiku|model/i;
+
+/** `null`, or a window with no utilization (e.g. `{ utilization: null, resets_at: null }`): no limit applies. */
+function notLimited(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  return isObj(v) && (v.utilization === null || v.utilization === undefined) && v.percent_used == null && v.usage == null;
+}
 
 export function parseUsageApi(json: unknown, now = Date.now()): LimitsSnapshot | null {
   if (!isObj(json)) return null;
   const session = parseWindow(json.five_hour);
   const weekly = parseWindow(json.seven_day);
   const modelWeekly: ModelLimit[] = [];
+  const modelKeysSeen: Array<{ key: string; utilization: number | null }> = [];
+  const modelKeysUnparsed: string[] = [];
   for (const [key, value] of Object.entries(json)) {
     const m = /^seven_day_(.+)$/.exec(key);
-    if (!m || IGNORED_MODEL_KEYS.has(m[1])) continue;
+    if (!m) {
+      // Something limit-shaped under a name we don't know: Settings → Usage may show it and we wouldn't.
+      if (MODEL_LIMIT_HINT.test(key) && key !== 'seven_day' && isObj(value) && 'utilization' in value && !notLimited(value)) modelKeysUnparsed.push(key);
+      continue;
+    }
+    if (IGNORED_MODEL_KEYS.has(m[1])) continue;
     const win = parseWindow(value);
+    modelKeysSeen.push({ key: m[1], utilization: win?.utilization ?? null });
     if (win) modelWeekly.push({ key: m[1], label: labelFor(m[1]), ...win });
+    else if (!notLimited(value)) modelKeysUnparsed.push(key);
   }
   if (!session && !weekly && modelWeekly.length === 0) return null;
-  return { session, weekly, modelWeekly, source: 'api', fetchedAt: now };
+  return { session, weekly, modelWeekly, source: 'api', fetchedAt: now, modelKeysSeen, modelKeysUnparsed };
 }
 
 const SESSION_KEYS = ['5h', 'five_hour', 'session', '5_hour'];
@@ -116,6 +133,8 @@ export function mergeLimits(prev: LimitsSnapshot | null, next: LimitsSnapshot): 
     modelWeekly: [...models.values()],
     source: next.source,
     fetchedAt: next.fetchedAt,
+    modelKeysSeen: prev.modelKeysSeen,
+    modelKeysUnparsed: prev.modelKeysUnparsed,
   };
 }
 

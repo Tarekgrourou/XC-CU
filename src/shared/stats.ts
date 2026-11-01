@@ -1,6 +1,6 @@
 import { DAY, HOUR } from './constants';
-import { FAMILIES } from './models';
-import type { ConversationMeta, ModelFamily, UsageEvent } from './types';
+import { compareFamilies, familyOf } from './models';
+import type { ConversationMeta, LimitSample, ModelFamily, UsageEvent } from './types';
 
 export interface FamilyStat {
   family: ModelFamily;
@@ -66,7 +66,7 @@ export function addDays(ts: number, n: number): number {
   return d.getTime();
 }
 
-const emptyFamilies = (): Record<ModelFamily, number> => ({ opus: 0, sonnet: 0, haiku: 0, other: 0 });
+const emptyFamilies = (): Record<ModelFamily, number> => ({});
 const emptyTotals = (): WindowTotals => ({ messages: 0, tokens: 0, inputTokens: 0, outputTokens: 0 });
 
 function addTo(t: WindowTotals, e: UsageEvent) {
@@ -100,12 +100,14 @@ export function computeStats(
     outputTokens += e.outputTokens;
     if (firstTs === null || e.ts < firstTs) firstTs = e.ts;
 
-    const f = fam.get(e.family) ?? { family: e.family, messages: 0, inputTokens: 0, outputTokens: 0, tokens: 0, share: 0 };
+    // Re-derived from the model id, so older events stored under a coarser family regroup correctly.
+    const family = familyOf(e.model);
+    const f = fam.get(family) ?? { family, messages: 0, inputTokens: 0, outputTokens: 0, tokens: 0, share: 0 };
     f.messages += 1;
     f.inputTokens += e.inputTokens;
     f.outputTokens += e.outputTokens;
     f.tokens += e.inputTokens + e.outputTokens;
-    fam.set(e.family, f);
+    fam.set(family, f);
 
     hourCounts[new Date(e.ts).getHours()] += 1;
 
@@ -117,7 +119,7 @@ export function computeStats(
     }
     b.messages += 1;
     b.tokens += e.inputTokens + e.outputTokens;
-    b.byFamily[e.family] += 1;
+    b.byFamily[family] = (b.byFamily[family] ?? 0) + 1;
 
     if (e.ts >= todayStart) addTo(today, e);
     if (e.ts >= now - 5 * HOUR) addTo(last5h, e);
@@ -125,10 +127,9 @@ export function computeStats(
   }
 
   const messages = events.length;
-  const byFamily = FAMILIES.map((f) => fam.get(f))
-    .filter((f): f is FamilyStat => Boolean(f))
+  const byFamily = [...fam.values()]
     .map((f) => ({ ...f, share: messages ? f.messages / messages : 0 }))
-    .sort((a, b) => b.messages - a.messages);
+    .sort((a, b) => b.messages - a.messages || compareFamilies(a.family, b.family));
 
   const maxHour = Math.max(...hourCounts);
   const peakHour = maxHour > 0 ? hourCounts.indexOf(maxHour) : null;
@@ -214,4 +215,67 @@ export function heatLevel(count: number, max: number): 0 | 1 | 2 | 3 | 4 {
   if (r > 0.5) return 3;
   if (r > 0.25) return 2;
   return 1;
+}
+
+/** Families present in a set of day buckets, in stable display order. */
+export function familiesIn(days: DayBucket[]): ModelFamily[] {
+  const set = new Set<ModelFamily>();
+  for (const d of days) for (const [f, n] of Object.entries(d.byFamily)) if (n > 0) set.add(f);
+  return [...set].sort(compareFamilies);
+}
+
+/**
+ * Replies the extension recorded since `since` (e.g. the start of Claude's current limit window).
+ * Only replies it saw are counted — not other devices, nor anything before install.
+ */
+export function countTrackedSince(events: UsageEvent[], since: number): number {
+  return events.length - firstIndexSince(events, since);
+}
+
+/** Totals of the replies recorded since `since` (e.g. the start of Claude's weekly window). */
+export function tokensSince(events: UsageEvent[], since: number): WindowTotals {
+  const t: WindowTotals = { messages: 0, tokens: 0, inputTokens: 0, outputTokens: 0 };
+  for (let i = firstIndexSince(events, since); i < events.length; i++) addTo(t, events[i]);
+  return t;
+}
+
+/** events are appended in time order; binary-search the first one at/after `since` */
+function firstIndexSince(events: UsageEvent[], since: number): number {
+  let lo = 0;
+  let hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events[mid].ts < since) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+export function startOfMonth(ts: number): number {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+}
+
+/**
+ * Limit windows (session or weekly) that reached 100% since `since`, from the sampled
+ * limit history. A window counts once: on the sample where it first hits 100% after
+ * having been below it (or at the start of the range).
+ */
+export function limitHitsSince(samples: LimitSample[], since: number): number {
+  let hits = 0;
+  for (const key of ['session', 'weekly'] as const) {
+    let wasFull = false;
+    for (const s of samples) {
+      if (s.ts < since) {
+        wasFull = (s[key] ?? 0) >= 100;
+        continue;
+      }
+      const v = s[key];
+      if (v === null) continue;
+      const full = v >= 100;
+      if (full && !wasFull) hits += 1;
+      wasFull = full;
+    }
+  }
+  return hits;
 }

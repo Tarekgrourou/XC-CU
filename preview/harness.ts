@@ -1,7 +1,7 @@
 /* Runs the real background + content script against a mock Claude page. */
 import './mock-chrome';
 import './seed-run';
-import { sendFromComposer } from './claude-api';
+import { sendFromComposer, switchModel, toggleTransport } from './claude-api';
 import '../src/injected/interceptor';
 import '../src/background/index';
 import '../src/content/index';
@@ -53,6 +53,13 @@ $('reseed').addEventListener('click', () => {
 });
 
 $('send').addEventListener('click', () => void sendFromComposer());
+$('switch-model').addEventListener('click', () => {
+  const model = switchModel();
+  $('switch-model').textContent = `Model: ${model.includes('opus') ? 'Opus' : model.includes('sonnet') ? 'Sonnet' : model}`;
+});
+$('transport').addEventListener('click', () => {
+  $('transport').textContent = `Transport: ${toggleTransport()}`;
+});
 $('stream').addEventListener('click', () => void sendFromComposer());
 
 $('long-chat').addEventListener('click', () => {
@@ -88,20 +95,42 @@ document.addEventListener('mock-notification', (e) => {
   setTimeout(() => el.remove(), 8_000);
 });
 
-$('collapse').addEventListener('click', () => document.querySelector('nav')!.classList.toggle('collapsed'));
+$('collapse').addEventListener('click', () => $('sidebar').classList.toggle('collapsed'));
 
-// Like React re-rendering the sidebar: the list is replaced wholesale, our row must come back.
+// Like React re-rendering the main group: it's replaced wholesale; our row (outside it) must stay put, once.
 $('rerender').addEventListener('click', () => {
-  const list = $('navlist');
-  const fresh = list.cloneNode(true) as HTMLElement;
-  fresh.querySelectorAll('[data-cu-sidebar]').forEach((el) => el.remove());
-  list.replaceWith(fresh);
+  const group = $('grp-main');
+  group.replaceWith(group.cloneNode(true));
 });
+
+// "More" renders after the rest (the race that used to move our row between Design and More).
+$('more-late').addEventListener('click', () => {
+  const more = $('more');
+  const spacer = more.nextElementSibling;
+  more.remove();
+  setTimeout(() => $('grp-main').insertBefore(more, spacer), 600);
+});
+
+// "Edit sidebar…": reorder and hide native items; our row must still follow the last one.
+let edits = 0;
+$('edit-sidebar').addEventListener('click', () => {
+  const group = $('grp-main');
+  const items = [...group.children].filter((el) => !el.classList.contains('spacer'));
+  edits += 1;
+  if (edits % 3 === 1) group.insertBefore(items[items.length - 1], items[0]); // move the last item to the top
+  else if (edits % 3 === 2) (items[0] as HTMLElement).style.display = 'none'; // hide one
+  else items.forEach((el) => ((el as HTMLElement).style.display = '')); // show all again
+});
+
+$('side-panel').addEventListener('click', () => $('sidepanel').classList.toggle('hidden'));
 
 $('popup-toggle').addEventListener('click', () => {
   $('popup-frame').classList.toggle('hidden');
 });
 
+document.addEventListener('mock-badge-color', (e) => {
+  $('badge').style.background = (e as CustomEvent<string>).detail;
+});
 document.addEventListener('mock-badge', (e) => {
   $('badge').textContent = (e as CustomEvent<string>).detail || '—';
 });
