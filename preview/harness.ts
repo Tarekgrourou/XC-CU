@@ -97,6 +97,15 @@ document.addEventListener('mock-notification', (e) => {
 
 $('collapse').addEventListener('click', () => $('sidebar').classList.toggle('collapsed'));
 
+// The composer line's safe failure: hide the model selector, so the row no longer validates.
+$('chin-toggle').addEventListener('click', () => {
+  const broken = document.body.classList.toggle('bad-chin');
+  // Like a React re-render of the row (the registry watches DOM changes, not classes).
+  const chin = $('chin');
+  chin.replaceWith(chin.cloneNode(true));
+  $('chin-toggle').textContent = broken ? 'Fix chin' : 'Break chin';
+});
+
 // Like React re-rendering the main group: it's replaced wholesale; our row (outside it) must stay put, once.
 $('rerender').addEventListener('click', () => {
   const group = $('grp-main');
