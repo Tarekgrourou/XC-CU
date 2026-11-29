@@ -10,6 +10,9 @@ import {
 } from 'react';
 import { ChatHint } from '../features/context-meter/ChatHint';
 import { IndexDrawer } from '../features/chat-index/IndexDrawer';
+import { OrganizePreview, OrganizeRequest, type ToastAction } from '../features/chat-index/OrganizeDialogs';
+import { ORGANIZE_REJECTED } from '../features/chat-index/organize';
+import type { OrganizeReply } from '../features/chat-index/organizeCapture';
 import { useChatIndex, useChatRecord } from '../features/chat-index/useChatIndex';
 import { ContinueDialog } from '../features/compression/ContinueDialog';
 import { ContextHealthCard, NoChatContextCard } from '../features/context-meter/ContextHealthCard';
@@ -43,6 +46,9 @@ import { pillMode } from './placement';
 import { useClaudeDark } from './useClaudeDark';
 import { useTranscript } from './transcriptCache';
 import { refreshLimits } from './usageSync';
+import { sendToBackground } from '../shared/messaging';
+import { surfaces, useSurfaceStatuses } from './surfaceStore';
+import { SURFACES, surfaceIssue, type SurfaceStatus } from '../shared/surfaces';
 
 const EDGE = 8;
 
@@ -85,14 +91,19 @@ function useViewport() {
   }, []);
 }
 
-function useToast(): [string | null, (msg: string) => void] {
-  const [toast, setToast] = useState<string | null>(null);
+type ToastState = { msg: string; action?: ToastAction } | null;
+
+/** A short status line; one with an action (Undo, Review) stays longer and is clickable. */
+function useToast(): [ToastState, (msg: string, action?: ToastAction) => void, () => void] {
+  const [toast, setToast] = useState<ToastState>(null);
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3_200);
+    const t = window.setTimeout(() => setToast(null), toast.action ? 10_000 : toast.msg.length > 90 ? 6_000 : 3_200);
     return () => window.clearTimeout(t);
   }, [toast]);
-  return [toast, setToast];
+  const show = useCallback((msg: string, action?: ToastAction) => setToast({ msg, action }), []);
+  const hide = useCallback(() => setToast(null), []);
+  return [toast, show, hide];
 }
 
 /** Everything the panel knows about the open chat. */
@@ -130,14 +141,21 @@ export function Widget() {
   const [forcedOpen, setForcedOpen] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const [toast, showToast, hideToast] = useToast();
+  const [organize, setOrganize] = useState<{ kind: 'request' } | { kind: 'preview'; reply: Extract<OrganizeReply, { ok: true }> } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const dragged = useRef(false);
 
-  const records = useChatIndex(on('chatIndex') && (indexOpen || ui?.collapsed === false || forcedOpen));
+  const records = useChatIndex(on('chatIndex') && (indexOpen || ui?.collapsed === false || forcedOpen || organize !== null));
   const sidebar = useSidebarInfo();
   const panelOffset = useRightPanelOffset();
+  const surfaceStatuses = useSurfaceStatuses();
+  /** what the pill shows, reported to the surface registry after each render (debug view) */
+  const pillNote = useRef('');
+  useEffect(() => {
+    if (pillNote.current) surfaces.report('pill', 'mounted', pillNote.current);
+  });
 
   useEffect(() => {
     if (state && !ui) setUi(state.ui ?? DEFAULT_UI);
@@ -175,6 +193,10 @@ export function Widget() {
       }),
       bus.on('open-index', () => setIndexOpen(true)),
       bus.on('open-continue', () => setContinueOpen(true)),
+      bus.on('organize-reply', (reply) => {
+        if (!reply.ok) showToast(ORGANIZE_REJECTED);
+        else showToast("Claude's organize suggestions are ready", { label: 'Review', run: () => setOrganize({ kind: 'preview', reply }) });
+      }),
       bus.on('snapshot', ({ chatId }) => {
         showToast("Claude's snapshot is ready");
         if (chatId === conversationId) setContinueOpen(true);
@@ -203,8 +225,8 @@ export function Widget() {
   if (!state || !ui || !settings) return null;
   const sessionPct = displaySessionPct(state.limits, now);
   const rowAttached = settings.showSidebarItem && sidebar.rowAttached;
-  // Hidden while the pinned sidebar shows our row; a faint ring when it's collapsed; the full pill at ≥ 80%.
-  const mode = pillMode({ sessionPct, sidebar: sidebar.state, rowAttached, alwaysShowPill: settings.showPill });
+  // Display → Floating pill: Always / Only near the limit / On hover / Off (content/placement.ts).
+  const mode = pillMode({ mode: settings.pillMode, sessionPct, nearLimitPct: settings.nearLimitPct, sidebar: sidebar.state, rowAttached });
   const sidebarRow = rowAttached && sidebar.state === 'expanded';
   // A side panel that leaves no room to its left hides the pill rather than covering the panel.
   const noRoom = panelOffset > window.innerWidth - 120;
@@ -214,7 +236,9 @@ export function Widget() {
   const panelOpen = !ui.collapsed && (pillOn || forcedOpen);
   panelOpenRef.current = panelOpen;
   const showBox = pillOn || forcedOpen || focus.phase === 'peek';
-  const issue = healthIssue(state.health);
+  pillNote.current = pillOn ? mode : 'hidden';
+  // A surface whose anchor broke shows up here by name; everything else keeps working.
+  const issue = healthIssue(state.health) ?? surfaceIssue(surfaceStatuses);
   /** The one entry to "Continue in new chat" — used by the context card and the hint. */
   const openContinue = on('compression') && conversationId ? () => setContinueOpen(true) : undefined;
 
@@ -263,6 +287,7 @@ export function Widget() {
       state={state}
       now={now}
       issue={issue}
+      surfaceStatuses={surfaceStatuses}
       chat={chat}
       on={on}
       peek={peek ? side : null}
@@ -326,8 +351,17 @@ export function Widget() {
           currentId={conversationId}
           trackedChatIds={trackedChatIds(state)}
           showCategories={state.settings.showCategories}
+          onOrganize={state.settings.showOrganize ? () => setOrganize({ kind: 'request' }) : undefined}
+          onToast={showToast}
           onClose={() => setIndexOpen(false)}
         />}
+
+      {organize?.kind === 'request' && records && (
+        <OrganizeRequest records={records} onClose={() => setOrganize(null)} onToast={showToast} />
+      )}
+      {organize?.kind === 'preview' && records && (
+        <OrganizePreview records={records} reply={organize.reply} onClose={() => setOrganize(null)} onToast={showToast} />
+      )}
 
       {continueOpen && openContinue && conversationId && (
         <ContinueDialog
@@ -343,7 +377,21 @@ export function Widget() {
 
       {toast && (
         <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-[2147483003] flex justify-center px-4">
-          <div className="max-w-md animate-cu-in rounded-lg bg-ink px-3 py-2 text-center text-xs text-surface shadow-pill">{toast}</div>
+          <div className="pointer-events-auto flex max-w-md animate-cu-in items-center gap-3 rounded-lg bg-ink px-3 py-2 text-xs text-surface shadow-pill">
+            <span className={toast.action ? 'text-left' : 'text-center'}>{toast.msg}</span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.run();
+                  hideToast();
+                }}
+                className="shrink-0 rounded-md px-2 py-0.5 font-medium text-surface underline underline-offset-2 hover:bg-surface/10"
+              >
+                {toast.action.label}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -492,6 +540,8 @@ interface PanelProps {
   state: StoreState;
   now: number;
   issue: HealthIssue | null;
+  /** every surface's state, for the debug view */
+  surfaceStatuses: SurfaceStatus[];
   chat: ChatContext;
   on: (id: FeatureId) => boolean;
   /** side the panel slid in from (Focus Mode peek), or null */
@@ -575,12 +625,23 @@ function Panel(props: PanelProps) {
         </section>
 
         {props.chat.id && <ChatTools {...props} />}
+
+        {state.settings.showDebug && <SurfaceDebug statuses={props.surfaceStatuses} />}
       </div>
 
       <footer className="flex items-center justify-between gap-2 border-t border-line/10 bg-surface-2 px-4 py-2 text-2xs text-ink-3">
-        <span className="flex items-center gap-1.5">
-          <LockIcon size={12} />
-          {state.settings.trackingEnabled ? 'Stored locally' : 'Tracking paused'}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <LockIcon size={12} className="shrink-0" />
+          <span className="truncate">{state.settings.trackingEnabled ? 'Stored locally' : 'Tracking paused'}</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => void sendToBackground({ type: 'cu/open-options' })}
+            title="Settings → Display: which surfaces show usage, presets and a live preview"
+            className="shrink-0 font-medium text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+          >
+            Customize display
+          </button>
         </span>
         {issue?.level === 'warn' ? (
           <span className="font-medium text-caution">Needs attention</span>
@@ -687,5 +748,40 @@ function ChatTools({ state, chat, on }: PanelProps) {
         </Disclosure>
       )}
     </div>
+  );
+}
+
+// ---- debug ------------------------------------------------------------------------
+
+const STATE_LABEL: Record<SurfaceStatus['state'], string> = {
+  mounted: 'mounted',
+  disabled: 'disabled',
+  'not-here': 'not on this page',
+  'anchor-missing': 'anchor missing',
+  invalid: 'anchor invalid',
+  'no-room': 'no room',
+};
+
+/** Settings → Show debug info: where each surface stands on this page. */
+function SurfaceDebug({ statuses }: { statuses: SurfaceStatus[] }) {
+  return (
+    <section aria-label="Debug: surfaces" className="space-y-1 rounded-lg border border-line/10 px-3 py-2 text-2xs">
+      <p className="font-medium text-ink-2">Debug · surfaces</p>
+      <ul className="space-y-0.5">
+        {SURFACES.map((meta) => {
+          const s = statuses.find((x) => x.id === meta.id);
+          return (
+            <li key={meta.id} className="flex items-baseline justify-between gap-2">
+              <span className="text-ink-2">{meta.label}</span>
+              <span className={cx('cu-num truncate text-right', s?.failing ? 'text-caution' : 'text-ink-3')} title={s?.note ?? meta.fallback}>
+                {s ? STATE_LABEL[s.state] : 'not registered'}
+                {s?.failing && ' · reported'}
+                {s?.note && ` · ${s.note}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -275,7 +275,7 @@ export interface CollectionDecision {
 const LOOSE_COLLECTIONS = new Set<string>([UNSORTED, ...CATEGORIES]);
 
 function isLoose(o: ChatRecord): boolean {
-  return !o.edited.collection && !o.claudeProjectName && LOOSE_COLLECTIONS.has(o.collection);
+  return !o.edited.collection && !o.organized && !o.claudeProjectName && LOOSE_COLLECTIONS.has(o.collection);
 }
 
 const wordsOf = (keywords: string[]) => new Set(keywords.flatMap((k) => k.split(' ')));
@@ -338,7 +338,7 @@ export const MIN_COLLECTION_SIZE = 2;
 
 /**
  * Moves chats out of automatic collections with fewer than MIN_COLLECTION_SIZE chats (into
- * Unsorted). A collection the user chose for a chat is never touched, and counts toward the size.
+ * Unsorted). A collection the user chose (or accepted from Organize) is never touched, and counts toward the size.
  * Mutates the records it moves and returns them.
  */
 export function enforceMinCollectionSize(records: ChatRecord[]): ChatRecord[] {
@@ -347,7 +347,7 @@ export function enforceMinCollectionSize(records: ChatRecord[]): ChatRecord[] {
   for (const r of records) if (grouped(r)) sizes.set(r.collection, (sizes.get(r.collection) ?? 0) + 1);
   const moved: ChatRecord[] = [];
   for (const r of records) {
-    if (!grouped(r) || r.edited.collection || (sizes.get(r.collection) ?? 0) >= MIN_COLLECTION_SIZE) continue;
+    if (!grouped(r) || r.edited.collection || r.organized || (sizes.get(r.collection) ?? 0) >= MIN_COLLECTION_SIZE) continue;
     r.collection = UNSORTED;
     moved.push(r);
   }

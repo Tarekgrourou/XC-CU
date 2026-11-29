@@ -21,12 +21,18 @@ export type BackgroundMessage =
   | { type: 'cu/limits-failed'; reason: LimitsFailure; status?: number }
   | { type: 'cu/seed-conversation'; conversationId: string; contextTokens: number; model: string | null; unmeasuredFiles: number }
   | { type: 'cu/test-notification' }
+  /** the panel's "Customize display" link: content scripts can't open the options page themselves */
+  | { type: 'cu/open-options' }
   | { type: 'cu/index/sync-list'; items: ChatListItem[] }
   | { type: 'cu/index/analyze'; chat: AnalyzeChatPayload }
   | { type: 'cu/index/opened'; id: string }
   | { type: 'cu/index/query' }
   | { type: 'cu/index/get'; id: string }
   | { type: 'cu/index/edit'; edit: ChatEdit }
+  /** "Organize with Claude": suggestions the user ticked in the preview */
+  | { type: 'cu/index/organize-apply'; changes: { id: string; collection: string; tags: string[] }[] }
+  | { type: 'cu/index/organize-undo' }
+  | { type: 'cu/index/organize-undo-state' }
   | { type: 'cu/snapshot/save'; snapshot: Snapshot }
   | { type: 'cu/snapshot/get'; chatId: string };
 

@@ -1,3 +1,4 @@
+import type { OrganizeReply } from '../features/chat-index/organizeCapture';
 import type { WidgetView } from '../shared/types';
 
 /** In-page event bus between Claude DOM hooks, the page relay and the React widget. */
@@ -18,6 +19,8 @@ export interface BusEvents {
   transcript: { conversationId: string };
   /** Claude's snapshot for a chat was captured */
   snapshot: { chatId: string };
+  /** Claude replied to an "Organize with Claude" request (validated, or why it was rejected) */
+  'organize-reply': OrganizeReply;
 }
 
 export type BusEvent = keyof BusEvents;

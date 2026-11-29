@@ -287,7 +287,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const prompt = JSON.parse(String(init?.body ?? '{}')).prompt ?? '';
     const reply = String(prompt).includes(SNAPSHOT_HEADING)
       ? snapshotReply
-      : `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
+      : String(prompt).includes('organize request')
+        ? organizeReply(String(prompt))
+        : `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
     const last = c.chat_messages[c.chat_messages.length - 1]?.uuid ?? 'root';
     const h: Msg = { uuid: `msg-${++seq}`, parent_message_uuid: last, sender: 'human', text: prompt, created_at: nowIso() };
     c.chat_messages.push(h, { uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: reply, created_at: nowIso(), stop_reason: 'end_turn' });
@@ -307,11 +309,38 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return original(input, init);
 };
 
+/**
+ * Claude's answer to an "Organize with Claude" request: one JSON block grouping the listed chats
+ * by the first word of their title. Add "invalid" to the request before sending to get a reply
+ * the extension must reject (a comment inside the JSON).
+ */
+function organizeReply(prompt: string): string {
+  const items = prompt
+    .split('\n')
+    .filter((l) => l.startsWith('{"id"'))
+    .map((l) => JSON.parse(l) as { id: string; title: string; project?: string });
+  const word = (t: string) => (t.split(/\s+/)[0] ?? 'Misc').replace(/[^A-Za-z]/g, '') || 'Misc';
+  const rows = items.map((i) => ({
+    id: i.id,
+    collection: i.project ? '' : word(i.title),
+    tags: i.title.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 4).slice(0, 2),
+  }));
+  const body = JSON.stringify(rows, null, 2);
+  const block = prompt.includes('invalid') ? body.replace('[', '[ // grouped by title') : body;
+  const fence = '`'.repeat(3);
+  return `Here are my suggestions:\n\n${fence}json\n${block}\n${fence}\n\nLet me know if you want changes.`;
+}
+
 /** "Sends" whatever is in the harness composer to the open chat, like pressing Send on claude.ai. */
 export async function sendFromComposer() {
   const editor = document.querySelector<HTMLElement>('.composer [contenteditable]');
-  const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
+  let chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
   const text = editor?.innerText.trim() ?? '';
+  if (!chat && text) {
+    // Like claude.ai: sending from a new chat creates the conversation and opens it.
+    chat = crypto.randomUUID();
+    history.pushState({}, '', `/chat/${chat}`);
+  }
   if (!chat) return alert('Open a chat first (the "Long chat" button).');
   if (editor) editor.textContent = '';
   if (useRpc) {

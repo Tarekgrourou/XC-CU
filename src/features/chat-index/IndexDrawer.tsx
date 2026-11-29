@@ -5,8 +5,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { openChat } from '../../content/claudeDom';
 import { formatAgo } from '../../shared/format';
+import { sendToBackground } from '../../shared/messaging';
 import type { ChatRecord } from '../../shared/types';
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon, PencilIcon, ProjectIcon, SearchIcon } from '../../ui/Icons';
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon, PencilIcon, ProjectIcon, SearchIcon, SparkIcon } from '../../ui/Icons';
 import { cx, Segmented } from '../../ui/primitives';
 import { TagChip, TagEditor } from '../tagging/TagEditor';
 import { UNSORTED, visibleCategory } from '../tagging/tagger';
@@ -14,6 +15,7 @@ import { groupRecords, tagCloud, visibleTagRow } from './groups';
 import { pauseBackfill, runBackfill, useBackfill } from './backfill';
 import { coverageLabel, indexCoverage } from './coverage';
 import { retryUnreadable } from './sync';
+import { undoLastOrganize, type ToastAction } from './OrganizeDialogs';
 import { editChatIndex } from './useChatIndex';
 
 type Sort = 'recent' | 'collection' | 'name' | 'opened';
@@ -42,28 +44,52 @@ const COVERAGE_TITLE =
 /** Progress of re-reading unreadable chats, shared by the header and the Unsorted group. */
 type RetryState = { done: number; total: number } | null;
 
+const ORGANIZE_TITLE = 'Uses 1 reply. Claude suggests collections and tags; you review before anything changes.';
+
 function Coverage({
   recordIds,
   trackedChatIds,
   retry,
   onReindex,
+  onOrganize,
+  canUndo,
+  onUndo,
 }: {
   recordIds: string[];
   trackedChatIds: string[];
   retry: RetryState;
   onReindex: () => void;
+  /** "Organize with Claude"; undefined when turned off in settings */
+  onOrganize?: () => void;
+  canUndo: boolean;
+  onUndo: () => void;
 }) {
   const backfill = useBackfill();
   const coverage = indexCoverage(recordIds, trackedChatIds, backfill.total);
   const busy = backfill.status === 'running';
+  // Only on a complete, settled index: suggestions for half the chats would mislead.
+  const organizeReady = coverage.complete && !busy && !retry;
   return (
-    <div className="flex items-center justify-between gap-2 text-2xs text-ink-3">
+    <div className="space-y-1">
+    <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-3">
       <span className="cu-num cursor-help" title={COVERAGE_TITLE}>
         {coverageLabel(coverage)}
         {busy && ` · indexing… ${backfill.fetched} read`}
         {retry && ` · re-reading ${retry.done}/${retry.total}`}
         {backfill.status === 'error' && ` · ${backfill.message ?? 'indexing failed'}`}
       </span>
+      <div className="flex shrink-0 items-center gap-1.5">
+      {onOrganize && (
+        <button
+          type="button"
+          onClick={onOrganize}
+          disabled={!organizeReady}
+          title={organizeReady ? ORGANIZE_TITLE : `${ORGANIZE_TITLE} Available once every chat is indexed.`}
+          className="flex shrink-0 items-center gap-1 rounded-md border border-line/15 px-2 py-0.5 font-medium text-ink hover:bg-line/5 disabled:opacity-50"
+        >
+          <SparkIcon size={11} /> Organize with Claude
+        </button>
+      )}
       {busy ? (
         <button type="button" onClick={pauseBackfill} className="shrink-0 rounded-md px-2 py-0.5 font-medium text-ink-2 hover:bg-line/5 hover:text-ink">
           Pause
@@ -85,6 +111,15 @@ function Coverage({
                 : 'Index all chats'}
         </button>
       )}
+      </div>
+    </div>
+    {canUndo && (
+      <div className="flex justify-end">
+        <button type="button" onClick={onUndo} className="text-2xs font-medium text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+          Undo last organize
+        </button>
+      </div>
+    )}
     </div>
   );
 }
@@ -94,6 +129,8 @@ export function IndexDrawer({
   currentId,
   trackedChatIds,
   showCategories,
+  onOrganize,
+  onToast,
   onClose,
 }: {
   records: ChatRecord[] | null;
@@ -101,6 +138,8 @@ export function IndexDrawer({
   /** chats with tracked replies (what the dashboard counts) */
   trackedChatIds: string[];
   showCategories: boolean;
+  onOrganize?: () => void;
+  onToast: (msg: string, action?: ToastAction) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -111,7 +150,19 @@ export function IndexDrawer({
   const [editing, setEditing] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const [retry, setRetry] = useState<RetryState>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const now = Date.now();
+
+  // Re-checked whenever the index changes (apply and undo both bump it).
+  useEffect(() => {
+    let alive = true;
+    void sendToBackground<{ at: number; count: number } | null>({ type: 'cu/index/organize-undo-state' }).then(
+      (s) => alive && setCanUndo(Boolean(s)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [records]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -250,7 +301,15 @@ export function IndexDrawer({
               <CloseIcon />
             </button>
           </div>
-          <Coverage recordIds={all.map((r) => r.id)} trackedChatIds={trackedChatIds} retry={retry} onReindex={() => void reindex()} />
+          <Coverage
+            recordIds={all.map((r) => r.id)}
+            trackedChatIds={trackedChatIds}
+            retry={retry}
+            onReindex={() => void reindex()}
+            onOrganize={onOrganize}
+            canUndo={canUndo}
+            onUndo={() => void undoLastOrganize(onToast)}
+          />
           <label className="flex items-center gap-2 rounded-lg border border-line/15 bg-surface-2 px-2.5 py-1.5 focus-within:border-line/40">
             <SearchIcon size={14} className="text-ink-3" />
             <input
