@@ -29,12 +29,29 @@ export function useStore(): StoreState | null {
 
   useEffect(() => {
     let alive = true;
-    readStore()
-      .then((s) => alive && setState(s))
-      .catch(() => undefined);
+    let loaded = false;
+    let stale = false;
+    const load = (): Promise<void> =>
+      readStore()
+        .then((s): Promise<void> | void => {
+          if (!alive) return;
+          // A change landed while this read was in flight: read again rather than keep an older value.
+          if (stale) {
+            stale = false;
+            return load();
+          }
+          loaded = true;
+          setState(s);
+        })
+        .catch(() => undefined);
+    void load();
 
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== 'local') return;
+      if (!loaded) {
+        stale = true;
+        return;
+      }
       setState((prev) => {
         if (!prev) return prev;
         let next: StoreState | null = null;

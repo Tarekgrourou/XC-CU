@@ -52,6 +52,17 @@ describe('recording replies from the conversation', () => {
     expect(newFinishedReplies(t, new Set(['a1']), NOW, null)).toEqual([]);
   });
 
+  it('dates a reply found by a later re-check at the settle signal, not at the check', () => {
+    const t = chat([
+      { uuid: 'h1', sender: 'human', at: 140_000 },
+      { uuid: 'a1', sender: 'assistant', at: 135_000 },
+    ]);
+    const settledAt = NOW - 120_000;
+    const [r] = newFinishedReplies(t, new Set(), NOW, null, null, settledAt);
+    expect(r.finishedAt).toBe(settledAt);
+    expect(newFinishedReplies(t, new Set(), NOW, null)[0].finishedAt).toBe(NOW); // no signal: the check time
+  });
+
   it('de-duplicates in the background by message id, across tabs', () => {
     const ev = (id: string, ts: number, messageId?: string): UsageEvent => ({
       id, ts, conversationId: 'conv-1', model: 'claude-sonnet-5-5', family: 'sonnet', inputTokens: 1, outputTokens: 1, durationMs: 0, kind: 'message', messageId,

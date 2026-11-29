@@ -23,6 +23,8 @@ export function noteModel(conversationId: string, model: string) {
 
 /** Last definite end-of-reply per conversation (the old REST stream closing). */
 const streamEnds = new Map<string, number>();
+/** When the page last reported each conversation's turn settled (end time for replies found later). */
+const settles = new Map<string, number>();
 
 /**
  * Checks the conversation for finished replies, now and a little later. `streamEndedAt` is set
@@ -30,6 +32,7 @@ const streamEnds = new Map<string, number>();
  */
 export function scheduleTurnCheck(conversationId: string, streamEndedAt: number | null = null, orgId = '') {
   if (streamEndedAt !== null) streamEnds.set(conversationId, streamEndedAt);
+  settles.set(conversationId, streamEndedAt ?? Date.now());
   for (const t of timers.get(conversationId) ?? []) window.clearTimeout(t);
   timers.set(
     conversationId,
@@ -42,8 +45,10 @@ async function check(conversationId: string, orgId: string) {
   const t = await loadTranscript(conversationId, { force: true });
   if (!t) return;
   const hint = modelHints.get(conversationId) ?? null;
-  for (const r of newFinishedReplies(t, recorded, Date.now(), hint, streamEnds.get(conversationId) ?? null)) {
+  for (const r of newFinishedReplies(t, recorded, Date.now(), hint, streamEnds.get(conversationId) ?? null, settles.get(conversationId) ?? null)) {
     recorded.add(r.messageId);
+    // Only recent replies can be new (RECENT_REPLY_MS), so old ids can go; the background de-duplicates too.
+    if (recorded.size > 500) recorded.delete(recorded.values().next().value!);
     const report: CompletionReport = {
       orgId,
       conversationId: r.conversationId,

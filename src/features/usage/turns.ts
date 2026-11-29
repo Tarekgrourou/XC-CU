@@ -39,6 +39,8 @@ export function newFinishedReplies(
   modelHint: string | null,
   /** a definite end-of-reply signal (the old REST stream closed): replies started by then are finished */
   streamEndedAt: number | null = null,
+  /** when the page last reported the turn settled: the best end time for a reply found by a later re-check */
+  settledAt: number | null = null,
 ): FinishedReply[] {
   const out: FinishedReply[] = [];
   let context = 0;
@@ -64,7 +66,9 @@ export function newFinishedReplies(
           thinkingTokens: m.thinkingTokens,
           unmeasuredFiles: unmeasured,
           startedAt: started,
-          finishedAt: Math.max(started, now),
+          // The check can run minutes after the reply ended (the 20 s / 130 s re-checks); the
+          // settle signal is much closer to the real end, so durations and timestamps stay honest.
+          finishedAt: Math.max(started, Math.min(now, settledAt ?? now)),
         });
       }
     }

@@ -13,6 +13,10 @@ import { parseChatList } from './sync';
 
 export const PAGE_SIZE = 50;
 export const PAGE_DELAY_MS = 1_500;
+/** Waits before retrying a page claude.ai refused for being too fast (HTTP 429) or a 5xx blip. */
+export const RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
+/** A run whose state hasn't been written for this long is not running in any tab. */
+const STALE_RUN_MS = 30_000;
 
 export type BackfillStatus = 'idle' | 'running' | 'paused' | 'done' | 'error';
 
@@ -39,6 +43,18 @@ async function writeState(state: BackfillState) {
   await chrome.storage.local.set({ [KEYS.indexBackfill]: { ...state, updatedAt: Date.now() } });
 }
 
+/** One page; rate limits (429) and server blips (5xx) are retried with growing waits. */
+async function fetchPage(org: string, offset: number): Promise<Response> {
+  const url = `${location.origin}/api/organizations/${org}/chat_conversations?limit=${PAGE_SIZE}&offset=${offset}`;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { credentials: 'include', headers: { accept: 'application/json' } });
+    const transient = res.status === 429 || res.status >= 500;
+    if (!transient || attempt >= RETRY_DELAYS_MS.length || stopRequested) return res;
+    const retryAfter = Number(res.headers.get('retry-after'));
+    await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(120_000, retryAfter * 1000) : RETRY_DELAYS_MS[attempt]);
+  }
+}
+
 let running = false;
 let stopRequested = false;
 
@@ -50,6 +66,11 @@ export async function runBackfill(): Promise<void> {
   running = true;
   stopRequested = false;
   let state = await readState();
+  // Another open tab is advancing the run (it writes after every page): don't run it twice.
+  if (state.status === 'running' && Date.now() - state.updatedAt < STALE_RUN_MS) {
+    running = false;
+    return;
+  }
   if (state.status === 'done' || state.status === 'idle' || state.status === 'error') {
     state = { ...IDLE, status: 'running', total: state.total, updatedAt: Date.now() };
   } else {
@@ -67,10 +88,7 @@ export async function runBackfill(): Promise<void> {
         await writeState({ ...state, status: 'paused' });
         return;
       }
-      const res = await fetch(
-        `${location.origin}/api/organizations/${org}/chat_conversations?limit=${PAGE_SIZE}&offset=${state.offset}`,
-        { credentials: 'include', headers: { accept: 'application/json' } },
-      );
+      const res = await fetchPage(org, state.offset);
       if (!res.ok) throw new Error(`claude.ai returned HTTP ${res.status} — try again later.`);
       const items = parseChatList(await res.json());
       // The end of the list: only now is the account's total known.
@@ -111,10 +129,13 @@ export function pauseBackfill() {
   stopRequested = true;
 }
 
-/** A run interrupted by a reload is shown as paused (resumable), never as still running. */
+/**
+ * A run interrupted by a reload is shown as paused (resumable), never as still running. A run
+ * that another open tab is still advancing (state written within the last 30 s) is left alone.
+ */
 export async function settleInterruptedBackfill() {
   const state = await readState();
-  if (state.status === 'running' && !running) await writeState({ ...state, status: 'paused' });
+  if (state.status === 'running' && !running && Date.now() - state.updatedAt > STALE_RUN_MS) await writeState({ ...state, status: 'paused' });
 }
 
 export function useBackfill(): BackfillState {

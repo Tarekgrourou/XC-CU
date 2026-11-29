@@ -24,10 +24,15 @@ export function toEpochMs(v: unknown): number | null {
   return null;
 }
 
+/**
+ * A percentage, 0–100. Stream windows sometimes carry a 0–1 fraction; only a non-integer
+ * between 0 and 1 is read as one — a whole `1` is 1%, never 100% (reading it as 100% turned
+ * the badge red and fired the 95% notification until the next API read corrected it).
+ */
 function toPercent(v: unknown, fractionAllowed: boolean): number | null {
   const n = typeof v === 'string' ? Number(v) : v;
   if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-  const pct = fractionAllowed && n > 0 && n <= 1 ? n * 100 : n;
+  const pct = fractionAllowed && n > 0 && n < 1 ? n * 100 : n;
   return Math.max(0, Math.min(100, pct));
 }
 

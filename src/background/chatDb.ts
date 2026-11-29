@@ -52,6 +52,10 @@ function open(): Promise<IDBDatabase> {
         db.close();
         dbPromise = null;
       };
+      // Chrome can close the connection (storage pressure, profile shutdown): reopen on next use.
+      db.onclose = () => {
+        dbPromise = null;
+      };
       resolve(db);
     };
     req.onerror = () => {

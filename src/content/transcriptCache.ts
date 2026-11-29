@@ -15,7 +15,8 @@ interface Entry {
 }
 
 const cache = new Map<string, Entry>();
-const inflight = new Map<string, Promise<Transcript | null>>();
+/** One fetch per chat at a time; `forced` fetches started after the caller asked for fresh data. */
+const inflight = new Map<string, { promise: Promise<Transcript | null>; forced: boolean }>();
 const MAX_ENTRIES = 8;
 
 async function fetchTranscript(id: string): Promise<Transcript | null> {
@@ -37,7 +38,12 @@ export function loadTranscript(id: string, opts: { force?: boolean; maxAgeMs?: n
   const hit = cache.get(id);
   if (!opts.force && hit && Date.now() - hit.at < (opts.maxAgeMs ?? 5 * 60_000)) return Promise.resolve(hit.data);
   const pending = inflight.get(id);
-  if (pending) return pending;
+  if (pending) {
+    // A forced reload (e.g. right after a reply) must not reuse a fetch that may have started
+    // before the reply finished: wait for it, then fetch again.
+    if (opts.force && !pending.forced) return pending.promise.then(() => loadTranscript(id, opts));
+    return pending.promise;
+  }
   const p = fetchTranscript(id)
     .catch(() => null)
     .then((t) => {
@@ -50,7 +56,7 @@ export function loadTranscript(id: string, opts: { force?: boolean; maxAgeMs?: n
       return t;
     })
     .finally(() => inflight.delete(id));
-  inflight.set(id, p);
+  inflight.set(id, { promise: p, forced: Boolean(opts.force) });
   return p;
 }
 

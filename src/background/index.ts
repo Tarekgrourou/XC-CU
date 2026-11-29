@@ -3,16 +3,15 @@
 
 import {
   BADGE_COLORS,
-  DANGER_AT,
   DAY,
   KEYS,
   MAX_CONVERSATIONS,
   MAX_EVENTS,
   MAX_LIMIT_SAMPLES,
   RETENTION_DAYS,
-  WARN_AT,
 } from '../shared/constants';
 import { isOn } from '../features/registry';
+import { usageLevel } from '../shared/display';
 import { effectiveWindow, mergeLimits } from '../shared/limits';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
@@ -31,7 +30,17 @@ import { completeWithLimits, recordReply, resetCalibration } from './calibration
 import { recordSeenReply } from './diagnostics';
 import { insertByTime, isDuplicate } from './events';
 import { clearAll, getChat, getSnapshot, putSnapshot } from './chatDb';
-import { analyzeChat, editChat, markOpened, queryChats, syncList } from './chatIndex';
+import {
+  analyzeChat,
+  applyOrganizeChanges,
+  editChat,
+  markOpened,
+  organizeUndoState,
+  queryChats,
+  sanitizeChanges,
+  syncList,
+  undoLastOrganize,
+} from './chatIndex';
 import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
@@ -257,7 +266,8 @@ async function updateBadge() {
   }
   const pct = Math.round(session.utilization);
   // Same colour meanings as the UI tokens: neutral progress, mustard warning, red critical.
-  const color = pct >= DANGER_AT ? BADGE_COLORS.danger : pct >= WARN_AT ? BADGE_COLORS.caution : BADGE_COLORS.neutral;
+  const level = usageLevel(pct, settings.nearLimitPct);
+  const color = level === 'danger' ? BADGE_COLORS.danger : level === 'warn' ? BADGE_COLORS.caution : BADGE_COLORS.neutral;
   await chrome.action.setBadgeBackgroundColor({ color });
   await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
   await chrome.action.setBadgeText({ text: `${pct}%` });
@@ -299,7 +309,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       refreshFromTabs().then(sendResponse, () => sendResponse({ ok: false, tabs: 0 }));
       return true;
     case 'cu/limits-failed':
-      serial(() => limitsFailed(msg.reason, msg.status)).then(() => sendResponse({ ok: true }));
+      serial(() => limitsFailed(msg.reason, msg.status)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
     case 'cu/seed-conversation':
       serial(() =>
@@ -308,10 +318,12 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
           model: typeof msg.model === 'string' ? msg.model.slice(0, 100) : null,
           unmeasuredFiles: Math.max(0, Math.round(msg.unmeasuredFiles)),
         }),
-      ).then(() =>
-        sendResponse({ ok: true }),
-      );
+      ).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
+    case 'cu/open-options':
+      void chrome.runtime.openOptionsPage();
+      sendResponse({ ok: true });
+      return false;
     case 'cu/test-notification':
       testNotification().then(sendResponse, (e) => sendResponse({ at: Date.now(), kind: 'test', ok: false, error: String(e) }));
       return true;
@@ -327,6 +339,15 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
     case 'cu/index/edit':
       serial(() => editChat(msg.edit)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
+    case 'cu/index/organize-apply':
+      serial(() => applyOrganizeChanges(sanitizeChanges(msg.changes))).then(sendResponse, () => sendResponse(null));
+      return true;
+    case 'cu/index/organize-undo':
+      serial(undoLastOrganize).then(sendResponse, () => sendResponse(null));
+      return true;
+    case 'cu/index/organize-undo-state':
+      organizeUndoState().then(sendResponse, () => sendResponse(null));
+      return true;
     case 'cu/index/query':
       queryChats().then(sendResponse, () => sendResponse([]));
       return true;
@@ -334,7 +355,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       getChat(msg.id).then(sendResponse, () => sendResponse(null));
       return true;
     case 'cu/snapshot/save':
-      putSnapshot(msg.snapshot).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      serial(() => putSnapshot(msg.snapshot)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
@@ -348,7 +369,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
         await clearAll().catch(() => undefined);
         await chrome.storage.local.set({ [KEYS.indexVersion]: Date.now() });
         await updateBadge();
-      }).then(() => sendResponse({ ok: true }));
+      }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
   }
   return false;

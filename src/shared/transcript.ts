@@ -127,12 +127,30 @@ function retryIds(json: Json): Set<unknown> {
   return out;
 }
 
+function newestMessage(messages: Json[]): Json | undefined {
+  let best: Json | undefined;
+  let bestKey = -Infinity;
+  messages.forEach((m, i) => {
+    const key = Date.parse(str(m.created_at)) || (typeof m.index === 'number' ? m.index : i);
+    if (key >= bestKey) {
+      bestKey = key;
+      best = m;
+    }
+  });
+  return best;
+}
+
 /** Messages on the current branch, oldest first (edits and retries create side branches the model never sees). */
 function currentBranch(json: Json): Json[] {
   const messages = (Array.isArray(json.chat_messages) ? json.chat_messages : []).filter(isObj);
   const byId = new Map(messages.filter((m) => typeof m.uuid === 'string').map((m) => [m.uuid as string, m]));
-  const leaf = typeof json.current_leaf_message_uuid === 'string' ? byId.get(json.current_leaf_message_uuid) : undefined;
-  if (!leaf) return messages;
+  // Without a leaf id, the newest message is the leaf: summing every message would count
+  // edited-away and retried branches the model never reads.
+  const linked = messages.some((m) => typeof m.parent_message_uuid === 'string' && byId.has(m.parent_message_uuid));
+  const leaf =
+    (typeof json.current_leaf_message_uuid === 'string' ? byId.get(json.current_leaf_message_uuid) : undefined) ??
+    (linked ? newestMessage(messages) : undefined);
+  if (!leaf || typeof leaf.uuid !== 'string') return messages;
   const branch: Json[] = [];
   const seen = new Set<unknown>();
   for (let m: Json | undefined = leaf; m && !seen.has(m.uuid); m = byId.get(m.parent_message_uuid as string)) {
