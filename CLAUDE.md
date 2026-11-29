@@ -17,6 +17,8 @@ A Chrome MV3 extension that adds usage and conversation tools to claude.ai. Reac
 | Persistent state, single writer | `src/background/index.ts` (`chrome.storage.local`), `background/chatDb.ts` (IndexedDB) |
 | Features, one folder each, toggled via `features/registry.ts` | `src/features/*` |
 | Surfaces (one job each): toolbar badge `background/index.ts updateBadge`; sidebar row (opens the panel, index button inside) `content/SidebarRows.tsx`; single-view panel + optional pill `content/Widget.tsx`; popup Overview/History/Models `popup/App.tsx` (debug overrides in `popup/debug.ts`) | see left |
+| Surface registry: every place usage shows on claude.ai, with one safe-failure model (no valid anchor → render nothing; one throttled observer; idempotent mounts; a broken anchor is reported by name in "Needs attention" after 5 s; debug list via Settings → Show debug info) | declarations + pure fit/gap/validation `src/shared/surfaces.ts`; runtime `src/content/surfaces.ts`; controllers `src/content/mountSurfaces.tsx`; anchors in `claudeDom.ts` (`findSidebarAnchor`, `findComposerFooterAnchor`); composer line `content/ComposerLine.tsx` |
+| Display settings: presets Minimal / Inline / Full (Custom = matches none; never stored), per-surface controls, pill mode, near-limit threshold (pure, tested) / the section with live preview | `src/shared/display.ts`, pill decision `content/placement.ts pillMode` / `src/ui/DisplaySettings.tsx` (top of `SettingsView`) |
 | Popup, options, shared settings | `src/popup/`, `src/options/`, `src/ui/SettingsView.tsx` |
 | Design tokens (colours, radii, type) | `src/styles/tokens.css` → `tailwind.config.js` |
 | Token estimation (chars → tokens, by script) | `src/shared/estimate.ts` — the only place; ratios in `CHARS_PER_TOKEN` |
@@ -24,6 +26,7 @@ A Chrome MV3 extension that adds usage and conversation tools to claude.ai. Reac
 | Routes and conversation-scoped async results | `src/shared/scope.ts` (`parseRoute`, `guardScope`); live route in `content/conversation.ts` |
 | Estimate formatting ("~") | `src/shared/format.ts` (`formatTokens`, `formatTokensOf`, `formatEstimatePct`) |
 | Tags and keywords (stopwords, TF-IDF, ≤ 3 confident tags), Collections, optional categories | `src/features/tagging/text.ts`, `tagger.ts`; document frequencies in IndexedDB `meta.corpus`, updated incrementally by `background/chatIndex.ts` |
+| "Organize with Claude" (request, strict reply parsing, diff, apply/undo — pure, tested) / reply capture / dialogs | `src/features/chat-index/organize.ts` / `organizeCapture.ts` / `OrganizeDialogs.tsx`; accepted suggestions set `ChatRecord.organized` (kept by automatic analysis like an edit, but not `userEdited`); one undo snapshot in IndexedDB `meta.organizeUndo` |
 | IndexedDB record migrations (pure, tested) | `src/background/migrations.ts`, run from `chatDb.ts` upgrades |
 | Local snapshot draft (one sentence per section) | `src/features/compression/snapshot.ts` |
 | Replies-left estimate: fit and forecast (pure, tested) / recording | `src/shared/calibration.ts` / `src/background/calibration.ts` (IndexedDB `calibration` store; summaries in `cu.calibration`) |
@@ -46,7 +49,7 @@ New claude.ai endpoints or selectors go **only** in the adapter location for tha
 3. **All data stays in the browser.** No network requests to anything except claude.ai itself: no analytics, no remote fonts or scripts at runtime, no third-party APIs.
 4. **User edits win.** Tags, collections, categories, names and settings the user chose are never overwritten by automatic analysis, sync or migrations (settings migrate in `shared/storage.ts normalizeSettings`, `SETTINGS_VERSION`).
 5. **One primary action per view.** At most one primary (filled clay) button may be visible in any view at a time; other actions use secondary or ghost styles (`buttonPrimary` / `buttonSecondary` in `ui/primitives.tsx`).
-5a. **Colour meanings.** Neutral for progress (all usage and pace bars, charts, heatmap), mustard (`caution`) for warnings only, red (`danger`) for critical only, clay (`accent`) for primary buttons and the brand mark only. Meters use `meterTone` (mustard ≥ 80%, red ≥ 95%). Model colours are the only categorical palette.
+5a. **Colour meanings.** Neutral for progress (all usage and pace bars, charts, heatmap), mustard (`caution`) for warnings only, red (`danger`) for critical only, clay (`accent`) for primary buttons and the brand mark only. Meters use `meterTone` (mustard from the user's "Near limit" threshold, default 80%, red ≥ 95%); never compare against `WARN_AT` directly — use `usageLevel`/`nearLimit()` from `shared/display.ts`. Model colours are the only categorical palette.
 5b. **Nothing shown twice by default.** Each surface has one job (see the Surfaces row above); don't add a figure to a surface that already lives on another one.
 6. **Before finishing any task:** run `npm run build` (typecheck + tests + bundle), fix every error and warning, then list the manual checks the user should do in Chrome (reload the extension at `chrome://extensions`, reload claude.ai, and the specific screens or flows the change affects).
 
