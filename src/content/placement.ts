@@ -1,7 +1,7 @@
 /* Pure layout decisions for the sidebar row and the floating pill (unit-tested; the DOM
  * reading lives in claudeDom.ts, the rendering in SidebarRows.tsx / Widget.tsx). */
 
-import { WARN_AT } from '../shared/constants';
+import type { PillDisplay } from '../shared/types';
 
 // ---- sidebar row placement ---------------------------------------------------------
 
@@ -43,15 +43,33 @@ export function sidebarStateFromWidth(asideWidth: number | null): SidebarState {
 export type PillMode = 'hidden' | 'ring' | 'pill';
 
 /**
- * - session ≥ 80%: the full pill, always (it's worth the space)
- * - "always show the floating pill" setting: the full pill
- * - sidebar pinned open with our row in it: nothing (the row already shows the %)
- * - otherwise (collapsed sidebar, or no row): a faint ring that expands on hover/focus
+ * What the floating pill shows, by its Display setting:
+ *  - Always: the full pill.
+ *  - Only near the limit: the full pill from the near-limit threshold, otherwise nothing.
+ *  - On hover: a faint ring that expands on hover/focus — nothing while the pinned sidebar
+ *    shows our row (it already shows the %); from the threshold the full pill, which opens by
+ *    itself for a moment and then waits for a hover.
+ *  - Off: nothing.
  */
-export function pillMode(o: { sessionPct: number | null; sidebar: SidebarState; rowAttached: boolean; alwaysShowPill: boolean }): PillMode {
-  if ((o.sessionPct ?? 0) >= WARN_AT || o.alwaysShowPill) return 'pill';
-  if (o.sidebar === 'expanded' && o.rowAttached) return 'hidden';
-  return 'ring';
+export function pillMode(o: {
+  mode: PillDisplay;
+  sessionPct: number | null;
+  nearLimitPct: number;
+  sidebar: SidebarState;
+  rowAttached: boolean;
+}): PillMode {
+  const near = (o.sessionPct ?? 0) >= o.nearLimitPct;
+  switch (o.mode) {
+    case 'off':
+      return 'hidden';
+    case 'always':
+      return 'pill';
+    case 'near':
+      return near ? 'pill' : 'hidden';
+    case 'hover':
+      if (near) return 'pill';
+      return o.sidebar === 'expanded' && o.rowAttached ? 'hidden' : 'ring';
+  }
 }
 
 // ---- right-side panel ---------------------------------------------------------------

@@ -1,25 +1,37 @@
 import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
+import { clampNearLimit, setNearLimit } from './display';
 import type { Settings, StoreState, UiState, WidgetView } from './types';
 
-type StoredSettings = Partial<Settings> & { showWidget?: boolean };
+type StoredSettings = Partial<Settings> & { showWidget?: boolean; showPill?: boolean };
+
+const PILL_MODES: Settings['pillMode'][] = ['always', 'near', 'hover', 'off'];
 
 /**
  * Merges stored settings over defaults (including feature flags added later) and migrates
- * older shapes, so no choice the user made is ever reset:
- *   v1 → v2  `showWidget` (floating pill/panel) becomes `showPill`, keeping its value.
- * Only a fresh install gets the new default (pill off, sidebar row on).
+ * older shapes, so no choice the user made is ever reset and no surface disappears:
+ *   v1 → v2  `showWidget` (floating pill/panel) became `showPill`, keeping its value.
+ *   v2 → v3  `showPill` becomes `pillMode`: on → Always; off → On hover (the faint ring the pill
+ *            already showed whenever the sidebar row wasn't visible, opening near the limit).
+ * Only a fresh install gets the new defaults (the Minimal display preset).
  */
 export function normalizeSettings(v: unknown): Settings {
-  const { showWidget, ...raw } = (v ?? {}) as StoredSettings;
+  const { showWidget, showPill, ...raw } = (v ?? {}) as StoredSettings;
   const migrated: Partial<Settings> = {};
-  if (raw.showPill === undefined && showWidget !== undefined) migrated.showPill = showWidget;
-  return {
+  if (v && !PILL_MODES.includes(raw.pillMode as Settings['pillMode'])) {
+    migrated.pillMode = (showPill ?? showWidget) ? 'always' : 'hover';
+  }
+  const settings: Settings = {
     ...DEFAULT_SETTINGS,
     ...raw,
     ...migrated,
     settingsVersion: SETTINGS_VERSION,
+    nearLimitPct: clampNearLimit(raw.nearLimitPct ?? DEFAULT_SETTINGS.nearLimitPct),
     features: { ...DEFAULT_SETTINGS.features, ...(raw.features ?? {}) },
+    composerLineItems: { ...DEFAULT_SETTINGS.composerLineItems, ...(raw.composerLineItems ?? {}) },
   };
+  // Every settings read goes through here, so colours everywhere follow the threshold.
+  setNearLimit(settings.nearLimitPct);
+  return settings;
 }
 
 const VIEWS: WidgetView[] = ['overview', 'chat', 'dashboard'];

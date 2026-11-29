@@ -3,12 +3,13 @@
  * chat-index button that appears on hover/focus. Icon-only rails get a single icon.
  * Clicking the row opens (or closes) the panel. Neutral background — it must not look like
  * the selected page; only the % chip is tinted. Rendered in its own shadow root; geometry
- * and type come from a real Claude nav row via CSS variables set by claudeDom.setSidebarHost. */
+ * and type come from a real Claude nav row via CSS variables set by claudeDom.placeSidebarHost
+ * (registered as the 'sidebarRow' surface in mountSurfaces.tsx). */
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { isOn } from '../features/registry';
 import { STRINGS } from '../shared/brand';
-import { DANGER_AT, WARN_AT } from '../shared/constants';
+import { nearLimit, usageLevel } from '../shared/display';
 import { healthIssue } from '../shared/health';
 import { useNow, useStore } from '../ui/hooks';
 import { IndexIcon, PulseIcon } from '../ui/Icons';
@@ -52,20 +53,22 @@ const iconBox: CSSProperties = {
   height: 'var(--cu-sb-icon-size, 16px)',
 };
 
-/** Clay chip (brand) while usage is fine; mustard from 80%, red from 95%. */
+/** Clay chip (brand) while usage is fine; mustard from the near-limit threshold, red from 95%. */
 function chipTone(pct: number): string {
-  if (pct >= DANGER_AT) return 'bg-danger/15 text-danger';
-  if (pct >= WARN_AT) return 'bg-caution/15 text-caution';
+  const level = usageLevel(pct, nearLimit());
+  if (level === 'danger') return 'bg-danger/15 text-danger';
+  if (level === 'warn') return 'bg-caution/15 text-caution';
   return 'bg-accent/15 text-accent';
 }
 
 /**
  * The status dot appears only when it means something: mustard for a warning (needs attention,
- * ≥ 80%), red when critical (≥ 95%), a neutral pulse while Claude replies. Otherwise no dot.
+ * ≥ the near-limit threshold), red when critical (≥ 95%), a neutral pulse while Claude replies. Otherwise no dot.
  */
 function dotTone(pct: number | null, warn: boolean, streaming: boolean): string | null {
-  if (pct !== null && pct >= DANGER_AT) return 'bg-danger';
-  if (warn || (pct !== null && pct >= WARN_AT)) return 'bg-caution';
+  const level = pct === null ? 'ok' : usageLevel(pct, nearLimit());
+  if (level === 'danger') return 'bg-danger';
+  if (warn || level === 'warn') return 'bg-caution';
   if (streaming) return 'bg-ink-3';
   return null;
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Settings } from './types';
 import { coverageLabel, indexCoverage } from '../features/chat-index/coverage';
 import {
   addSample,
@@ -19,9 +20,11 @@ import { guardScope, isCurrentScope, parseRoute } from './scope';
 import { countTrackedSince, limitHitsSince, startOfMonth, tokensSince } from './stats';
 import { modelLimitsLine } from './diagnostics';
 import { modelLimitIssue } from './health';
-import { mergeLimits, parseUsageApi } from './limits';
+import { mergeLimits, parseMessageLimit, parseUsageApi } from './limits';
 import { normalizeSettings } from './storage';
-import { DEFAULT_SETTINGS, SETTINGS_VERSION } from './constants';
+import { DEFAULT_SETTINGS, KEYS, SETTINGS_VERSION } from './constants';
+import { detectPreset, presetPatch, settingsFromChange, usageLevel } from './display';
+import { meterTone, pctTextTone } from '../ui/primitives';
 import { parseTranscript } from './transcript';
 
 describe('token estimator', () => {
@@ -240,25 +243,98 @@ describe('limit hits', () => {
 });
 
 describe('settings migration', () => {
-  it('gives a fresh install the new defaults: sidebar row on, floating pill off', () => {
+  it('gives a fresh install the Minimal display preset', () => {
     const s = normalizeSettings(undefined);
-    expect(s.showSidebarItem).toBe(true);
-    expect(s.showPill).toBe(false);
+    expect(s).toMatchObject({ showSidebarItem: true, showBadge: true, pillMode: 'off', composerLine: false, nearLimitPct: 80 });
+    expect(detectPreset(s)).toBe('minimal');
     expect(s.settingsVersion).toBe(SETTINGS_VERSION);
   });
-  it('keeps every v1 choice, carrying showWidget over to showPill', () => {
+  it('keeps every v1 choice, carrying showWidget over to the pill', () => {
     const v1 = { theme: 'dark', showWidget: true, showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000, features: { focusMode: false } };
     const s = normalizeSettings(v1);
-    expect(s).toMatchObject({ theme: 'dark', showPill: true, showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000 });
+    expect(s).toMatchObject({ theme: 'dark', pillMode: 'always', showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000 });
     expect(s.features.focusMode).toBe(false);
     expect(s.features.chatIndex).toBe(true); // flags added later still default on
     expect('showWidget' in s).toBe(false);
-    expect(normalizeSettings({ showWidget: false }).showPill).toBe(false);
+    expect(normalizeSettings({ showWidget: false }).pillMode).toBe('hover');
   });
-  it('is idempotent and never overrides a v2 choice', () => {
+  it('v2 → v3: the pill stays visible exactly where it was', () => {
+    // "Always show the floating pill" on → Always.
+    expect(normalizeSettings({ settingsVersion: 2, showPill: true }).pillMode).toBe('always');
+    // Off → On hover: the ring it already showed whenever the sidebar row wasn't visible.
+    const old = normalizeSettings({ settingsVersion: 2, showPill: false, showBadge: true, showSidebarItem: true });
+    expect(old.pillMode).toBe('hover');
+    expect('showPill' in old).toBe(false);
+    // No preset has that pill, so the existing user lands on Custom with nothing removed.
+    expect(detectPreset(old)).toBe('custom');
+    // A v2 user who had turned the sidebar row off keeps it off.
+    expect(normalizeSettings({ settingsVersion: 2, showPill: false, showSidebarItem: false }).showSidebarItem).toBe(false);
+  });
+  it('is idempotent and never overrides a v3 choice', () => {
     const once = normalizeSettings({ showWidget: true });
     expect(normalizeSettings(once)).toEqual(once);
-    expect(normalizeSettings({ ...DEFAULT_SETTINGS, showPill: false, showWidget: true }).showPill).toBe(false);
+    expect(normalizeSettings({ ...DEFAULT_SETTINGS, pillMode: 'near', showPill: true }).pillMode).toBe('near');
+  });
+  it('keeps the near-limit threshold within 50–95 in steps of 5', () => {
+    expect(normalizeSettings({ nearLimitPct: 72 }).nearLimitPct).toBe(70);
+    expect(normalizeSettings({ nearLimitPct: 20 }).nearLimitPct).toBe(50);
+    expect(normalizeSettings({ nearLimitPct: 99 }).nearLimitPct).toBe(95);
+    expect(normalizeSettings({ nearLimitPct: 'x' }).nearLimitPct).toBe(80);
+  });
+});
+
+describe('display presets', () => {
+  const fresh = () => normalizeSettings(undefined);
+  it('maps each preset to its surfaces', () => {
+    expect(presetPatch('minimal')).toMatchObject({ showBadge: true, showSidebarItem: true, pillMode: 'off', composerLine: false });
+    expect(presetPatch('inline')).toMatchObject({ showBadge: true, showSidebarItem: false, pillMode: 'off', composerLine: true });
+    expect(presetPatch('full')).toMatchObject({ showBadge: true, showSidebarItem: true, pillMode: 'always', composerLine: true });
+    for (const p of ['minimal', 'inline', 'full'] as const) expect(detectPreset({ ...fresh(), ...presetPatch(p) })).toBe(p);
+  });
+  it('switches to Custom as soon as any control differs from every preset', () => {
+    const inline = { ...fresh(), ...presetPatch('inline') };
+    expect(detectPreset({ ...inline, composerLineStyle: 'bar' })).toBe('custom');
+    expect(detectPreset({ ...inline, nearLimitPct: 70 })).toBe('custom');
+    expect(detectPreset({ ...inline, composerLineItems: { ...inline.composerLineItems, weekly: true } })).toBe('custom');
+    expect(detectPreset({ ...inline, pillMode: 'hover' })).toBe('custom');
+    // …and back to the preset when it matches again.
+    expect(detectPreset({ ...inline, nearLimitPct: 80 })).toBe('inline');
+  });
+  it('ignores settings outside the Display section', () => {
+    expect(detectPreset({ ...fresh(), theme: 'dark', showCategories: true } as Settings)).toBe('minimal');
+  });
+  it('gives each preset its own copy of the item flags', () => {
+    const a = presetPatch('full');
+    a.composerLineItems.weekly = true;
+    expect(presetPatch('full').composerLineItems.weekly).toBe(false);
+  });
+});
+
+describe('near-limit threshold', () => {
+  it('drives the warning colour; critical stays at 95%', () => {
+    expect(usageLevel(79, 80)).toBe('ok');
+    expect(usageLevel(80, 80)).toBe('warn');
+    expect(usageLevel(62, 60)).toBe('warn');
+    expect(usageLevel(94, 95)).toBe('ok');
+    expect(usageLevel(95, 50)).toBe('danger');
+  });
+  it('applies to the shared colour helpers as soon as settings are read', () => {
+    normalizeSettings({ nearLimitPct: 60 });
+    expect(meterTone(62)).toBe('bg-caution');
+    expect(pctTextTone(62)).toBe('text-caution');
+    normalizeSettings({ nearLimitPct: 90 });
+    expect(meterTone(85)).toBe('bg-meter');
+    expect(meterTone(96)).toBe('bg-danger');
+    normalizeSettings(undefined);
+    expect(meterTone(80)).toBe('bg-caution');
+  });
+});
+
+describe('live apply', () => {
+  it('reads new settings from a storage change, and ignores unrelated changes', () => {
+    const next = settingsFromChange({ [KEYS.settings]: { newValue: { ...DEFAULT_SETTINGS, ...presetPatch('inline') } } }, KEYS.settings, normalizeSettings);
+    expect(next && detectPreset(next)).toBe('inline');
+    expect(settingsFromChange({ [KEYS.limits]: { newValue: {} } }, KEYS.settings, normalizeSettings)).toBeNull();
   });
 });
 
@@ -428,5 +504,37 @@ describe('replies-left calibration', () => {
     expect(slope).toBeCloseTo(2e-5, 6);
     expect(intercept).toBeCloseTo(0.5, 1);
     expect(theilSen([10, 10, 10], [1, 2, 3])).toEqual({ slope: 0, intercept: 2 });
+  });
+});
+
+describe('reliability fixes', () => {
+  it('reads a whole 1 in a stream window as 1%, never 100%', () => {
+    const at1 = parseMessageLimit({ windows: { '5h': { utilization: 1 }, '7d': { utilization: 0 } } });
+    expect(at1?.session?.utilization).toBe(1);
+    expect(parseMessageLimit({ windows: { '5h': { utilization: 0.58 } } })?.session?.utilization).toBeCloseTo(58);
+    expect(parseMessageLimit({ windows: { '5h': { utilization: 63 } } })?.session?.utilization).toBe(63);
+  });
+
+  it('counts only the newest branch when claude.ai omits the current leaf', () => {
+    const msg = (uuid: string, parent: string, sender: string, text: string, at: string) => ({
+      uuid,
+      parent_message_uuid: parent,
+      sender,
+      text,
+      created_at: at,
+    });
+    const t = parseTranscript({
+      chat_messages: [
+        msg('a', 'root', 'human', 'question', '2026-11-01T10:00:00Z'),
+        msg('b', 'a', 'assistant', 'x'.repeat(4000), '2026-11-01T10:00:05Z'), // retried away
+        msg('c', 'a', 'assistant', 'short answer', '2026-11-01T10:01:00Z'),
+      ],
+    });
+    expect(t?.messages.map((m) => m.id)).toEqual(['a', 'c']);
+  });
+
+  it('keeps every message when there are no parent links to follow', () => {
+    const t = parseTranscript({ chat_messages: [{ sender: 'human', text: 'hi' }, { sender: 'assistant', text: 'hello' }] });
+    expect(t?.messages).toHaveLength(2);
   });
 });

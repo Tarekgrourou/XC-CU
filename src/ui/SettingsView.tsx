@@ -1,9 +1,9 @@
 /* Settings, shared by the toolbar popup and the options page. Grouped by surface:
- * Toolbar badge · Sidebar · Panel · Notifications · Data & privacy. One line per toggle. */
+ * Display (surfaces, presets, preview) · Sidebar · Panel · Notifications · Data & privacy. One line per toggle. */
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { isOn } from '../features/registry';
-import { BRAND, STRINGS } from '../shared/brand';
+import { BRAND } from '../shared/brand';
 import { MIN_SAMPLES } from '../shared/calibration';
 import { familyLabel, prettyModel } from '../shared/models';
 import { KEYS } from '../shared/constants';
@@ -14,6 +14,7 @@ import { sendToBackground } from '../shared/messaging';
 import { updateSettings } from '../shared/storage';
 import type { FeatureId, Settings, StoreState } from '../shared/types';
 import { BellIcon, DownloadIcon, TrashIcon } from './Icons';
+import { DisplaySettings } from './DisplaySettings';
 import { buttonSecondary, Card, cx, SectionLabel, Segmented, Toggle } from './primitives';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -113,17 +114,9 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
 
   return (
     <>
-      <Group title="Toolbar badge">
-        <Toggle
-          label="Session % on the toolbar icon"
-          hint="Turns mustard at 80% and red at 95%"
-          checked={s.showBadge}
-          onChange={(v) => set({ showBadge: v })}
-        />
-      </Group>
+      <DisplaySettings settings={s} />
 
       <Group title="Sidebar">
-        <Toggle label={STRINGS.sidebarToggle} hint={STRINGS.sidebarToggleHint} checked={s.showSidebarItem} onChange={(v) => set({ showSidebarItem: v })} />
         <Toggle
           label="Chat index"
           hint="Search and browse your chats from the button in that row"
@@ -163,12 +156,6 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
             ]}
           />
         </div>
-        <Toggle
-          label="Always show the floating pill"
-          hint="Off: hidden while the sidebar is open, otherwise a small ring that expands on hover. From 80% it opens for 3 seconds, then waits for a hover"
-          checked={s.showPill}
-          onChange={(v) => set({ showPill: v })}
-        />
         <Toggle
           label="Replies-left estimate"
           hint="Under session %: replies left at this chat's size, learned from your own usage"
@@ -278,6 +265,18 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
           hint="Turn off to pause recording new activity"
           checked={s.trackingEnabled}
           onChange={(v) => set({ trackingEnabled: v })}
+        />
+        <Toggle
+          label="Show Organize with Claude"
+          hint="In the chat index. Places a request in a new chat's message box; nothing is sent without you"
+          checked={s.showOrganize}
+          onChange={(v) => set({ showOrganize: v })}
+        />
+        <Toggle
+          label="Show debug info"
+          hint="Lists where each surface (sidebar row, pill, composer line…) stands on the page, in the panel"
+          checked={s.showDebug}
+          onChange={(v) => set({ showDebug: v })}
         />
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button type="button" onClick={() => exportJson().then(() => onToast('Exported JSON'))} className={buttonSecondary}>

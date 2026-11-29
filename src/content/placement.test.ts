@@ -47,21 +47,28 @@ describe('sidebar state', () => {
 });
 
 describe('floating pill', () => {
-  const base = { sessionPct: 6, rowAttached: true, alwaysShowPill: false };
-  it('hides while the open sidebar shows the row, and shows a ring when collapsed', () => {
+  const base = { sessionPct: 6, rowAttached: true, nearLimitPct: 80, mode: 'hover' as const };
+  it('On hover: hides while the open sidebar shows the row, and shows a ring otherwise', () => {
     expect(pillMode({ ...base, sidebar: 'expanded' })).toBe('hidden');
     expect(pillMode({ ...base, sidebar: 'collapsed' })).toBe('ring');
     expect(pillMode({ ...base, sidebar: 'expanded', rowAttached: false })).toBe('ring'); // no row to open the panel from
     expect(pillMode({ ...base, sidebar: 'none' })).toBe('ring');
   });
-  it('shows the full pill from 80%, whatever the sidebar does', () => {
+  it('On hover: shows the full pill from the near-limit threshold, whatever the sidebar does', () => {
     for (const sidebar of ['expanded', 'collapsed', 'none'] as const) {
       expect(pillMode({ ...base, sessionPct: 80, sidebar })).toBe('pill');
       expect(pillMode({ ...base, sessionPct: 79.9, sidebar })).not.toBe('pill');
     }
   });
-  it('shows the full pill when the user always wants it', () => {
-    expect(pillMode({ ...base, sidebar: 'expanded', alwaysShowPill: true })).toBe('pill');
+  it('Always, Off and Only near the limit', () => {
+    expect(pillMode({ ...base, mode: 'always', sidebar: 'expanded' })).toBe('pill');
+    expect(pillMode({ ...base, mode: 'off', sessionPct: 99, sidebar: 'none' })).toBe('hidden');
+    expect(pillMode({ ...base, mode: 'near', sidebar: 'none' })).toBe('hidden');
+    expect(pillMode({ ...base, mode: 'near', sessionPct: 80, sidebar: 'expanded' })).toBe('pill');
+  });
+  it('follows the threshold setting', () => {
+    expect(pillMode({ ...base, mode: 'near', sessionPct: 62, nearLimitPct: 60, sidebar: 'none' })).toBe('pill');
+    expect(pillMode({ ...base, mode: 'near', sessionPct: 88, nearLimitPct: 90, sidebar: 'none' })).toBe('hidden');
   });
 });
 

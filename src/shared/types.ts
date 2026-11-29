@@ -81,12 +81,16 @@ export type FeatureId =
   | 'focusMode'
   | 'replyForecast';
 
+export type PillDisplay = 'always' | 'near' | 'hover' | 'off';
+
 export interface Settings {
   /** 1 (implicit) or 2; see normalizeSettings */
   settingsVersion: number;
   theme: ThemePref;
-  /** Floating pill on claude.ai. Off by default; it's always shown when the sidebar row isn't. (v1: `showWidget`) */
-  showPill: boolean;
+  /** Floating pill on claude.ai: Always / Only near the limit / On hover / Off. (v1–2: `showWidget`, `showPill`) */
+  pillMode: PillDisplay;
+  /** "Near limit" threshold (50–95, step 5): the pill's near-limit mode and the warning colour on every surface. */
+  nearLimitPct: number;
   /** The product row in Claude's sidebar; clicking it opens the panel. */
   showSidebarItem: boolean;
   trackingEnabled: boolean;
@@ -104,6 +108,16 @@ export interface Settings {
   focusAlwaysShow: boolean;
   /** Auto tagging: also show a conversation type (Coding, Research…) when confident. Off by default. */
   showCategories: boolean;
+  /** Chat index: show "Organize with Claude" (places a request in the composer; never sends). */
+  showOrganize: boolean;
+  /** Usage line in the row under Claude's message box. */
+  composerLine: boolean;
+  /** 'text', or a thin session bar with the text. */
+  composerLineStyle: 'text' | 'bar';
+  /** Which items the composer line shows, in this order; dropped from the end when space is short. */
+  composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
+  /** Show debug info (surface states) in the panel. */
+  showDebug: boolean;
 }
 
 export interface WidgetPosition {
@@ -206,6 +220,11 @@ export interface ChatRecord {
   analyzedAt: number | null;
   /** No usable text (placeholder or empty title, messages couldn't be read): kept in Unsorted, untagged, retryable. */
   unreadable?: boolean;
+  /** Start of the first message (or claude.ai's summary), ≤ 100 chars — what "Organize with Claude" sends. */
+  snippet?: string;
+  /** Collection and tags came from an accepted "Organize with Claude" suggestion: automatic analysis
+   * keeps them (like an edit), but unlike `userEdited` a later organize pass may still include the chat. */
+  organized?: boolean;
 }
 
 export type ChatEdit =

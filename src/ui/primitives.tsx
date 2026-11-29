@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DANGER_AT, WARN_AT } from '../shared/constants';
+import { usageLevel, nearLimit } from '../shared/display';
 import { familyColor, familyLabel } from '../shared/models';
 import type { ModelFamily } from '../shared/types';
 
@@ -8,20 +8,18 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
- * Colour meanings, everywhere: neutral for progress, mustard for warning only, red for critical
- * only. Clay is reserved for primary buttons and the brand mark.
+ * Colour meanings, everywhere: neutral for progress, mustard for warning only (from the "Near limit"
+ * threshold, default 80%), red for critical only (95%). Clay is reserved for primary buttons and the brand mark.
  */
 export function meterTone(pct: number): string {
-  if (pct >= DANGER_AT) return 'bg-danger';
-  if (pct >= WARN_AT) return 'bg-caution';
-  return 'bg-meter';
+  const level = usageLevel(pct, nearLimit());
+  return level === 'danger' ? 'bg-danger' : level === 'warn' ? 'bg-caution' : 'bg-meter';
 }
 
 /** Text colour for a usage percentage, same thresholds as meterTone. */
 export function pctTextTone(pct: number): string {
-  if (pct >= DANGER_AT) return 'text-danger';
-  if (pct >= WARN_AT) return 'text-caution';
-  return 'text-ink';
+  const level = usageLevel(pct, nearLimit());
+  return level === 'danger' ? 'text-danger' : level === 'warn' ? 'text-caution' : 'text-ink';
 }
 
 /** One primary action per view: clay fill. Everything else is `buttonSecondary`. */

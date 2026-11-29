@@ -36,13 +36,14 @@ export const DEFAULT_FEATURES: Record<FeatureId, boolean> = {
 };
 
 /** Current shape of stored settings; normalizeSettings migrates older ones. */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,
   theme: 'auto',
-  // The sidebar row opens the panel, so the floating pill is opt-in.
-  showPill: false,
+  // New installs start on the Minimal display preset (shared/display.ts): badge + sidebar row.
+  pillMode: 'off',
+  nearLimitPct: 80,
   showSidebarItem: true,
   trackingEnabled: true,
   showBadge: true,
@@ -53,6 +54,11 @@ export const DEFAULT_SETTINGS: Settings = {
   focusAutoHideMs: 5000,
   focusAlwaysShow: false,
   showCategories: false,
+  showOrganize: true,
+  composerLine: false,
+  composerLineStyle: 'text',
+  composerLineItems: { session: true, context: true, repliesLeft: false, weekly: false },
+  showDebug: false,
 };
 
 export const DEFAULT_HEALTH: SyncHealth = {
