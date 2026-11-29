@@ -1,3 +1,5 @@
+import { validateComposerRow, type Interval, type Rect } from '../shared/surfaces';
+import type { AnchorResult } from './surfaces';
 import { ICON_ONLY_BELOW_PX, insertionGroup, rightPanelOffset, sidebarStateFromWidth, type Box, type SidebarState } from './placement';
 
 /* Everything that depends on claude.ai's markup lives here, so a Claude UI
@@ -114,7 +116,7 @@ function navItemOf(link: HTMLElement): HTMLElement {
   return item;
 }
 
-interface MainNav {
+export interface MainNav {
   root: HTMLElement;
   /** the last native nav item (link or button), and its whole row */
   last: HTMLElement;
@@ -149,8 +151,8 @@ function restingColor(fallback: HTMLElement, root: HTMLElement): string {
 }
 
 let host: HTMLElement | null = null;
-let observer: MutationObserver | null = null;
-let scheduled = 0;
+/** Asks the surface registry for a re-check (set by content/surfaces wiring). */
+let requestCheck: () => void = () => undefined;
 /** Re-measure when the last item's or the sidebar's width changes (collapse, overlay, resize). */
 let sizes: ResizeObserver | null = null;
 /** Backup for the ResizeObserver: collapsing flips a class/style on the sidebar itself. */
@@ -161,7 +163,7 @@ let lastMeasureKey = '';
 
 function remeasure() {
   lastMeasureKey = '';
-  schedule();
+  requestCheck();
 }
 
 function watchSizes(root: Element, link: Element) {
@@ -211,8 +213,6 @@ function measure(nav: MainNav) {
   host.style.marginTop = `${Math.max(-12, Math.min(0, shift))}px`;
 }
 
-// ---- sidebar state (for the floating pill) ----
-
 export interface SidebarInfo {
   state: SidebarState;
   /** our row is in the sidebar right now */
@@ -239,21 +239,44 @@ export function watchSidebarState(fn: (info: SidebarInfo) => void): () => void {
   return () => infoListeners.delete(fn);
 }
 
-/** Hosts left behind by an earlier copy of the content script (e.g. after an extension reload). */
-function removeStaleHosts() {
-  for (const el of document.querySelectorAll(`[${MARK}]`)) if (el !== host) el.remove();
+/** Where our sidebar row goes. No sidebar, or one showing no nav at all (hidden on a narrow window): not here. */
+export function findSidebarAnchor(): AnchorResult<MainNav> {
+  const root = sidebarRoot();
+  if (!root || !visibleNavEls(root).length) {
+    publish(root);
+    return { kind: 'not-here' };
+  }
+  const nav = findMainNav();
+  if (!nav) {
+    publish(root);
+    return { kind: 'missing', note: 'main navigation not found in the sidebar' };
+  }
+  return { kind: 'found', anchor: nav };
 }
 
-function ensureHost() {
-  scheduled = 0;
-  removeStaleHosts();
-  const nav = host ? findMainNav() : null;
-  if (!host || !nav) return publish(sidebarRoot());
+/**
+ * Places `el` (the shadow host for our row) right after Claude's main navigation and measures a
+ * real nav item. Idempotent: called on every registry check while the anchor is there.
+ */
+export function placeSidebarHost(el: HTMLElement, nav: MainNav, onLayoutChange: () => void) {
+  requestCheck = onLayoutChange;
+  if (host !== el) {
+    host?.remove();
+    host = el;
+    lastMeasureKey = '';
+  }
+  el.setAttribute(MARK, '');
+  el.style.display = 'block';
+  if (!stopThemeWatch) {
+    window.addEventListener('resize', remeasure);
+    stopThemeWatch = watchClaudeTheme(() => window.setTimeout(remeasure, 50));
+  }
   watchSizes(nav.root, nav.last);
   try {
-    if (nav.after.nextElementSibling !== host) {
+    if (nav.after.nextElementSibling !== el) {
       // Re-attach the same element (idempotent), so the React root inside it survives Claude's re-renders.
-      nav.after.after(host);
+      for (const stale of document.querySelectorAll(`[${MARK}]`)) if (stale !== el) stale.remove();
+      nav.after.after(el);
       lastMeasureKey = '';
     }
     const key = `${Math.round(nav.root.getBoundingClientRect().width)}:${Math.round(nav.last.getBoundingClientRect().width)}:${nav.item.getBoundingClientRect().bottom}`;
@@ -262,47 +285,24 @@ function ensureHost() {
       measure(nav);
     }
   } catch {
-    /* sidebar mid-render — the observer will try again */
+    /* sidebar mid-render — the next check tries again */
   }
   publish(nav.root);
 }
 
-function schedule() {
-  if (!scheduled) scheduled = window.setTimeout(ensureHost, 250);
-}
-
-/**
- * Places `el` (the shadow host for our row) in Claude's sidebar and keeps it there as Claude
- * re-renders; `null` removes it.
- */
-export function setSidebarHost(el: HTMLElement | null) {
-  if (host && host !== el) host.remove();
-  host = el;
-  if (host) {
-    host.setAttribute(MARK, '');
-    host.style.display = 'block';
-    if (!observer) {
-      // Claude is a SPA: the sidebar re-renders on navigation and collapse, so keep re-checking.
-      observer = new MutationObserver(schedule);
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.addEventListener('resize', remeasure);
-      stopThemeWatch = watchClaudeTheme(() => window.setTimeout(remeasure, 50));
-    }
-    lastMeasureKey = '';
-    ensureHost();
-  } else {
-    publish(sidebarRoot());
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-      sizes?.disconnect();
-      rootAttrs?.disconnect();
-      observed = null;
-      window.removeEventListener('resize', remeasure);
-      stopThemeWatch?.();
-      stopThemeWatch = null;
-    }
-  }
+/** Removes our row (setting off, or no valid anchor) and stops its watchers. */
+export function removeSidebarHost() {
+  // Only our own host: a newer copy of the content script may have its own row in place
+  // (stale copies are removed when a row is placed).
+  host?.remove();
+  sizes?.disconnect();
+  rootAttrs?.disconnect();
+  observed = null;
+  window.removeEventListener('resize', remeasure);
+  stopThemeWatch?.();
+  stopThemeWatch = null;
+  lastMeasureKey = '';
+  publish(sidebarRoot());
 }
 
 // ---- right-side panel (artifacts, files) ----
@@ -383,6 +383,70 @@ export function findComposer(): HTMLElement | null {
     if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el;
   }
   return editor;
+}
+
+// ---- composer footer row (the composer line's anchor) ------------------------------------
+
+/* The row under the message box that holds Claude's disclaimer and the model/effort selector.
+ * Found structurally, never by text or hashed class names: climb from the editor until an
+ * ancestor holds a menu button below it (the model selector; its test id is preferred when
+ * present), then climb from that button to the first ancestor about as wide as the composer.
+ * validateComposerRow (shared/surfaces) must pass, or nothing is mounted. */
+
+export interface ComposerFooter {
+  row: HTMLElement;
+  editor: HTMLElement;
+}
+
+const rectOf = (el: Element): Rect => {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+};
+
+function modelSelectorBelow(scope: HTMLElement, editor: Rect): HTMLElement | null {
+  const below = (b: HTMLElement) => b.getClientRects().length > 0 && b.getBoundingClientRect().top >= editor.bottom - 2;
+  const tagged = [...scope.querySelectorAll<HTMLElement>('[data-testid*="model-selector"]')].find(below);
+  if (tagged) return tagged;
+  // Without the test id: the right-most menu button below the editor, in its right half
+  // (where Claude keeps the model selector; the left side holds attach/tools menus).
+  const middle = (editor.left + editor.right) / 2;
+  const menus = [...scope.querySelectorAll<HTMLElement>('button[aria-haspopup]')].filter((b) => below(b) && b.getBoundingClientRect().left > middle);
+  return menus.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] ?? null;
+}
+
+export function findComposerFooterAnchor(): AnchorResult<ComposerFooter> {
+  const editor = findEditor();
+  if (!editor) return { kind: 'not-here' };
+  const editorRect = rectOf(editor);
+  let scope: HTMLElement | null = editor.parentElement;
+  let model: HTMLElement | null = null;
+  for (let i = 0; scope && i < 10 && !model; i++) {
+    model = modelSelectorBelow(scope, editorRect);
+    if (!model) scope = scope.parentElement;
+  }
+  if (!model || !scope) return { kind: 'invalid', note: 'no model selector below the message box' };
+  const box = findComposer() ?? editor;
+  const composerWidth = box.getBoundingClientRect().width;
+  let row: HTMLElement | null = model.parentElement;
+  while (row && row !== scope && row.getBoundingClientRect().width < composerWidth * 0.8) row = row.parentElement;
+  if (!row) return { kind: 'invalid', note: 'no row around the model selector' };
+  const problem = validateComposerRow(rectOf(row), editorRect, composerWidth, row.contains(model));
+  return problem ? { kind: 'invalid', note: problem } : { kind: 'found', anchor: { row, editor } };
+}
+
+/** Boxes already in the footer row (buttons, links, text), so the composer line only uses free space. */
+export function composerRowOccupied(row: HTMLElement, own: Element | null): Interval[] {
+  const band = row.getBoundingClientRect();
+  const out: Interval[] = [];
+  for (const el of row.querySelectorAll<HTMLElement>('button, a, [role="button"], input, select, span, div, p')) {
+    if (own && (el === own || own.contains(el))) continue;
+    const leaf = el.matches('button, a, [role="button"], input, select') || (el.children.length === 0 && (el.textContent ?? '').trim() !== '');
+    if (!leaf) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.bottom <= band.top || r.top >= band.bottom) continue;
+    out.push({ left: r.left, right: r.right });
+  }
+  return out;
 }
 
 /**

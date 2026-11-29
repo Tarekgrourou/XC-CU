@@ -1,30 +1,27 @@
 /* Isolated-world content script for claude.ai:
  *  - relays the page interceptor's reports to the background worker
  *  - keeps limits fresh (usageSync)
- *  - mounts the floating widget in a shadow root, so Claude's CSS and ours never meet
- *  - adds "Usage" and "Chat index" rows to Claude's sidebar
+ *  - starts the surface registry (mountSurfaces): panel + pill, sidebar row, composer line,
+ *    each in its own shadow root so Claude's CSS and ours never meet
  *  - feeds the chat index and refreshes the open chat's transcript after each reply */
 
-import { createRoot } from 'react-dom/client';
-import css from '../styles/content.css?inline';
 import { settleInterruptedBackfill } from '../features/chat-index/backfill';
 import { indexOpenChat, startIndexSync } from '../features/chat-index/sync';
+import { startOrganizeCapture } from '../features/chat-index/organizeCapture';
 import { startSnapshotCapture } from '../features/compression/capture';
 import { isOn } from '../features/registry';
 import { KEYS, PAGE_CHANNEL } from '../shared/constants';
+import { settingsFromChange } from '../shared/display';
 import { parseMessageLimit } from '../shared/limits';
 import { extensionAlive, sendToBackground, type TabMessage } from '../shared/messaging';
 import { getSettings, normalizeSettings } from '../shared/storage';
 import type { CompletionReport, FeatureId, Settings } from '../shared/types';
 import { bus } from './bus';
-import { flushComposerQueue, setSidebarHost } from './claudeDom';
+import { flushComposerQueue } from './claudeDom';
 import { checkRouteNow, measureConversation, syncSizeOnTranscript, watchConversation } from './conversation';
 import { noteModel, scheduleTurnCheck } from './turns';
 import { refreshLimits, refreshSoon, setOrgId, startPolling } from './usageSync';
-import { SidebarRows } from './SidebarRows';
-import { Widget } from './Widget';
-
-const HOST_ID = 'claude-usage-ext-root';
+import { startSurfaces } from './mountSurfaces';
 
 /** Latest settings, kept current from storage (read synchronously by timers and relays). */
 let settings: Settings = normalizeSettings(undefined);
@@ -126,65 +123,10 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
   return false;
 });
 
-// ---- widget ---------------------------------------------------------------------
-
-function applyStyles(shadow: ShadowRoot) {
-  try {
-    // Constructable sheets aren't subject to the page's style-src CSP.
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = css;
-    shadow.appendChild(style);
-  }
-}
-
-function mountWidget() {
-  if (document.getElementById(HOST_ID)) return;
-  const host = document.createElement('div');
-  host.id = HOST_ID;
-  // Lets page-geometry checks (claudeDom.watchRightPanel) ignore our own floating UI.
-  host.setAttribute('data-cu-root', '');
-  const shadow = host.attachShadow({ mode: 'open' });
-  applyStyles(shadow);
-  const mount = document.createElement('div');
-  shadow.appendChild(mount);
-  document.body.appendChild(host);
-  createRoot(mount).render(<Widget />);
-
-  // If the app ever re-renders <body>'s children, put the host back.
-  new MutationObserver(() => {
-    if (!host.isConnected && extensionAlive()) document.body.appendChild(host);
-  }).observe(document.body, { childList: true });
-}
-
 // ---- boot -----------------------------------------------------------------------
 
 function needsTranscript(): boolean {
   return (['tokenDetector', 'compression', 'autoTagging', 'chatIndex'] as FeatureId[]).some((id) => isOn(settings, id));
-}
-
-let sidebarHost: HTMLElement | null = null;
-
-/** The shadow host for our sidebar rows; created once and moved around by claudeDom as Claude re-renders. */
-function getSidebarHost(): HTMLElement {
-  if (!sidebarHost) {
-    const el = document.createElement('div');
-    const shadow = el.attachShadow({ mode: 'open' });
-    applyStyles(shadow);
-    const mount = document.createElement('div');
-    shadow.appendChild(mount);
-    createRoot(mount).render(<SidebarRows host={el} />);
-    sidebarHost = el;
-  }
-  return sidebarHost;
-}
-
-function applySidebar() {
-  // One row: the product name (opens the panel) with the chat index button inside it.
-  setSidebarHost(settings.showSidebarItem ? getSidebarHost() : null);
 }
 
 async function boot() {
@@ -193,12 +135,12 @@ async function boot() {
   } catch {
     return;
   }
-  mountWidget();
+  const updateSurfaces = startSurfaces(settings);
   startPolling();
-  applySidebar();
   startIndexSync(() => settings);
   void settleInterruptedBackfill();
   startSnapshotCapture();
+  startOrganizeCapture();
   syncSizeOnTranscript();
   flushComposerQueue();
 
@@ -211,10 +153,12 @@ async function boot() {
     }, 800);
   });
 
+  // Display changes (presets, surfaces, threshold) apply live: no reload.
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !(KEYS.settings in changes)) return;
-    settings = normalizeSettings(changes[KEYS.settings].newValue);
-    applySidebar();
+    const next = area === 'local' ? settingsFromChange(changes, KEYS.settings, normalizeSettings) : null;
+    if (!next) return;
+    settings = next;
+    updateSurfaces(settings);
   });
 }
 
