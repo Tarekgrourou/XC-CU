@@ -47,9 +47,9 @@ function clampPosition(pos: WidgetPosition, w: number, h: number): WidgetPositio
   };
 }
 
-/** Claude's sidebar: pinned open or collapsed (from its rendered width), and whether our row is in it. */
+/** Claude's sidebar: pinned open or rail (from the nav's rendered width), whether our row is in it, and its debug line. */
 function useSidebarInfo(): SidebarInfo {
-  const [info, setInfo] = useState<SidebarInfo>({ state: 'none', rowAttached: false });
+  const [info, setInfo] = useState<SidebarInfo>({ state: 'none', rowAttached: false, debug: '' });
   useEffect(() => watchSidebarState(setInfo), []);
   return info;
 }
@@ -232,6 +232,7 @@ export function Widget() {
       now={now}
       issue={issue}
       surfaceStatuses={surfaceStatuses}
+      sidebarDebug={sidebar.debug}
       chat={chat}
       on={on}
       onCollapse={() => {
@@ -443,6 +444,8 @@ interface PanelProps {
   issue: HealthIssue | null;
   /** every surface's state, for the debug view */
   surfaceStatuses: SurfaceStatus[];
+  /** how the sidebar row was placed (anchor lookup, nav width, expanded/rail, row vs anchor rect) */
+  sidebarDebug: string;
   chat: ChatContext;
   on: (id: FeatureId) => boolean;
   onCollapse: () => void;
@@ -508,7 +511,7 @@ function Panel(props: PanelProps) {
           <WeeklyRows limits={state.limits} events={state.events} now={now} pace={pace} compact />
         </section>
 
-        {state.settings.showDebug && <SurfaceDebug statuses={props.surfaceStatuses} />}
+        {state.settings.showDebug && <SurfaceDebug statuses={props.surfaceStatuses} sidebarDebug={props.sidebarDebug} />}
       </div>
 
       <footer className="flex items-center justify-between gap-2 border-t border-line/10 bg-surface-2 px-4 py-2 text-2xs text-ink-3">
@@ -561,7 +564,7 @@ const STATE_LABEL: Record<SurfaceStatus['state'], string> = {
 };
 
 /** Settings → Show debug info: where each surface stands on this page. */
-function SurfaceDebug({ statuses }: { statuses: SurfaceStatus[] }) {
+function SurfaceDebug({ statuses, sidebarDebug }: { statuses: SurfaceStatus[]; sidebarDebug: string }) {
   return (
     <section aria-label="Debug: surfaces" className="space-y-1 rounded-lg border border-line/10 px-3 py-2 text-2xs">
       <p className="font-medium text-ink-2">Debug · surfaces</p>
@@ -580,6 +583,11 @@ function SurfaceDebug({ statuses }: { statuses: SurfaceStatus[] }) {
           );
         })}
       </ul>
+      {sidebarDebug && (
+        <p className="cu-num break-words text-ink-3" aria-label="Sidebar row placement">
+          Sidebar row: {sidebarDebug}
+        </p>
+      )}
     </section>
   );
 }

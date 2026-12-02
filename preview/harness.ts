@@ -102,30 +102,41 @@ $('chin-toggle').addEventListener('click', () => {
   $('chin-toggle').textContent = broken ? 'Fix chin' : 'Break chin';
 });
 
-// Like React re-rendering the main group: it's replaced wholesale; our row (outside it) must stay put, once.
+const navList = () => $('frame-peek-popover');
+const navItems = () => [...navList().children].filter((el) => el.hasAttribute('data-nav-item')) as HTMLElement[];
+
+// Like React re-rendering the nav list: every child is replaced and anything it doesn't know (our row) is dropped;
+// the registry must put our row back after the anchor, once.
 $('rerender').addEventListener('click', () => {
-  const group = $('grp-main');
-  group.replaceWith(group.cloneNode(true));
+  const nav = navList();
+  nav.replaceChildren(...[...nav.children].filter((el) => !el.hasAttribute('data-cu-sidebar')).map((el) => el.cloneNode(true)));
 });
 
-// "More" renders after the rest (the race that used to move our row between Design and More).
+// The lists paint after the top items (data-first-paint): our row must stay under the last top item either way.
 $('more-late').addEventListener('click', () => {
-  const more = $('more');
-  const spacer = more.nextElementSibling;
-  more.remove();
-  setTimeout(() => $('grp-main').insertBefore(more, spacer), 600);
+  const recents = $('recents');
+  const rows = [...recents.children];
+  recents.setAttribute('data-first-paint', 'pending');
+  rows.forEach((r) => r.remove());
+  setTimeout(() => {
+    recents.append(...rows);
+    recents.setAttribute('data-first-paint', 'released');
+  }, 600);
 });
 
-// "Edit sidebar…": reorder and hide native items; our row must still follow the last one.
+// "Edit sidebar…": reorder and hide top-level items; our row must still follow the last one.
 let edits = 0;
 $('edit-sidebar').addEventListener('click', () => {
-  const group = $('grp-main');
-  const items = [...group.children].filter((el) => !el.classList.contains('spacer'));
+  const items = navItems();
   edits += 1;
-  if (edits % 3 === 1) group.insertBefore(items[items.length - 1], items[0]); // move the last item to the top
-  else if (edits % 3 === 2) (items[0] as HTMLElement).style.display = 'none'; // hide one
-  else items.forEach((el) => ((el as HTMLElement).style.display = '')); // show all again
+  if (edits % 3 === 1) navList().insertBefore(items[items.length - 1], items[0]); // move the last item to the top
+  else if (edits % 3 === 2) items[items.length - 1].remove(); // remove the (new) last one
+  else location.reload(); // back to the original order
 });
+
+// The nav itself narrowed to an icon rail (the row must become the icon), and a squashed anchor row (the row must be rejected).
+$('rail').addEventListener('click', () => $('sidebar').classList.toggle('rail'));
+$('squash').addEventListener('click', () => document.querySelector('.sb-panel')!.classList.toggle('squash'));
 
 $('side-panel').addEventListener('click', () => $('sidepanel').classList.toggle('hidden'));
 

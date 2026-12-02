@@ -1,64 +1,158 @@
 import { describe, expect, it } from 'vitest';
-import { insertionGroup, isContentHref, isIconOnly, pillMode, rightPanelOffset, sidebarAnchorProblem, sidebarStateFromWidth, type NavRowInfo } from './placement';
+import {
+  closestNavItem,
+  lastNavItem,
+  MIN_ROW_PX,
+  pillMode,
+  resolveSidebarAnchor,
+  rightPanelOffset,
+  sidebarPlacementProblem,
+  sidebarStateFromWidth,
+  type NavNode,
+  type SidebarPlacement,
+} from './placement';
 
-// Rows as claudeDom reads them: [group, isBoundary], in DOM order.
-const rows = (...r: Array<[string, boolean]>): Array<NavRowInfo<string>> => r.map(([group, boundary]) => ({ group, boundary }));
+/** A tiny element stand-in: tag, attributes, children, parent. */
+class El implements NavNode {
+  parentElement: El | null = null;
+  children: El[] = [];
+  constructor(
+    public tag: string,
+    private attrs: Record<string, string> = {},
+    kids: El[] = [],
+  ) {
+    for (const k of kids) this.append(k);
+  }
+  append(k: El) {
+    k.parentElement = this;
+    this.children.push(k);
+  }
+  remove() {
+    const p = this.parentElement;
+    if (p) p.children.splice(p.children.indexOf(this), 1);
+    this.parentElement = null;
+  }
+  hasAttribute(n: string) {
+    return n in this.attrs;
+  }
+  getAttribute(n: string) {
+    return this.attrs[n] ?? null;
+  }
+  /** document.querySelector stand-in for the three lookups */
+  find(test: (e: El) => boolean): El | null {
+    for (const c of this.children) {
+      if (test(c)) return c;
+      const hit = c.find(test);
+      if (hit) return hit;
+    }
+    return null;
+  }
+}
+const h = (tag: string, attrs: Record<string, string> = {}, ...kids: El[]) => new El(tag, attrs, kids);
+const navItem = (name: string, href: string) => h('div', { 'data-nav-item': name, 'data-row': '' }, h('span', { 'data-cds': 'Icon' }), h('a', { href }), h('i'));
+const listRow = (href: string) => h('div', { 'data-row': '', 'data-nav-item': 'recent' }, h('a', { href }), h('button'));
 
-describe('sidebar row placement', () => {
-  const live = rows(
-    ['top', false], // New
-    ['top', false], // Search
-    ['main', false], // Projects
-    ['main', false], // Artifacts
-    ['main', false], // Artifacts "+"
-    ['main', false], // Design
-    ['main', false], // More
-    ['pinned', true], // h3 > button[data-group-toggle] "Pinned"
-    ['projects', true], // /project/… links
+/** claude.ai's sidebar, Dec 2026 (trimmed): top nav items, then the lists. */
+function liveSidebar(opts: { listsPainted?: boolean } = {}) {
+  const lists = h(
+    'div',
+    { 'data-lists': 'true', 'data-kind': 'cowork' },
+    h('section', { 'data-section': 'pinned' }, listRow('/cowork/a1')),
+    h('section', { 'data-section': 'custom-1' }, listRow('/cowork/b1')),
+    h(
+      'div',
+      { 'data-testid': 'sidebar-recents', 'data-first-paint': opts.listsPainted === false ? 'pending' : 'released' },
+      ...(opts.listsPainted === false ? [] : [h('section', { 'data-section': 'cowork-state-done' }, listRow('/cowork/setup'), listRow('/cowork/x2'))]),
+    ),
   );
+  const nav = h(
+    'nav',
+    { 'aria-label': 'Navigation', 'data-nav-list': '', id: 'frame-peek-popover' },
+    h('a', { href: '/new', 'data-action': 'new', 'data-row': '' }),
+    h('button', { 'data-action': 'search', 'data-row': '' }),
+    h('span'),
+    navItem('projects', '/cowork/projects'),
+    navItem('artifacts-chorus', '/artifacts'),
+    navItem('scheduled', '/scheduled'),
+    navItem('design', '/design'),
+    navItem('customize', '/plugins'),
+    h('span', { 'data-copy-unwrap': '' }),
+    lists,
+  );
+  const doc = h('body', {}, nav);
+  const lookups = () => ({
+    navByList: doc.find((e) => e.tag === 'nav' && e.hasAttribute('data-nav-list')),
+    navByLabel: doc.find((e) => e.tag === 'nav' && e.getAttribute('aria-label') === 'Navigation'),
+    pluginsLink: doc.find((e) => e.tag === 'a' && e.getAttribute('href') === '/plugins'),
+  });
+  return { doc, nav, lists, lookups };
+}
 
-  it("goes after the group of the last native item before the first section", () => {
-    expect(insertionGroup(live)).toBe('main');
+describe('sidebar row anchor (claude.ai, Dec 2026)', () => {
+  it('mounts after the last top-level nav item ("customize")', () => {
+    const { nav, lookups } = liveSidebar();
+    const found = resolveSidebarAnchor(lookups())!;
+    expect(found.via).toBe('data-nav-list');
+    expect(found.nav).toBe(nav);
+    expect(found.anchor.getAttribute('data-nav-item')).toBe('customize');
   });
-  it('ignores names: reordering or hiding items ("Edit sidebar…") keeps the same answer', () => {
-    const reordered = rows(['top', false], ['main', false], ['main', false], ['pinned', true]);
-    expect(insertionGroup(reordered)).toBe('main');
-    // every item of the main group hidden: the row follows the last native item left
-    expect(insertionGroup(rows(['top', false], ['top', false], ['pinned', true]))).toBe('top');
+  it('ignores rows inside the lists, before and after their first paint', () => {
+    for (const listsPainted of [false, true]) {
+      const found = resolveSidebarAnchor(liveSidebar({ listsPainted }).lookups())!;
+      expect(found.anchor.getAttribute('data-nav-item')).toBe('customize');
+    }
+    // rows in the lists can carry data-nav-item too; only direct children of the nav count
+    const { nav } = liveSidebar();
+    expect(lastNavItem(nav)?.getAttribute('data-nav-item')).toBe('customize');
   });
-  it('is the same whether "More" has rendered yet or not', () => {
-    const beforeMore = rows(['top', false], ['main', false], ['main', false], ['pinned', true]);
-    const afterMore = rows(['top', false], ['main', false], ['main', false], ['main', false], ['pinned', true]);
-    expect(insertionGroup(beforeMore)).toBe(insertionGroup(afterMore));
+  it('falls back to aria-label="Navigation", then to the Plugins link', () => {
+    const byLabel = liveSidebar();
+    const l = byLabel.lookups();
+    expect(resolveSidebarAnchor({ ...l, navByList: null })?.via).toBe('aria-label');
+    const byLink = resolveSidebarAnchor({ navByList: null, navByLabel: null, pluginsLink: l.pluginsLink })!;
+    expect(byLink.via).toBe('plugins-link');
+    expect(byLink.anchor.getAttribute('data-nav-item')).toBe('customize');
+    expect(byLink.nav).toBe(byLabel.nav);
+    expect(closestNavItem(l.pluginsLink)?.getAttribute('data-nav-item')).toBe('customize');
   });
-  it('handles a sidebar with no sections, and one with no native items', () => {
-    expect(insertionGroup(rows(['top', false], ['main', false]))).toBe('main');
-    expect(insertionGroup(rows(['pinned', true]))).toBeNull();
-    expect(insertionGroup([])).toBeNull();
+  it('follows "Edit sidebar…": the last item left is the anchor; none left → no anchor (row hidden, pill)', () => {
+    const { nav, lookups } = liveSidebar();
+    nav.children.find((c) => c.getAttribute('data-nav-item') === 'customize')!.remove();
+    expect(resolveSidebarAnchor(lookups())!.anchor.getAttribute('data-nav-item')).toBe('design');
+    for (const c of nav.children.filter((c) => c.hasAttribute('data-nav-item'))) c.remove();
+    // never /new or Search
+    expect(resolveSidebarAnchor(lookups())).toBeNull();
+  });
+  it('has no anchor when the navigation is gone', () => {
+    const { nav, lookups } = liveSidebar();
+    nav.remove();
+    expect(resolveSidebarAnchor(lookups())).toBeNull();
   });
 });
 
-describe('sidebar anchor checks', () => {
-  it('ends the main navigation at any link into content: chats, projects, or newer id-carrying routes', () => {
-    for (const href of ['/chat/3f2a9c1e-1111-4111-8111-111111111111', '/project/abc', '/cowork/3f2a9c1e-1111-4111-8111-111111111111', '/task/3F2A9C1E-1111-4111-8111-111111111111?x=1']) {
-      expect(isContentHref(href)).toBe(true);
-    }
-    for (const href of ['/new', '/projects', '/artifacts', '/recents', '/code', null]) expect(isContentHref(href)).toBe(false);
+describe('sidebar row placement check', () => {
+  const ok: SidebarPlacement = {
+    afterAnchor: true,
+    host: { left: 8, right: 252, height: 32 },
+    anchor: { height: 32 },
+    nav: { left: 0, right: 260 },
+    chipWidth: 34,
+  };
+  it('accepts a row right after the anchor, as tall as it, inside the nav', () => {
+    expect(sidebarPlacementProblem(ok)).toBeNull();
+    expect(sidebarPlacementProblem({ ...ok, host: { ...ok.host, height: 35 } })).toBeNull(); // within 4px
   });
-  it('accepts the real main navigation: wide items at the top of the sidebar, scrolling or not', () => {
-    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: null })).toBeNull();
-    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: { offsetInContent: 260, clientHeight: 700 } })).toBeNull();
-    // collapsed rail: icon-sized items are expected
-    expect(sidebarAnchorProblem({ state: 'collapsed', itemWidth: 32, scroller: null })).toBeNull();
+  it('rejects a row that is not right after the anchor (e.g. moved to the bottom of the lists)', () => {
+    expect(sidebarPlacementProblem({ ...ok, afterAnchor: false })).toMatch(/not right after/);
   });
-  it('rejects an anchor deep inside the scrolling chat list', () => {
-    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: { offsetInContent: 2400, clientHeight: 700 } })).toMatch(/scrolling chat list/);
+  it('never accepts a squashed row', () => {
+    expect(sidebarPlacementProblem({ ...ok, host: { ...ok.host, height: MIN_ROW_PX - 1 }, anchor: { height: MIN_ROW_PX - 1 } })).toMatch(/squashed/);
+    expect(sidebarPlacementProblem({ ...ok, host: { ...ok.host, height: 24 } })).toMatch(/24px high, anchor 32px/);
+    // the chip can't fit: the row is too narrow for its content
+    expect(sidebarPlacementProblem({ ...ok, host: { left: 8, right: 38, height: 32 } })).toMatch(/chip is wider/);
   });
-  it('rejects an icon-sized anchor in an open sidebar (e.g. a chat item\'s "⋯" button)', () => {
-    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 24, scroller: null })).toMatch(/icon-sized/);
-  });
-  it('decides icon-only from the whole nav item', () => {
-    expect([0, 32, 89, 90, 240].map(isIconOnly)).toEqual([false, true, true, false, false]);
+  it('rejects a row outside the sidebar horizontally', () => {
+    expect(sidebarPlacementProblem({ ...ok, host: { ...ok.host, right: 300 } })).toMatch(/outside/);
   });
 });
 
@@ -67,6 +161,12 @@ describe('sidebar state', () => {
     expect(sidebarStateFromWidth(256)).toBe('expanded');
     expect(sidebarStateFromWidth(32)).toBe('collapsed'); // also while the overlay shows the panel
     expect(sidebarStateFromWidth(null)).toBe('none');
+  });
+  it("decides expanded vs rail from the nav's own width only: 260px expanded, 64px rail", () => {
+    expect(sidebarStateFromWidth(260)).toBe('expanded');
+    expect(sidebarStateFromWidth(64)).toBe('collapsed');
+    expect(sidebarStateFromWidth(120)).toBe('expanded');
+    expect(sidebarStateFromWidth(119)).toBe('collapsed');
   });
 });
 

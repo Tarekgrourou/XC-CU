@@ -94,8 +94,12 @@ export function createSurfaceRegistry(opts: {
         c.mount(found.anchor);
         mounted.add(c.id);
       } catch (e) {
+        // A first mount that throws may have placed something: always unmount.
+        mounted.add(c.id);
         unmount(c);
-        return set({ id: c.id, state: 'invalid', failing: true, note: `mount failed: ${String(e)}` });
+        // Reported at once, and still reported while find() keeps returning this failure.
+        if (!failingSince.has(c.id)) failingSince.set(c.id, now() - failAfter);
+        return set({ id: c.id, state: 'invalid', failing: true, note: `mount failed: ${e instanceof Error ? e.message : String(e)}` });
       }
       // Keep a surface's own 'no-room' report until it says otherwise.
       const prev = statuses.get(c.id);

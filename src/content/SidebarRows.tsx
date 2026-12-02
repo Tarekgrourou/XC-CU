@@ -33,11 +33,12 @@ function useStreaming(): boolean {
   return count > 0;
 }
 
+/** Metrics measured from Claude's anchor row (claudeDom.measure); the host itself has the row's height and width. */
 const rowStyle: CSSProperties = {
-  marginLeft: 'var(--cu-sb-inset, 0px)',
-  width: 'var(--cu-sb-width, 100%)',
-  maxWidth: 'calc(100% - var(--cu-sb-inset, 0px))',
-  height: 'var(--cu-sb-h, 32px)',
+  height: '100%',
+  paddingLeft: 'var(--cu-sb-pad, 10px)',
+  paddingRight: 8,
+  gap: 'var(--cu-sb-gap, 10px)',
   borderRadius: 'var(--cu-sb-radius, 8px)',
   fontSize: 14,
   lineHeight: '20px',
@@ -47,7 +48,6 @@ const rowStyle: CSSProperties = {
 };
 
 const iconBox: CSSProperties = {
-  left: 'var(--cu-sb-icon-left, 10px)',
   width: 'var(--cu-sb-icon-size, 16px)',
   height: 'var(--cu-sb-icon-size, 16px)',
 };
@@ -97,36 +97,36 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
   const title = `${STRINGS.sidebarRowTitle(status)} — open the panel`;
 
   return (
-    <div className={cx('cu-root', dark && 'cu-dark')}>
-      <div className="py-px">
-        <div className="group relative block shrink-0 select-none overflow-hidden transition-colors duration-150 hover:bg-line/5" style={rowStyle}>
-          <button
-            type="button"
-            onClick={() => bus.emit('toggle-panel')}
-            title={title}
-            aria-label={`${STRINGS.sidebarRowTitle(status)}. Open the panel`}
-            className="absolute inset-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line/30"
-            style={{ borderRadius: 'inherit' }}
-          >
-            <span className="absolute top-1/2 -translate-y-1/2 [&>svg]:h-full [&>svg]:w-full" style={iconBox} aria-hidden="true">
-              <PulseIcon strokeWidth={1.6} />
-              {/* Icon-only rail: one icon; the % is in the tooltip, the dot only when relevant. */}
-              {compact && dot('absolute -right-1 -top-1 ring-2 ring-surface')}
+    <div className={cx('cu-root', dark && 'cu-dark')} style={{ height: '100%' }}>
+      {/* One flex row: icon | product name | spacer | chip. Our own layout, none of Claude's classes. */}
+      <button
+        type="button"
+        onClick={() => bus.emit('toggle-panel')}
+        title={title}
+        aria-label={`${STRINGS.sidebarRowTitle(status)}. Open the panel`}
+        className="flex w-full select-none items-center overflow-hidden text-left transition-colors duration-150 hover:bg-line/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line/30"
+        style={rowStyle}
+      >
+        <span className="relative flex shrink-0 items-center justify-center [&>svg]:h-full [&>svg]:w-full" style={iconBox} aria-hidden="true">
+          <PulseIcon strokeWidth={1.6} />
+          {/* Icon-only rail: one icon; the % is in the tooltip, the dot only when relevant. */}
+          {compact && dot('absolute -right-1 -top-1 ring-2 ring-surface')}
+        </span>
+        {!compact && (
+          <>
+            <span className="min-w-0 truncate whitespace-nowrap">{STRINGS.sidebarRow}</span>
+            <span className="flex-1" aria-hidden="true" />
+            <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+              {pct !== null && (
+                <span data-cu-chip="" className={cx('cu-num rounded-full px-1.5 py-px text-2xs font-medium', chipTone(pct))}>
+                  {pct}%
+                </span>
+              )}
+              {dot()}
             </span>
-            {!compact && (
-              <>
-                <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap leading-5" style={{ left: 'var(--cu-sb-text-left, 36px)' }}>
-                  {STRINGS.sidebarRow}
-                </span>
-                <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5" aria-hidden="true">
-                  {pct !== null && <span className={cx('cu-num rounded-full px-1.5 py-px text-2xs font-medium', chipTone(pct))}>{pct}%</span>}
-                  {dot()}
-                </span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+          </>
+        )}
+      </button>
     </div>
   );
 }

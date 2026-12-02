@@ -180,3 +180,59 @@ describe('composer line placement and degradation', () => {
     expect(fitComposerLine(items, 50, 18, 36)).toEqual({ kind: 'none' });
   });
 });
+
+describe('sidebar row in the registry', () => {
+  /** The sidebar row's controller shape: find → anchor or not; mount places the host right after
+   * the anchor and runs the placement check, throwing when it fails (claudeDom.placeSidebarHost). */
+  function sidebar(opts: { anchor: () => boolean; placementProblem?: () => string | null }) {
+    let t = 0;
+    const doc = new FakeNode();
+    const nav = new FakeNode();
+    doc.appendChild(nav);
+    const host = new FakeNode(true);
+    let failed: string | null = null;
+    const registry = createSurfaceRegistry({ settings: () => ({ ...DEFAULT_SETTINGS, showSidebarItem: true }), now: () => t, failAfterMs: 5_000 });
+    registry.register<FakeNode>({
+      id: 'sidebarRow',
+      enabled: (s) => s.showSidebarItem,
+      find: () => {
+        if (!opts.anchor()) return { kind: 'missing', note: 'no top-level nav item in the sidebar' };
+        return failed ? { kind: 'invalid', note: `mount failed: ${failed}` } : { kind: 'found', anchor: nav };
+      },
+      mount: (n) => {
+        attachHost(doc, n, host, 'data-cu-sidebar');
+        const problem = opts.placementProblem?.() ?? null;
+        if (problem) {
+          failed = problem;
+          throw new Error(problem);
+        }
+      },
+      unmount: () => host.remove(),
+    });
+    const st = () => registry.statuses().find((s) => s.id === 'sidebarRow')!;
+    return { doc, registry, st, advance: (ms: number) => (t += ms) };
+  }
+
+  it('hides the row when the anchor disappears', () => {
+    let present = true;
+    const env = sidebar({ anchor: () => present });
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(1);
+    present = false;
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0);
+    expect(env.st().state).toBe('anchor-missing');
+  });
+
+  it('removes a row that fails the placement check, reports it at once, and keeps reporting it', () => {
+    const env = sidebar({ anchor: () => true, placementProblem: () => 'row is squashed (12px high)' });
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0); // never left on the page
+    expect(env.st()).toMatchObject({ state: 'invalid', failing: true, note: 'mount failed: row is squashed (12px high)' });
+    expect(surfaceIssue(env.registry.statuses())).not.toBeNull();
+    // later checks don't re-insert it, and it stays reported (no 5 s grace period again)
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0);
+    expect(env.st()).toMatchObject({ state: 'invalid', failing: true });
+  });
+});

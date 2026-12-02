@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import css from '../styles/content.css?inline';
 import { largestGap } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
-import { composerRowOccupied, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type MainNav } from './claudeDom';
+import { composerRowOccupied, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type SidebarAnchorFound } from './claudeDom';
 import { ComposerLine } from './ComposerLine';
 import { extensionAlive } from '../shared/messaging';
 import { SidebarRows } from './SidebarRows';
@@ -134,11 +134,11 @@ export function startSurfaces(settings: Settings): (next: Settings) => void {
     });
   }
 
-  surfaces.register<MainNav>({
+  surfaces.register<SidebarAnchorFound>({
     id: 'sidebarRow',
     enabled: (s) => s.showSidebarItem,
     find: findSidebarAnchor,
-    mount: (nav) => placeSidebarHost(getSidebarHost(), nav, () => surfaces.check('sidebarRow')),
+    mount: (found) => placeSidebarHost(getSidebarHost(), found, () => surfaces.check('sidebarRow')),
     unmount: removeSidebarHost,
   });
 

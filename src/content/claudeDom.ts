@@ -1,10 +1,11 @@
 import { validateComposerRow, type Interval, type Rect } from '../shared/surfaces';
 import type { AnchorResult } from './surfaces';
-import { insertionGroup, isContentHref, isIconOnly, rightPanelOffset, sidebarAnchorProblem, sidebarStateFromWidth, type Box, type SidebarState } from './placement';
+import { resolveSidebarAnchor, rightPanelOffset, sidebarPlacementProblem, sidebarStateFromWidth, type Box, type SidebarAnchor, type SidebarState } from './placement';
 
 /* Everything that depends on claude.ai's markup lives here, so a Claude UI
- * change means editing one file. Nothing in here throws: if a hook point can't
- * be found, the feature quietly stays off and the floating widget still works. */
+ * change means editing one file. If a hook point can't be found, the feature quietly
+ * stays off and the floating widget still works. The one deliberate throw is
+ * placeSidebarHost's placement check, which the surface registry turns into "invalid". */
 
 
 // ---- theme --------------------------------------------------------------------
@@ -64,223 +65,170 @@ export function claudeFont(): string {
 // ---- sidebar row ------------------------------------------------------------------
 
 /* Our row lives in its own shadow root (content/SidebarRows.tsx), so Claude's CSS never
- * touches it. This module only places that host in Claude's sidebar and measures a real
- * nav item, so the row lines up with Claude's: icon column, height, radius, font, colour.
+ * touches it. Anchor: Claude's navigation list → its last top-level nav item ([data-nav-item],
+ * today "customize" / Plugins); our host goes right after it. Lookups, in order
+ * (placement.ts resolveSidebarAnchor): nav[data-nav-list], nav[aria-label="Navigation"], the
+ * Plugins link's nav item. No hashed class names in any selector.
  *
- * Placement is structural and name-free: right after the group that holds the last
- * native nav item before the first section (Pinned, Recents…) or chat/project link.
- * Users can reorder or hide items ("Edit sidebar…"), so no item is named. The host goes
- * *outside* that group's own list, so React never inserts items around it. */
+ * The host carries none of Claude's classes or row attributes (data-row, data-roving-item,
+ * data-nav-item), so it stays out of Claude's layout and keyboard roving. Its height, inset and
+ * icon offset are measured from the anchor row. After every placement the row is checked
+ * (placement.ts sidebarPlacementProblem): a misplaced or squashed row is never left on the page —
+ * the mount throws, the registry removes it and reports it, and the pill takes over. */
 
 const MARK = 'data-cu-sidebar';
 
-function sidebarRoot(): HTMLElement | null {
-  const labelled = document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]');
-  if (labelled) return labelled;
-  let best: HTMLElement | null = null;
-  let most = 0;
-  for (const el of document.querySelectorAll<HTMLElement>('nav, aside')) {
-    const n = el.querySelectorAll('a[href]').length;
-    if (n > most) {
-      most = n;
-      best = el;
-    }
-  }
-  return best;
+export type SidebarAnchorFound = SidebarAnchor<HTMLElement>;
+
+const rendered = (el: Element | null | undefined): el is Element => Boolean(el && el.getClientRects().length > 0);
+const box = (r: DOMRect) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`;
+
+function lookupSidebarAnchor(): SidebarAnchorFound | null {
+  return resolveSidebarAnchor<HTMLElement>({
+    navByList: document.querySelector<HTMLElement>('nav[data-nav-list]'),
+    navByLabel: document.querySelector<HTMLElement>('nav[aria-label="Navigation"]'),
+    pluginsLink: document.querySelector<HTMLElement>('a[href="/plugins"]'),
+  });
 }
 
-/** A section header (Pinned, Starred, Recents…) or a link to a chat, project or other content item. */
-function isBoundary(el: Element): boolean {
-  if (el.matches('[data-group-toggle]') || el.closest('h2, h3, [data-group-toggle]')) return true;
-  return isContentHref(el.getAttribute('href'));
-}
-
-/** The nearest scrolling container of `el` inside the sidebar, with `el`'s offset in its content. */
-function scrollerOf(el: HTMLElement, root: HTMLElement): { offsetInContent: number; clientHeight: number } | null {
-  for (let p = el.parentElement; p && p !== root.parentElement; p = p.parentElement) {
-    if (!/(auto|scroll)/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight) continue;
-    const offsetInContent = el.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop;
-    return { offsetInContent, clientHeight: p.clientHeight };
-  }
-  return null;
-}
-
-/**
- * The whole nav item a link belongs to — including extras on the same row, such as the
- * "+" next to Artifacts. Climbs until the parent also holds a link on a *different* row
- * (the next nav item).
- */
-function navItemOf(link: HTMLElement): HTMLElement {
-  const box = link.getBoundingClientRect();
-  const onOtherRow = (a: Element) => Math.abs(a.getBoundingClientRect().top - box.top) > box.height / 2;
-  let item: HTMLElement = link;
-  while (item.parentElement && !/^(NAV|ASIDE)$/.test(item.parentElement.tagName)) {
-    const parent = item.parentElement;
-    const current = item;
-    // Hover-only extras (Artifacts' "+") have no box while hidden; they're not another row.
-    if (visibleNavEls(parent).some((a) => !current.contains(a) && onOtherRow(a))) break;
-    item = parent;
-  }
-  return item;
-}
-
-export interface MainNav {
-  root: HTMLElement;
-  /** the last native nav item (link or button), and its whole row */
-  last: HTMLElement;
-  item: HTMLElement;
-  /** what our host goes right after: the item's group, or the item when it isn't grouped */
-  after: HTMLElement;
-}
-
-/** Rendered links and buttons inside `el` (not hidden, not ours). */
-function visibleNavEls(el: Element): HTMLElement[] {
-  return [...el.querySelectorAll<HTMLElement>('a[href], button')].filter((a) => !a.closest(`[${MARK}]`) && a.getClientRects().length > 0);
-}
-
-function findMainNav(): MainNav | null {
-  const root = sidebarRoot();
-  if (!root) return null;
-  const rows = visibleNavEls(root).map((el) => ({ group: el, boundary: isBoundary(el) }));
-  const last = insertionGroup(rows);
-  if (!last) return null;
-  const item = navItemOf(last);
-  const group = item.parentElement;
-  // The item's group, unless that group also holds content (a chat list): never go after a list.
-  const siblings = group && group !== root ? visibleNavEls(group).filter((a) => !item.contains(a)) : [];
-  const after = group && siblings.length && !siblings.some(isBoundary) ? group : item;
-  return { root, last, item, after };
-}
-
-/** Text color of a nav row that isn't the current page (active rows are highlighted). */
-function restingColor(fallback: HTMLElement, root: HTMLElement): string {
-  const idle = [...root.querySelectorAll<HTMLAnchorElement>('a[href]')].find(
-    (a) => a.getAttribute('aria-current') !== 'page' && !isBoundary(a) && !location.pathname.startsWith(a.getAttribute('href') ?? '\u0000'),
-  );
-  return getComputedStyle(idle ?? fallback).color;
+/** Claude's navigation list, whether or not it has an anchor (for the sidebar state). */
+function sidebarNav(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('nav[data-nav-list]') ?? document.querySelector<HTMLElement>('nav[aria-label="Navigation"]');
 }
 
 let host: HTMLElement | null = null;
 /** Asks the surface registry for a re-check (set by content/surfaces wiring). */
 let requestCheck: () => void = () => undefined;
-/** Re-measure when the last item's or the sidebar's width changes (collapse, overlay, resize). */
+/** Re-measures when the nav's or the anchor's size changes (collapse, peek, resize). */
 let sizes: ResizeObserver | null = null;
-/** Backup for the ResizeObserver: collapsing flips a class/style on the sidebar itself. */
-let rootAttrs: MutationObserver | null = null;
-let observed: { root: Element; link: Element } | null = null;
+let observed: { nav: Element; anchor: Element } | null = null;
 let stopThemeWatch: (() => void) | null = null;
 let lastMeasureKey = '';
+/** The last placement failure, kept until the layout changes, so a bad row isn't re-inserted on every check. */
+let failed: { key: string; problem: string } | null = null;
+/** Settings → Show debug info: how the row was placed. */
+let debug = '';
 
 function remeasure() {
   lastMeasureKey = '';
   requestCheck();
 }
 
-function watchSizes(root: Element, link: Element) {
-  if (observed?.root === root && observed.link === link) return;
+function watchSizes(nav: Element, anchor: Element) {
+  if (observed?.nav === nav && observed.anchor === anchor) return;
   sizes?.disconnect();
   sizes ??= new ResizeObserver(remeasure);
-  sizes.observe(root);
-  sizes.observe(link);
-  rootAttrs?.disconnect();
-  rootAttrs ??= new MutationObserver(remeasure);
-  rootAttrs.observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-state', 'data-collapsed'] });
-  observed = { root, link };
+  sizes.observe(nav);
+  sizes.observe(anchor);
+  observed = { nav, anchor };
 }
 
-function measure(nav: MainNav) {
-  if (!host) return;
-  const link = nav.last;
-  const linkRect = link.getBoundingClientRect();
-  const icon = link.querySelector('svg, img');
-  const iconRect = icon?.getBoundingClientRect();
+const layoutKey = ({ nav, anchor, via }: SidebarAnchorFound) => {
+  const n = nav.getBoundingClientRect();
+  const a = anchor.getBoundingClientRect();
+  return `${via}:${Math.round(n.width)}:${Math.round(a.left)}:${Math.round(a.width)}:${Math.round(a.height)}`;
+};
 
-  // Only geometry that is robust to Claude's markup is copied: the row box and the icon position.
-  const iconLeft = iconRect && iconRect.width > 0 ? Math.max(4, Math.round(iconRect.left - linkRect.left)) : 10;
-  const iconSize = iconRect && iconRect.width >= 12 && iconRect.width <= 24 ? Math.round(iconRect.width) : 16;
-  host.style.marginTop = '0px';
-  const hostRect = host.getBoundingClientRect();
+/** Copies the anchor row's metrics onto our host: height, inset and width, icon offset, gap, radius, colour, font. */
+function measure({ nav, anchor }: SidebarAnchorFound) {
+  if (!host) return;
+  const a = anchor.getBoundingClientRect();
+  const icon = anchor.querySelector('svg, img');
+  const ir = icon?.getBoundingClientRect();
+  const link = anchor.querySelector<HTMLElement>('a[href]');
+  const lr = link?.getBoundingClientRect();
+  const iconLeft = ir && ir.width > 0 ? Math.max(4, Math.round(ir.left - a.left)) : 10;
+  const iconSize = ir && ir.width >= 12 && ir.width <= 24 ? Math.round(ir.width) : 16;
+  const gap = ir && lr && lr.left > ir.right ? Math.min(20, Math.max(4, Math.round(lr.left - ir.right))) : 10;
+
+  host.style.height = `${Math.round(a.height)}px`;
+  host.style.width = `${Math.round(a.width)}px`;
+  host.style.marginLeft = '0px';
+  host.style.marginLeft = `${Math.round(a.left - host.getBoundingClientRect().left)}px`;
   const vars: Record<string, string> = {
-    '--cu-sb-inset': `${Math.max(0, Math.round(linkRect.left - hostRect.left))}px`,
-    '--cu-sb-width': `${Math.round(linkRect.width)}px`,
-    '--cu-sb-h': `${Math.max(32, Math.round(linkRect.height))}px`,
-    '--cu-sb-radius': getComputedStyle(link).borderTopLeftRadius || '8px',
-    '--cu-sb-icon-left': `${iconLeft}px`,
+    '--cu-sb-pad': `${iconLeft}px`,
     '--cu-sb-icon-size': `${iconSize}px`,
-    '--cu-sb-text-left': `${iconLeft + iconSize + 10}px`,
-    '--cu-sb-color': restingColor(link, nav.root),
+    '--cu-sb-gap': `${gap}px`,
+    '--cu-sb-radius': getComputedStyle(anchor).borderTopLeftRadius || '8px',
+    '--cu-sb-color': getComputedStyle(link ?? anchor).color,
     '--cu-font': claudeFont(),
   };
   for (const [k, v] of Object.entries(vars)) host.style.setProperty(k, v);
-  // Icon-only only when Claude's own items are (mirrors the whole neighbouring item, never the
-  // aside's width: the temporary overlay shows full labels inside a narrow aside).
-  host.toggleAttribute('data-compact', isIconOnly(nav.item.getBoundingClientRect().width));
+  host.toggleAttribute('data-compact', sidebarStateFromWidth(nav.getBoundingClientRect().width) === 'collapsed');
+}
 
-  // Sit one native gap below the last item (absorbs the group's trailing spacer).
-  const prev = nav.item.previousElementSibling;
-  const gap = prev ? Math.max(0, Math.round(nav.item.getBoundingClientRect().top - prev.getBoundingClientRect().bottom)) : 2;
-  const shift = Math.round(nav.item.getBoundingClientRect().bottom + gap - host.getBoundingClientRect().top);
-  host.style.marginTop = `${Math.max(-12, Math.min(0, shift))}px`;
+/** Why our row, as placed, isn't right (and the debug line either way). */
+function checkPlacement(found: SidebarAnchorFound): string | null {
+  if (!host) return 'row not created';
+  const h = host.getBoundingClientRect();
+  const a = found.anchor.getBoundingClientRect();
+  const n = found.nav.getBoundingClientRect();
+  const chip = host.shadowRoot?.querySelector('[data-cu-chip]');
+  debug = `via ${found.via} · nav ${Math.round(n.width)}px · ${sidebarStateFromWidth(n.width) === 'collapsed' ? 'rail' : 'expanded'} · row ${box(h)} vs anchor ${box(a)}`;
+  return sidebarPlacementProblem({
+    afterAnchor: host.previousElementSibling === found.anchor,
+    host: { left: h.left, right: h.right, height: h.height },
+    anchor: { height: a.height },
+    nav: { left: n.left, right: n.right },
+    chipWidth: chip ? chip.getBoundingClientRect().width : 0,
+  });
 }
 
 export interface SidebarInfo {
   state: SidebarState;
   /** our row is in the sidebar right now */
   rowAttached: boolean;
+  /** Settings → Show debug info: anchor lookup, nav width, expanded/rail, row vs anchor rect */
+  debug: string;
 }
 
-let info: SidebarInfo = { state: 'none', rowAttached: false };
+let info: SidebarInfo = { state: 'none', rowAttached: false, debug: '' };
 const infoListeners = new Set<(info: SidebarInfo) => void>();
 
-function publish(root: HTMLElement | null) {
+function publish(nav: HTMLElement | null) {
   const next: SidebarInfo = {
-    state: sidebarStateFromWidth(root ? root.getBoundingClientRect().width : null),
-    rowAttached: Boolean(host?.isConnected && root?.contains(host)),
+    state: sidebarStateFromWidth(rendered(nav) ? nav!.getBoundingClientRect().width : null),
+    rowAttached: Boolean(host?.isConnected && nav?.contains(host)),
+    debug,
   };
-  if (next.state === info.state && next.rowAttached === info.rowAttached) return;
+  if (next.state === info.state && next.rowAttached === info.rowAttached && next.debug === info.debug) return;
   info = next;
   infoListeners.forEach((fn) => fn(next));
 }
 
-/** Pinned open / collapsed (decided from the sidebar's rendered width), and whether our row is in it. */
+/** Pinned open / rail (from the nav's rendered width), whether our row is in it, and the debug line. */
 export function watchSidebarState(fn: (info: SidebarInfo) => void): () => void {
   infoListeners.add(fn);
   fn(info);
   return () => infoListeners.delete(fn);
 }
 
-/** Where our sidebar row goes. No sidebar, or one showing no nav at all (hidden on a narrow window): not here. */
-export function findSidebarAnchor(): AnchorResult<MainNav> {
-  const root = sidebarRoot();
-  if (!root || !visibleNavEls(root).length) {
-    publish(root);
-    return { kind: 'not-here' };
+/** Where our sidebar row goes. No rendered navigation: not here. A navigation without an anchor: missing. */
+export function findSidebarAnchor(): AnchorResult<SidebarAnchorFound> {
+  const found = lookupSidebarAnchor();
+  if (!found || !rendered(found.anchor)) {
+    const nav = sidebarNav();
+    debug = rendered(nav) ? 'no top-level nav item ([data-nav-item]) found' : 'no sidebar navigation on this page';
+    publish(nav);
+    return rendered(nav) && !found ? { kind: 'missing', note: 'no top-level nav item in the sidebar' } : { kind: 'not-here' };
   }
-  const nav = findMainNav();
-  if (!nav) {
-    publish(root);
-    return { kind: 'missing', note: 'main navigation not found in the sidebar' };
+  // A row that failed its placement check isn't re-inserted until the layout changes.
+  if (failed) {
+    if (failed.key === layoutKey(found)) {
+      publish(found.nav);
+      return { kind: 'invalid', note: `mount failed: ${failed.problem}` };
+    }
+    failed = null;
   }
-  // Never placed in the wrong spot: a candidate that can't be the main navigation is rejected,
-  // so the registry unmounts the row and reports it (the pill takes over).
-  const problem = sidebarAnchorProblem({
-    state: sidebarStateFromWidth(root.getBoundingClientRect().width),
-    itemWidth: nav.item.getBoundingClientRect().width,
-    scroller: scrollerOf(nav.item, root),
-  });
-  const holdsContent = visibleNavEls(nav.item).some(isBoundary);
-  if (problem || holdsContent) {
-    publish(root);
-    return { kind: 'invalid', note: problem ?? 'anchor contains the chat list' };
-  }
-  return { kind: 'found', anchor: nav };
+  return { kind: 'found', anchor: found };
 }
 
 /**
- * Places `el` (the shadow host for our row) right after Claude's main navigation and measures a
- * real nav item. Idempotent: called on every registry check while the anchor is there.
+ * Places `el` (the shadow host for our row) right after the anchor, measures it from the anchor
+ * row, then checks it. Idempotent: called on every registry check while the anchor is there.
+ * Throws when the row isn't where and how big it should be (the registry then removes it).
  */
-export function placeSidebarHost(el: HTMLElement, nav: MainNav, onLayoutChange: () => void) {
+export function placeSidebarHost(el: HTMLElement, found: SidebarAnchorFound, onLayoutChange: () => void) {
   requestCheck = onLayoutChange;
   if (host !== el) {
     host?.remove();
@@ -289,42 +237,52 @@ export function placeSidebarHost(el: HTMLElement, nav: MainNav, onLayoutChange: 
   }
   el.setAttribute(MARK, '');
   el.style.display = 'block';
+  el.style.boxSizing = 'border-box';
   if (!stopThemeWatch) {
     window.addEventListener('resize', remeasure);
     stopThemeWatch = watchClaudeTheme(() => window.setTimeout(remeasure, 50));
   }
-  watchSizes(nav.root, nav.last);
+  watchSizes(found.nav, found.anchor);
   try {
-    if (nav.after.nextElementSibling !== el) {
+    if (found.anchor.nextElementSibling !== el) {
       // Re-attach the same element (idempotent), so the React root inside it survives Claude's re-renders.
       for (const stale of document.querySelectorAll(`[${MARK}]`)) if (stale !== el) stale.remove();
-      nav.after.after(el);
+      found.anchor.after(el);
       lastMeasureKey = '';
+      // Check again once React has rendered the row's content (chip width).
+      window.setTimeout(requestCheck, 300);
     }
-    const key = `${Math.round(nav.root.getBoundingClientRect().width)}:${Math.round(nav.last.getBoundingClientRect().width)}:${nav.item.getBoundingClientRect().bottom}`;
+    const key = layoutKey(found);
     if (key !== lastMeasureKey) {
       lastMeasureKey = key;
-      measure(nav);
+      measure(found);
     }
   } catch {
     /* sidebar mid-render — the next check tries again */
   }
-  publish(nav.root);
+  const problem = checkPlacement(found);
+  publish(found.nav);
+  if (problem) {
+    failed = { key: layoutKey(found), problem };
+    throw new Error(problem);
+  }
 }
 
-/** Removes our row (setting off, or no valid anchor) and stops its watchers. */
+/** Removes our row (setting off, no valid anchor, or a failed placement) and stops its watchers. */
 export function removeSidebarHost() {
   // Only our own host: a newer copy of the content script may have its own row in place
   // (stale copies are removed when a row is placed).
   host?.remove();
-  sizes?.disconnect();
-  rootAttrs?.disconnect();
-  observed = null;
+  // After a failed placement keep watching the nav and anchor sizes, so a layout fix brings the row back.
+  if (!failed) {
+    sizes?.disconnect();
+    observed = null;
+  }
   window.removeEventListener('resize', remeasure);
   stopThemeWatch?.();
   stopThemeWatch = null;
   lastMeasureKey = '';
-  publish(sidebarRoot());
+  publish(sidebarNav());
 }
 
 // ---- right-side panel (artifacts, files) ----

@@ -5,71 +5,103 @@ import type { PillDisplay } from '../shared/types';
 
 // ---- sidebar row placement ---------------------------------------------------------
 
-export interface NavRowInfo<G> {
-  /** the container the row belongs to (Claude's nav group) */
-  group: G;
-  /** a section header (Pinned, Recents…) or a project/chat link: the main navigation ended before it */
-  boundary: boolean;
+/** The bit of a DOM element the anchor lookup needs (an HTMLElement fits; tests use a fake). */
+export interface NavNode {
+  readonly children: ArrayLike<NavNode>;
+  readonly parentElement: NavNode | null;
+  hasAttribute(name: string): boolean;
+}
+
+/** Which lookup found the anchor (shown in the debug view). */
+export type AnchorVia = 'data-nav-list' | 'aria-label' | 'plugins-link';
+
+export interface SidebarAnchor<N extends NavNode> {
+  /** Claude's navigation list */
+  nav: N;
+  /** the last top-level nav item (today "customize" / Plugins); our row goes right after it */
+  anchor: N;
+  via: AnchorVia;
+}
+
+/** The last direct child of `nav` that is a top-level nav item ([data-nav-item]); rows inside the lists never count. */
+export function lastNavItem<N extends NavNode>(nav: N): N | null {
+  const kids = Array.from(nav.children) as N[];
+  for (let i = kids.length - 1; i >= 0; i--) if (kids[i].hasAttribute('data-nav-item')) return kids[i];
+  return null;
+}
+
+/** The nav item a link sits in (closest [data-nav-item]), or null. */
+export function closestNavItem<N extends NavNode>(el: N | null): N | null {
+  for (let n: NavNode | null = el; n; n = n.parentElement) if (n.hasAttribute('data-nav-item')) return n as N;
+  return null;
 }
 
 /**
- * Where our row goes: right after the group of the last native nav item before the first
- * section boundary. Name-free, so reordering or hiding items ("Edit sidebar…") just changes
- * which item is last. Null when there's no native item.
+ * Where our row goes, from three lookups in order: nav[data-nav-list], then
+ * nav[aria-label="Navigation"] (its last direct [data-nav-item] child), then the Plugins link's
+ * nav item. No anchor → null (the row stays hidden and the pill takes over).
  */
-export function insertionGroup<G>(rows: Array<NavRowInfo<G>>): G | null {
-  let last: G | null = null;
-  for (const r of rows) {
-    if (r.boundary) break;
-    last = r.group;
+export function resolveSidebarAnchor<N extends NavNode>(found: {
+  navByList: N | null;
+  navByLabel: N | null;
+  pluginsLink: N | null;
+}): SidebarAnchor<N> | null {
+  for (const [nav, via] of [
+    [found.navByList, 'data-nav-list'],
+    [found.navByLabel, 'aria-label'],
+  ] as const) {
+    const anchor = nav ? lastNavItem(nav) : null;
+    if (nav && anchor) return { nav, anchor, via };
   }
-  return last;
+  const item = closestNavItem(found.pluginsLink);
+  const nav = item?.parentElement as N | null | undefined;
+  return item && nav ? { nav, anchor: item, via: 'plugins-link' } : null;
 }
 
-/**
- * A link into the content lists (a chat, a project, or any newer item type claude.ai adds):
- * the main navigation ended before it. Name-free: content items carry an id in their route,
- * native nav items (/new, /projects, /artifacts…) don't.
- */
-const CONTENT_ROUTE = /\/(chat|project)\/|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-export function isContentHref(href: string | null): boolean {
-  return CONTENT_ROUTE.test(href ?? '');
-}
-
-/** Native nav items narrower than this show icons only (a collapsed rail). */
-export const ICON_ONLY_BELOW_PX = 90;
-/** An aside at least this wide is a pinned-open sidebar; narrower is the collapsed rail. */
+/** A nav at least this wide is a pinned-open sidebar (full rows); narrower is the icon rail. */
 export const EXPANDED_SIDEBAR_PX = 120;
 
 export type SidebarState = 'expanded' | 'collapsed' | 'none';
 
-export function sidebarStateFromWidth(asideWidth: number | null): SidebarState {
-  if (asideWidth === null) return 'none';
-  return asideWidth >= EXPANDED_SIDEBAR_PX ? 'expanded' : 'collapsed';
+/** Expanded vs rail: from the navigation's own rendered width, nothing else. */
+export function sidebarStateFromWidth(navWidth: number | null): SidebarState {
+  if (navWidth === null) return 'none';
+  return navWidth >= EXPANDED_SIDEBAR_PX ? 'expanded' : 'collapsed';
 }
 
-/** Icon-only row: decided from the whole nav item's width (never one small button inside it). */
-export function isIconOnly(itemWidth: number): boolean {
-  return itemWidth > 0 && itemWidth < ICON_ONLY_BELOW_PX;
+export interface HBox {
+  left: number;
+  right: number;
 }
 
-export interface SidebarAnchorCheck {
-  state: SidebarState;
-  /** width of the whole nav item our row goes after */
-  itemWidth: number;
-  /** when the item is inside a scrolling container in the sidebar: its offset from the top of
-   * that container's content, and the container's visible height */
-  scroller: { offsetInContent: number; clientHeight: number } | null;
+export interface SidebarPlacement {
+  /** our host's previous element sibling is the anchor */
+  afterAnchor: boolean;
+  host: HBox & { height: number };
+  anchor: { height: number };
+  nav: HBox;
+  /** rendered width of the % chip, 0 when there is none */
+  chipWidth: number;
 }
+
+/** Below this our row can't show its content: never "valid". */
+export const MIN_ROW_PX = 20;
+/** Allowed height difference from the anchor row, and horizontal slack for sub-pixel layout. */
+export const ROW_HEIGHT_SLACK_PX = 4;
+const EDGE_SLACK_PX = 1;
 
 /**
- * Why a candidate anchor can't be Claude's main navigation, or null when it can. The main nav
- * sits at the top of the sidebar, so an item below the first screenful of a scrolling list is
- * inside the chat list; and in a pinned-open sidebar, nav items are never icon-sized.
+ * Why our row, as mounted, isn't where and how big it should be — or null when it is. A squashed
+ * or misplaced row is never "valid": the caller hides it and reports the reason.
  */
-export function sidebarAnchorProblem(c: SidebarAnchorCheck): string | null {
-  if (c.scroller && c.scroller.offsetInContent > c.scroller.clientHeight) return 'anchor is inside the scrolling chat list';
-  if (c.state === 'expanded' && isIconOnly(c.itemWidth)) return 'anchor is icon-sized in an open sidebar';
+export function sidebarPlacementProblem(p: SidebarPlacement): string | null {
+  const w = p.host.right - p.host.left;
+  if (!p.afterAnchor) return 'row is not right after the anchor';
+  if (p.host.height < MIN_ROW_PX) return `row is squashed (${Math.round(p.host.height)}px high)`;
+  if (Math.abs(p.host.height - p.anchor.height) > ROW_HEIGHT_SLACK_PX)
+    return `row is ${Math.round(p.host.height)}px high, anchor ${Math.round(p.anchor.height)}px`;
+  if (p.host.left < p.nav.left - EDGE_SLACK_PX || p.host.right > p.nav.right + EDGE_SLACK_PX) return 'row is outside the sidebar';
+  if (p.chipWidth > w) return 'chip is wider than the row';
   return null;
 }
 
