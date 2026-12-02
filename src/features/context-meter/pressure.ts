@@ -53,7 +53,7 @@ export function contextInfoText(window: ContextWindow, unmeasuredFiles = 0): str
   const which = window.known && window.model
     ? `Context window: ${size} (${window.model.label}).`
     : window.model
-      ? `Context window: assumed ${size} (no window on record for ${window.model.label}).`
+      ? `Context window: assumed ${size} (not verified for ${window.model.label}).`
       : `Context window: assumed ${size} (model not detected).`;
   const files = unmeasuredFiles > 0 ? ` ${unmeasuredFiles} attached file(s) couldn't be measured.` : '';
   return `Estimate from the chat's visible text. Excludes files, images, project knowledge and system instructions.${files} ${which}`;

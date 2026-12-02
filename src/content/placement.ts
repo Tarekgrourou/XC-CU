@@ -120,12 +120,15 @@ export type PillMode = 'hidden' | 'ring' | 'pill';
  */
 export function pillMode(o: {
   mode: PillDisplay;
+  /** the most urgent limit's % (limits-state hero) */
   sessionPct: number | null;
   nearLimitPct: number;
   sidebar: SidebarState;
   rowAttached: boolean;
+  /** the most urgent limit needs attention (amber by % or by projection); default: % ≥ threshold */
+  alert?: boolean;
 }): PillMode {
-  const near = (o.sessionPct ?? 0) >= o.nearLimitPct;
+  const near = o.alert ?? (o.sessionPct ?? 0) >= o.nearLimitPct;
   switch (o.mode) {
     case 'off':
       return 'hidden';

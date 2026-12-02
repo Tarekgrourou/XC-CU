@@ -91,19 +91,21 @@ export function compareFamilies(a: ModelFamily, b: ModelFamily): number {
 
 /**
  * Context window per family/version, first match wins. claude.ai's windows are
- * not published per plan in a machine-readable way, so this table holds the
- * documented defaults; extend it here when a model's window differs.
+ * not published per plan in a machine-readable way, so this table holds defaults.
+ * `verified: false` means nobody has confirmed the figure on claude.ai for current
+ * models: it is shown as assumed (v2 step 3: no guessing; still open in HANDOFF §11).
+ * Set `verified: true` only for a figure checked against claude.ai.
  */
-export const CONTEXT_WINDOWS: Array<{ family?: string; minVersion?: number; tokens: number }> = [
-  { family: 'opus', tokens: 200_000 },
-  { family: 'sonnet', tokens: 200_000 },
-  { family: 'haiku', tokens: 200_000 },
+export const CONTEXT_WINDOWS: Array<{ family?: string; minVersion?: number; tokens: number; verified: boolean }> = [
+  { family: 'opus', tokens: 200_000, verified: false },
+  { family: 'sonnet', tokens: 200_000, verified: false },
+  { family: 'haiku', tokens: 200_000, verified: false },
 ];
 export const DEFAULT_CONTEXT_WINDOW = 200_000;
 
 export interface ContextWindow {
   tokens: number;
-  /** false when the model is unknown or not in the table, i.e. the window is assumed */
+  /** true only for a verified table entry; false (assumed) when unverified, unknown or not in the table */
   known: boolean;
   model: ParsedModel | null;
 }
@@ -113,5 +115,5 @@ export function contextWindowFor(model: string | null | undefined): ContextWindo
   const parsed = parseModel(model);
   const v = parseFloat(parsed.version) || 0;
   const hit = CONTEXT_WINDOWS.find((e) => (!e.family || e.family === parsed.family) && (e.minVersion === undefined || v >= e.minVersion));
-  return hit ? { tokens: hit.tokens, known: true, model: parsed } : { tokens: DEFAULT_CONTEXT_WINDOW, known: false, model: parsed };
+  return hit ? { tokens: hit.tokens, known: hit.verified, model: parsed } : { tokens: DEFAULT_CONTEXT_WINDOW, known: false, model: parsed };
 }

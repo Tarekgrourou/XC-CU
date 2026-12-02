@@ -103,7 +103,8 @@ describe('model parser', () => {
     expect(['unknown', 'fable', 'haiku', 'opus', 'sonnet'].sort(compareFamilies)).toEqual(['opus', 'sonnet', 'haiku', 'fable', 'unknown']);
   });
   it('maps models to context windows with a safe default', () => {
-    expect(contextWindowFor('claude-sonnet-4-5-20250929')).toMatchObject({ tokens: 200_000, known: true });
+    // No window is verified yet (v2 step 3): every figure is shown as assumed.
+    expect(contextWindowFor('claude-sonnet-4-5-20250929')).toMatchObject({ tokens: 200_000, known: false });
     expect(contextWindowFor(null)).toEqual({ tokens: DEFAULT_CONTEXT_WINDOW, known: false, model: null });
     const fable = contextWindowFor('claude-fable-5-1');
     expect(fable.known).toBe(false);

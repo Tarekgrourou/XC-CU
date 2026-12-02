@@ -1,19 +1,23 @@
 /* Desktop notifications for limit thresholds and resets.
  *
- * Each window (session, weekly) fires at most once per threshold per window
- * instance. A window instance is identified by its reset time; Claude's reset
+ * Each limit (session, weekly, each model weekly limit) fires at most once per threshold per
+ * window instance, at the near-limit threshold, 95% and 100% (limits-state notifyThresholds).
+ * Reset notices: the window peaked at or above the near-limit threshold and reset < 15 min ago.
+ * A window instance A window instance is identified by its reset time; Claude's reset
  * timestamps can wobble slightly between reads, so two reset times within
  * 30 minutes of each other count as the same window. */
 
-import { KEYS, NOTIFY_RESET_FROM, NOTIFY_THRESHOLDS } from '../shared/constants';
+import { KEYS } from '../shared/constants';
 import { formatResetIn } from '../shared/format';
+import { alertPctText, notifyThresholds } from '../shared/limits-state';
 import { STRINGS } from '../shared/brand';
 import { getSettings } from '../shared/storage';
 import type { NotificationResult } from '../shared/diagnostics';
 import type { LimitWindow, LimitsSnapshot } from '../shared/types';
 import { recordNotification } from './diagnostics';
 
-type WindowName = 'session' | 'weekly';
+/** 'session' | 'weekly' | 'model:{key}' */
+type WindowName = string;
 
 interface Fired {
   resetsAt: number | null;
@@ -24,13 +28,18 @@ interface Fired {
 type NotifiedState = Record<string, Fired>;
 
 const SAME_WINDOW_MS = 30 * 60_000;
-const WINDOW_LENGTH: Record<WindowName, number> = { session: 5 * 3_600_000, weekly: 7 * 86_400_000 };
-const LABEL: Record<WindowName, string> = { session: 'session (5h)', weekly: 'weekly' };
+const windowLength = (name: WindowName) => (name === 'session' ? 5 * 3_600_000 : 7 * 86_400_000);
+/** Label used in notification text; model limits carry their label in `labels`. */
+const labels = new Map<WindowName, string>([
+  ['session', 'session (5h)'],
+  ['weekly', 'weekly'],
+]);
+const labelOf = (name: WindowName) => labels.get(name) ?? `${name.replace(/^model:/, '')} weekly`;
 
 function sameWindow(prev: Fired | undefined, resetsAt: number | null, name: WindowName, now: number): boolean {
   if (!prev) return false;
   if (resetsAt !== null && prev.resetsAt !== null) return Math.abs(resetsAt - prev.resetsAt) < SAME_WINDOW_MS;
-  return now - prev.firedAt < WINDOW_LENGTH[name];
+  return now - prev.firedAt < windowLength(name);
 }
 
 async function readNotified(): Promise<NotifiedState> {
@@ -69,6 +78,7 @@ function announceReset(
   name: WindowName,
   notified: NotifiedState,
   enabled: boolean,
+  nearLimitPct: number,
   now: number,
 ): boolean {
   const peak = notified[`${name}:peak`];
@@ -76,10 +86,10 @@ function announceReset(
   if (sameWindow(notified[`${name}:reset`], peak.resetsAt, name, now)) return false;
   notified[`${name}:reset`] = { resetsAt: peak.resetsAt, firedAt: now };
   // Don't announce resets that happened long ago (e.g. the browser was closed).
-  if (enabled && (peak.peak ?? 0) >= NOTIFY_RESET_FROM && now - peak.resetsAt < 15 * 60_000) {
+  if (enabled && (peak.peak ?? 0) >= nearLimitPct && now - peak.resetsAt < 15 * 60_000) {
     void show(
       `${name}-reset`,
-      `Your Claude ${LABEL[name]} limit has reset`,
+      `Your Claude ${labelOf(name)} limit has reset`,
       name === 'session' ? "You're back to a full session." : "You're back to a full week.",
     );
   }
@@ -92,16 +102,21 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
   const notified = await readNotified();
   let changed = false;
 
+  const thresholds = notifyThresholds(settings.nearLimitPct);
   const windows: Array<[WindowName, LimitWindow | null]> = [
     ['session', limits.session],
     ['weekly', limits.weekly],
+    ...limits.modelWeekly.map((m): [WindowName, LimitWindow] => {
+      labels.set(`model:${m.key}`, `${m.label} weekly`);
+      return [`model:${m.key}`, m];
+    }),
   ];
 
   for (const [name, win] of windows) {
     if (!win || (win.resetsAt !== null && win.resetsAt <= now)) continue;
 
     // A new window may arrive before the minute tick noticed the old one ended.
-    if (announceReset(name, notified, settings.notifyReset, now)) changed = true;
+    if (announceReset(name, notified, settings.notifyReset, settings.nearLimitPct, now)) changed = true;
 
     // Track the window's peak so a later reset notice knows whether it matters.
     const peakKey = `${name}:peak`;
@@ -113,7 +128,7 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
     }
 
     // Fire only the highest threshold crossed, but mark all lower ones as done.
-    const crossed = NOTIFY_THRESHOLDS.filter(
+    const crossed = thresholds.filter(
       (t) => win.utilization >= t && !sameWindow(notified[`${name}:${t}`], win.resetsAt, name, now),
     );
     if (crossed.length === 0) continue;
@@ -125,7 +140,7 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
       const pct = Math.round(win.utilization);
       void show(
         `${name}-${top}`,
-        pct >= 100 ? `Claude ${LABEL[name]} limit reached` : `${pct}% of your Claude ${LABEL[name]} limit used`,
+        pct >= 100 ? `Claude ${labelOf(name)} limit reached` : `${pct}% of your Claude ${labelOf(name)} limit used`,
         win.resetsAt ? `${formatResetIn(win.resetsAt, now)}.` : 'Check the usage panel for details.',
       );
     }
@@ -141,8 +156,12 @@ export async function checkResets(limits: LimitsSnapshot | null, now = Date.now(
   const notified = await readNotified();
   let changed = false;
 
-  for (const name of ['session', 'weekly'] as const) {
-    if (announceReset(name, notified, settings.notifyReset, now)) changed = true;
+  // Every window that has a peak on record, model weekly limits included.
+  const names = Object.keys(notified)
+    .filter((k) => k.endsWith(':peak'))
+    .map((k) => k.slice(0, -':peak'.length));
+  for (const name of names) {
+    if (announceReset(name, notified, settings.notifyReset, settings.nearLimitPct, now)) changed = true;
   }
 
   if (changed) await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
@@ -152,8 +171,14 @@ function prune(state: NotifiedState, now: number): NotifiedState {
   return Object.fromEntries(Object.entries(state).filter(([, v]) => now - v.firedAt < 14 * 86_400_000));
 }
 
-export function testNotification(): Promise<NotificationResult> {
-  return show('test', STRINGS.testNotificationTitle, "You'll be notified at 80% and 95% of your limits, and when they reset.");
+/** SPEC Copy: the text names the real threshold. */
+export function testNotificationText(nearLimitPct: number): string {
+  return `You'll be notified at ${alertPctText(nearLimitPct)} of your limits, and when they reset.`;
+}
+
+export async function testNotification(): Promise<NotificationResult> {
+  const settings = await getSettings();
+  return show('test', STRINGS.testNotificationTitle, testNotificationText(settings.nearLimitPct));
 }
 
 /** Clicking a notification brings claude.ai to the front. */

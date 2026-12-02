@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { effectiveWindow } from '../shared/limits';
+import { effectiveWindow, awaitingReset } from '../shared/limits';
+import type { LimitState } from '../shared/limits-state';
 import { familyColor, familyLabel } from '../shared/models';
 import { formatEstimatePct, formatHour, formatNumber, formatPct, formatResetAt, formatResetIn, formatTokens } from '../shared/format';
 import { countTrackedSince, heatLevel, heatmapGrid, type Stats, type WindowTotals } from '../shared/stats';
@@ -79,6 +80,7 @@ export function LimitRow({
 }) {
   const eff = effectiveWindow(win, now);
   const pct = eff?.utilization ?? null;
+  const waiting = awaitingReset(win, now);
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
       <div className="flex items-baseline justify-between gap-2">
@@ -90,7 +92,7 @@ export function LimitRow({
       <MarkedMeter value={pct} marker={marker} />
       <div className="flex items-baseline justify-between gap-2 text-2xs text-ink-3">
         <span className="shrink-0" title={eff?.resetsAt ? formatResetAt(eff.resetsAt) : undefined}>
-          {eff ? formatResetIn(eff.resetsAt, now) : 'Waiting for data'}
+          {eff ? formatResetIn(eff.resetsAt, now) : waiting ? RESET_UPDATING : 'Waiting for data'}
         </span>
         {status ??
           (detail && (
@@ -118,6 +120,8 @@ export function trackedInWindow(events: UsageEvent[], win: LimitWindow | null, l
 
 const SESSION_MS = 5 * 3_600_000;
 const WEEK_MS = 7 * 86_400_000;
+/** A passed reset with no fresh reading yet: never a false 0% (SPEC "Hero: Reset · updating…"). */
+export const RESET_UPDATING = 'Reset · updating…';
 
 /** The panel's headline: session % large, with the reset countdown. */
 export function SessionHero({
@@ -149,7 +153,7 @@ export function SessionHero({
           </div>
         </div>
         <div className="cu-num pb-1 text-right text-xs text-ink-2" title={resetTitle || undefined}>
-          {eff ? formatResetIn(eff.resetsAt, now) : limits ? 'Waiting for data' : 'No usage synced yet'}
+          {eff ? formatResetIn(eff.resetsAt, now) : awaitingReset(limits?.session ?? null, now) ? RESET_UPDATING : limits ? 'Waiting for data' : 'No usage synced yet'}
         </div>
       </div>
       <Meter value={pct} className="h-2" />
@@ -158,7 +162,7 @@ export function SessionHero({
   );
 }
 
-/** Weekly (with the pace marker, when on) and model-specific weekly limits. */
+/** Weekly (with the time-passed marker and the projection, when on) and model-specific weekly limits. */
 export function WeeklyRows({
   limits,
   events,
@@ -190,11 +194,30 @@ export function WeeklyRows({
   );
 }
 
-/** Pace for the weekly bar (features/pace-indicator weeklyPaceRow). */
+/** The weekly bar's "time passed" marker and projection text (from limits-state; until step 5's new rows). */
 export interface WeeklyPace {
   marker: BarMarker;
   chip: ReactNode;
   pace: { used: number; elapsed: number };
+}
+
+export const MARKER_LABEL = 'How much of the week has passed';
+
+/**
+ * Marker + projection for the weekly row, replacing v1.2's pace chip and ±15 bands: "On track for
+ * ~50%", "Runs out Fri ~08:00" (amber: it runs out before the reset) or "Too early to project".
+ * Null when the setting is off or the window position is unknown.
+ */
+export function weeklyRowFrom(weekly: LimitState | undefined, enabled: boolean): WeeklyPace | null {
+  if (!enabled || !weekly || weekly.elapsedFrac === null || weekly.pct === null) return null;
+  const elapsed = weekly.elapsedFrac * 100;
+  return {
+    marker: { at: elapsed, label: `${MARKER_LABEL} (${Math.round(elapsed)}%)` },
+    chip: weekly.text.projection ? (
+      <span className={cx('cu-num shrink-0 text-2xs', weekly.runsOutBeforeReset ? 'text-caution' : 'text-ink-3')}>{weekly.text.projection}</span>
+    ) : null,
+    pace: { used: weekly.pct, elapsed },
+  };
 }
 
 /**
@@ -207,7 +230,9 @@ export function WeeklyCard({ limits, now, pace }: { limits: LimitsSnapshot | nul
   const pct = eff?.utilization ?? null;
   const sentence =
     pct === null
-      ? limits
+      ? awaitingReset(limits?.weekly ?? null, now)
+        ? RESET_UPDATING
+        : limits
         ? 'Waiting for data'
         : 'Open claude.ai to sync your limits'
       : pace

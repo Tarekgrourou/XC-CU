@@ -8,10 +8,16 @@ export interface HealthIssue {
   detail: string;
 }
 
+/** Limits couldn't be read LIMITS_FAILURES_TO_WARN times in a row since the last good read. */
+export function limitsUnreadable(health: SyncHealth): boolean {
+  const { limits } = health;
+  return limits.failures >= LIMITS_FAILURES_TO_WARN && (limits.okAt === null || (limits.failAt ?? 0) > limits.okAt);
+}
+
 /** The single most important problem to show, or null when everything is being read fine. */
 export function healthIssue(health: SyncHealth): HealthIssue | null {
   const { limits, stream } = health;
-  const limitsDown = limits.failures >= LIMITS_FAILURES_TO_WARN && (limits.okAt === null || (limits.failAt ?? 0) > limits.okAt);
+  const limitsDown = limitsUnreadable(health);
 
   if (limitsDown) {
     switch (limits.reason) {

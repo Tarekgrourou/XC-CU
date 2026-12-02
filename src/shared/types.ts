@@ -1,3 +1,5 @@
+import type { ReplyCostSample } from './replyCost';
+
 /** Lowercase model family parsed from the model id (see shared/models.ts) — open-ended, e.g. 'sonnet', 'opus', 'fable'. */
 export type ModelFamily = string;
 
@@ -121,6 +123,8 @@ export interface EventsInfo {
   count: number;
   /** 'storage' while the v4 migration is pending (replies still in `cu.events`) */
   where: 'indexeddb' | 'storage';
+  /** model families with a reply in the last 30 days (the switch suggestion) */
+  recentFamilies?: ModelFamily[];
 }
 
 /** `cu.migration`: state of the settings v4 / IndexedDB v5 migration. */
@@ -170,6 +174,8 @@ export interface StoreState {
   events: UsageEvent[];
   eventsInfo: EventsInfo | null;
   migration: MigrationMarker | null;
+  /** last valid measured reply costs (cu.replyCosts) */
+  replyCosts: ReplyCostSample[];
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];

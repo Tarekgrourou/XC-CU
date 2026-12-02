@@ -2,8 +2,10 @@
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
 import { BADGE_COLORS, KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
-import { usageLevel } from '../shared/display';
-import { effectiveWindow, mergeLimits } from '../shared/limits';
+import { limitsUnreadable } from '../shared/health';
+import { mergeLimits } from '../shared/limits';
+import { computeLimitsState, type Level } from '../shared/limits-state';
+import { addReplyCost, completePairing, startPairing, type PendingReply, type ReplyCostSample } from '../shared/replyCost';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
 import { familyOf } from '../shared/models';
@@ -19,7 +21,7 @@ import type {
 } from '../shared/types';
 import { recordSeenReply } from './diagnostics';
 import { getSnapshot, putSnapshot } from './chatDb';
-import { appendEvent, clearEvents, isRecorded, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
+import { appendEvent, clearEvents, isRecorded, latestEventTs, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
 import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
@@ -89,7 +91,15 @@ async function track(report: CompletionReport) {
   // Each reply once: two tabs on the same chat, or a re-check, report the same message id.
   if (report.messageId && (await isRecorded(report.messageId))) return;
   await recordSeenReply({ ...seen, outcome: 'tracked' });
-  const raw = await chrome.storage.local.get(KEYS.conversations);
+  const raw = await chrome.storage.local.get([KEYS.conversations, KEYS.limits]);
+  // Reply cost: pair this reply with the session reading we had just before it (v1.2 rules).
+  pendingReply = startPairing({
+    pending: pendingReply,
+    startedAt: report.startedAt,
+    finishedAt: report.finishedAt,
+    limits: raw[KEYS.limits] ?? null,
+    previousReplyAt: await latestEventTs().catch(() => null),
+  });
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
   const family = familyOf(report.model);
   const now = report.finishedAt;
@@ -190,6 +200,20 @@ function pruneConversations(convs: Record<string, ConversationMeta>) {
   return Object.fromEntries(list.slice(0, MAX_CONVERSATIONS).map((c) => [c.id, c]));
 }
 
+// ---- reply cost ----------------------------------------------------------------
+// The pending pair lives in this worker's memory, as in v1.2: if the worker sleeps between the
+// reply and the next limits read, that one sample is dropped (HANDOFF §11).
+let pendingReply: PendingReply | null = null;
+
+async function completeReplyCost(limits: LimitsSnapshot) {
+  const { pending, sample } = completePairing(pendingReply, limits);
+  pendingReply = pending;
+  if (!sample) return;
+  const raw = await chrome.storage.local.get(KEYS.replyCosts);
+  const list: ReplyCostSample[] = raw[KEYS.replyCosts] ?? [];
+  await chrome.storage.local.set({ [KEYS.replyCosts]: addReplyCost(list, sample) });
+}
+
 // ---- limits ------------------------------------------------------------------
 
 async function saveLimits(snapshot: LimitsSnapshot) {
@@ -211,28 +235,52 @@ async function saveLimits(snapshot: LimitsSnapshot) {
     [KEYS.limitHistory]: history.length > MAX_LIMIT_SAMPLES ? history.slice(-MAX_LIMIT_SAMPLES) : history,
   });
   if (snapshot.source === 'api') await limitsOk();
+  await completeReplyCost(merged).catch(() => undefined);
   await updateBadge();
   await checkThresholds(merged);
 }
 
 // ---- badge -------------------------------------------------------------------
 
+const BADGE_COLOR: Record<Level | 'unknown', string> = {
+  calm: BADGE_COLORS.neutral,
+  warn: BADGE_COLORS.caution,
+  crit: BADGE_COLORS.danger,
+  reached: BADGE_COLORS.danger,
+  unknown: BADGE_COLORS.neutral,
+};
+
+/** The most urgent limit's % and level (limits-state); "!" when limits can't be read; nothing while a reset waits for its reading. */
 async function updateBadge() {
-  const raw = await chrome.storage.local.get([KEYS.limits]);
+  const raw = await chrome.storage.local.get([KEYS.limits, KEYS.health]);
   const settings = await getSettings();
   const limits: LimitsSnapshot | null = raw[KEYS.limits] ?? null;
-  const session = effectiveWindow(limits?.session ?? null, Date.now());
-  if (!settings.showBadge || !session) {
+  const { badge } = computeLimitsState({
+    limits,
+    now: Date.now(),
+    nearLimitPct: settings.nearLimitPct,
+    unreadable: limitsUnreadable(normalizeHealth(raw[KEYS.health])),
+  });
+  if (!settings.showBadge || !badge) {
     await chrome.action.setBadgeText({ text: '' });
     return;
   }
-  const pct = Math.round(session.utilization);
-  // Same colour meanings as the UI tokens: neutral progress, mustard warning, red critical.
-  const level = usageLevel(pct, settings.nearLimitPct);
-  const color = level === 'danger' ? BADGE_COLORS.danger : level === 'warn' ? BADGE_COLORS.caution : BADGE_COLORS.neutral;
-  await chrome.action.setBadgeBackgroundColor({ color });
+  await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR[badge.level] });
   await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
-  await chrome.action.setBadgeText({ text: `${pct}%` });
+  await chrome.action.setBadgeText({ text: badge.text });
+}
+
+/** A stored reset passed with no reading after it: ask an open claude.ai tab for one (once per reset). */
+let resetReadFor = 0;
+async function readAfterReset(limits: LimitsSnapshot | null, now: number) {
+  if (!limits) return;
+  const passed = [limits.session, limits.weekly, ...limits.modelWeekly]
+    .map((w) => w?.resetsAt ?? 0)
+    .filter((t) => t > limits.fetchedAt && t <= now);
+  const latest = Math.max(0, ...passed);
+  if (!latest || latest === resetReadFor) return;
+  resetReadFor = latest;
+  await refreshFromTabs();
 }
 
 // ---- refresh relay -----------------------------------------------------------
@@ -327,6 +375,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   void serial(async () => {
     const raw = await chrome.storage.local.get(KEYS.limits);
     await checkResets(raw[KEYS.limits] ?? null);
+    await readAfterReset(raw[KEYS.limits] ?? null, Date.now());
   });
 });
 

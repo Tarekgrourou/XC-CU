@@ -143,9 +143,18 @@ export function mergeLimits(prev: LimitsSnapshot | null, next: LimitsSnapshot): 
   };
 }
 
-/** A window whose reset time has passed has rolled over to 0%. */
+/**
+ * The window as last read, or null when there is none — including when its reset time has
+ * passed: the new window's usage is unknown until a fresh reading confirms it, so it is never
+ * reported as 0% (SPEC "Reset handling"; shared/limits-state.ts shows "updating…").
+ */
 export function effectiveWindow<T extends LimitWindow>(win: T | null, now: number): T | null {
   if (!win) return null;
-  if (win.resetsAt !== null && win.resetsAt <= now) return { ...win, utilization: 0, resetsAt: null };
+  if (win.resetsAt !== null && win.resetsAt <= now) return null;
   return win;
+}
+
+/** A stored window whose reset time has passed, waiting for a fresh reading. */
+export function awaitingReset(win: LimitWindow | null, now: number): boolean {
+  return !!win && win.resetsAt !== null && win.resetsAt <= now;
 }

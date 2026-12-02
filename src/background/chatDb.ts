@@ -179,6 +179,18 @@ export async function hasMessageId(messageId: string): Promise<boolean> {
   return q.result > 0;
 }
 
+/** When the newest recorded reply finished, or null with none. */
+export async function latestEventTs(): Promise<number | null> {
+  const tx = (await open()).transaction('events', 'readonly');
+  const q = tx.objectStore('events').index('ts').openCursor(null, 'prev');
+  let ts: number | null = null;
+  q.onsuccess = () => {
+    ts = (q.result?.value as UsageEvent | undefined)?.ts ?? null;
+  };
+  await txDone(tx);
+  return ts;
+}
+
 export async function countEvents(): Promise<number> {
   const tx = (await open()).transaction('events', 'readonly');
   const q = tx.objectStore('events').count();

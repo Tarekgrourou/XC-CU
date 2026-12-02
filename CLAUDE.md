@@ -22,6 +22,7 @@ A Chrome MV3 extension that adds usage and conversation tools to claude.ai. Reac
 | Display settings: per-surface controls, pill mode, near-limit threshold (pure, tested) / the section | `src/shared/display.ts`, pill decision `content/placement.ts pillMode` / `src/ui/DisplaySettings.tsx` (top of `SettingsView`) |
 | Popup, options, shared settings | `src/popup/`, `src/options/`, `src/ui/SettingsView.tsx` |
 | Design tokens (colours, radii, type) | `src/styles/tokens.css` → `tailwind.config.js` |
+| Limit logic (pure, tested): per-limit level, projection (gated at 10% of the window), urgency order and hero, head sentence, badge, limit action, notification thresholds, forced read after a reset / reply cost (v1.2 pairing, last + median of 10, `cu.replyCosts`) | `src/shared/limits-state.ts` / `src/shared/replyCost.ts`; UI hook `ui/hooks.ts useLimitsState`. `effectiveWindow` (`shared/limits.ts`) is null after a reset — never 0% |
 | Token estimation (chars → tokens, by script) | `src/shared/estimate.ts` — the only place; ratios in `CHARS_PER_TOKEN` |
 | Model parsing, family colours, context windows | `src/shared/models.ts` (`parseModel`, `CONTEXT_WINDOWS`, `DEFAULT_CONTEXT_WINDOW`) |
 | Routes and conversation-scoped async results | `src/shared/scope.ts` (`parseRoute`, `guardScope`); live route in `content/conversation.ts` |

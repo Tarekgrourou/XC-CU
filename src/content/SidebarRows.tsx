@@ -8,13 +8,13 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { STRINGS } from '../shared/brand';
-import { nearLimit, usageLevel } from '../shared/display';
 import { healthIssue } from '../shared/health';
-import { useNow, useStore } from '../ui/hooks';
+import { useLimitsState, useNow, useStore } from '../ui/hooks';
 import { PulseIcon } from '../ui/Icons';
 import { cx } from '../ui/primitives';
 import { bus } from './bus';
-import { displaySessionPct } from './debug';
+import { debugSessionPct } from './debug';
+import type { Level } from '../shared/limits-state';
 import { useClaudeDark } from './useClaudeDark';
 
 function useCompact(host: HTMLElement): boolean {
@@ -52,10 +52,9 @@ const iconBox: CSSProperties = {
   height: 'var(--cu-sb-icon-size, 16px)',
 };
 
-/** Clay chip (brand) while usage is fine; mustard from the near-limit threshold, red from 95%. */
-function chipTone(pct: number): string {
-  const level = usageLevel(pct, nearLimit());
-  if (level === 'danger') return 'bg-danger/15 text-danger';
+/** Clay chip (brand) while the most urgent limit is calm; mustard when it needs attention, red from 95%. */
+function chipTone(level: Level): string {
+  if (level === 'crit' || level === 'reached') return 'bg-danger/15 text-danger';
   if (level === 'warn') return 'bg-caution/15 text-caution';
   return 'bg-accent/15 text-accent';
 }
@@ -64,9 +63,8 @@ function chipTone(pct: number): string {
  * The status dot appears only when it means something: mustard for a warning (needs attention,
  * ≥ the near-limit threshold), red when critical (≥ 95%), a neutral pulse while Claude replies. Otherwise no dot.
  */
-function dotTone(pct: number | null, warn: boolean, streaming: boolean): string | null {
-  const level = pct === null ? 'ok' : usageLevel(pct, nearLimit());
-  if (level === 'danger') return 'bg-danger';
+function dotTone(level: Level, warn: boolean, streaming: boolean): string | null {
+  if (level === 'crit' || level === 'reached') return 'bg-danger';
   if (warn || level === 'warn') return 'bg-caution';
   if (streaming) return 'bg-ink-3';
   return null;
@@ -75,23 +73,26 @@ function dotTone(pct: number | null, warn: boolean, streaming: boolean): string 
 export function SidebarRows({ host }: { host: HTMLElement }) {
   const state = useStore();
   const now = useNow(15_000);
+  // The chip is the most urgent limit (limits-state hero), like the badge and the pill.
+  const limitsState = useLimitsState(state, now, { sessionOverride: debugSessionPct() });
   const dark = useClaudeDark(state?.settings.theme);
   const compact = useCompact(host);
   const streaming = useStreaming();
   if (!state || !state.settings.showSidebarItem) return null;
 
-  const session = displaySessionPct(state.limits, now);
-  const pct = session === null ? null : Math.round(session);
+  const hero = limitsState?.hero ?? null;
+  const pct = hero?.pct == null ? null : Math.round(hero.pct);
+  const level: Level = hero?.level ?? 'calm';
   const issue = healthIssue(state.health);
   const warn = issue?.level === 'warn';
   const status = [
-    pct !== null ? `session ${pct}% used` : 'no limits synced yet',
+    pct !== null ? `${hero!.name.toLowerCase()} ${pct}% used` : hero?.justReset ? `${hero.name.toLowerCase()} reset, updating` : 'no limits synced yet',
     streaming ? 'Claude is replying' : null,
     warn ? issue!.title : null,
   ]
     .filter(Boolean)
     .join(' · ');
-  const tone = dotTone(pct, warn, streaming);
+  const tone = dotTone(level, warn, streaming);
   const dot = (extra?: string) =>
     tone && <span className={cx('block h-1.5 w-1.5 shrink-0 rounded-full', tone, streaming && 'motion-safe:animate-cu-pulse', extra)} aria-hidden="true" />;
   const title = `${STRINGS.sidebarRowTitle(status)} — open the panel`;
@@ -118,7 +119,7 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
             <span className="flex-1" aria-hidden="true" />
             <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
               {pct !== null && (
-                <span data-cu-chip="" className={cx('cu-num rounded-full px-1.5 py-px text-2xs font-medium', chipTone(pct))}>
+                <span data-cu-chip="" className={cx('cu-num rounded-full px-1.5 py-px text-2xs font-medium', chipTone(level))}>
                   {pct}%
                 </span>
               )}

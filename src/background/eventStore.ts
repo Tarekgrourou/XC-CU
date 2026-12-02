@@ -17,6 +17,7 @@
  * read from there. */
 
 import { DAY, KEYS, LEGACY_V3_KEYS, MAX_EVENTS, PRUNE_BATCH, RETENTION_DAYS } from '../shared/constants';
+import { familyOf } from '../shared/models';
 import { copyVerdict, migrationAction, nextMarker, planEventCopy, type EventCopyPlan } from '../shared/migration';
 import { normalizeSettings } from '../shared/storage';
 import type { EventsInfo, EventsQuery, MigrationMarker, UsageEvent } from '../shared/types';
@@ -98,6 +99,15 @@ export async function queryEvents(query: EventsQuery): Promise<UsageEvent[]> {
   return (await inDb()) ? mergeEvents(await db.queryEvents(query), legacy) : legacy;
 }
 
+/** When the newest recorded reply finished (reply-cost pairing: "a reply finished after the reading"). */
+export async function latestEventTs(): Promise<number | null> {
+  const legacy = (await legacyEvents()) ?? [];
+  const fromLegacy = legacy.length ? legacy[legacy.length - 1].ts : null;
+  const fromDb = (await inDb()) ? await db.latestEventTs() : null;
+  if (fromLegacy === null) return fromDb;
+  return fromDb === null ? fromLegacy : Math.max(fromDb, fromLegacy);
+}
+
 /** After "Clear tracked data" (cu.events is removed by clearUsageData). */
 export async function clearEvents(): Promise<void> {
   await ready;
@@ -112,7 +122,10 @@ export async function publishEventsInfo(): Promise<void> {
   const where = (await inDb()) ? 'indexeddb' : 'storage';
   const legacy = (await legacyEvents()) ?? [];
   const count = where === 'indexeddb' ? await db.countEvents() : legacy.length;
+  // Families with a reply in the last 30 days, for the "Switch to {model}" rule.
+  const recent = await queryEvents({ since: Date.now() - 30 * DAY });
+  const recentFamilies = [...new Set(recent.map((e) => familyOf(e.model)))];
   rev = Math.max(rev + 1, Date.now());
-  const info: EventsInfo = { rev, count, where };
+  const info: EventsInfo = { rev, count, where, recentFamilies };
   await chrome.storage.local.set({ [KEYS.eventsInfo]: info });
 }

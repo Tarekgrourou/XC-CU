@@ -9,6 +9,8 @@ export const KEYS = {
   eventsInfo: 'cu.eventsInfo',
   /** MigrationMarker of the v4 migration */
   migration: 'cu.migration',
+  /** ReplyCostSample[]: the last valid measured reply costs (shared/replyCost.ts) */
+  replyCosts: 'cu.replyCosts',
   conversations: 'cu.conversations',
   limits: 'cu.limits',
   limitHistory: 'cu.limitHistory',
@@ -63,10 +65,7 @@ export const DEFAULT_HEALTH: SyncHealth = {
 export const LIMITS_FAILURES_TO_WARN = 3;
 export const STREAM_FAILURES_TO_WARN = 2;
 
-/** Limit notifications fire once per window at each of these. */
-export const NOTIFY_THRESHOLDS = [80, 95] as const;
-/** A reset is announced only if the window had reached this. */
-export const NOTIFY_RESET_FROM = 80;
+/* Notification thresholds: shared/limits-state.ts notifyThresholds (near-limit setting, 95, 100). */
 
 /* Context windows per model live in shared/models.ts (CONTEXT_WINDOWS / DEFAULT_CONTEXT_WINDOW). */
 

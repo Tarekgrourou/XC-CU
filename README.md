@@ -101,7 +101,6 @@ src/features/                 one folder per toggleable feature
   registry.ts                 isOn()
   context-meter/              pressure.ts (levels), ContextHealthCard, useChatCost
   compression/                snapshot.ts (local draft, prompt, reply detection, new-chat estimate), capture.ts, ContinueDialog
-  pace-indicator/             pace.ts, PaceCard (PaceLabel, weeklyPaceRow: the weekly bar marker)
   features.test.ts, fixtures.ts
 src/content/                  index.tsx (boot, relay), Widget.tsx, SidebarRows.tsx, transcriptCache, conversation, usageSync, claudeDom, bus
 src/background/               index.ts, chatDb.ts (IndexedDB), notify.ts

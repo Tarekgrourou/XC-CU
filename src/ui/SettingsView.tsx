@@ -8,6 +8,7 @@ import { prettyModel } from '../shared/models';
 import { KEYS } from '../shared/constants';
 import { EMPTY_DIAGNOSTICS, modelLimitsLine, type Diagnostics, type NotificationResult, type SeenReply } from '../shared/diagnostics';
 import { formatAgo } from '../shared/format';
+import { alertPctText } from '../shared/limits-state';
 import { exportCsv, exportJson } from '../shared/export';
 import { sendToBackground } from '../shared/messaging';
 import { updateSettings } from '../shared/storage';
@@ -119,14 +120,14 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
         />
         <Toggle
           label="Weekly pace"
-          hint={"A “today” marker on the weekly bar: ahead, on or under pace"}
+          hint={"A “today” marker and the run-out projection on the weekly bar"}
           checked={feature('paceIndicator')}
           onChange={(v) => setFeature('paceIndicator', v)}
         />
       </Group>
 
       <Group title="Notifications">
-        <Toggle label="Limit alerts" hint="A notification at 80% and 95% of a limit" checked={s.notifyLimits} onChange={(v) => set({ notifyLimits: v })} />
+        <Toggle label="Limit alerts" hint={`A notification at ${alertPctText(s.nearLimitPct)} of a limit, and when it's reached`} checked={s.notifyLimits} onChange={(v) => set({ notifyLimits: v })} />
         <Toggle label="Reset alerts" hint="A notification when a limit you ran high on resets" checked={s.notifyReset} onChange={(v) => set({ notifyReset: v })} />
         <button
           type="button"

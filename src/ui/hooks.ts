@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeStats, type Stats } from '../shared/stats';
 import { DAY, PANEL_EVENT_DAYS } from '../shared/constants';
 import { fetchEvents, FIELD_BY_KEY, normalizeHealth, normalizeSettings, normalizeUi, readStore } from '../shared/storage';
+import { limitsUnreadable } from '../shared/health';
+import { computeLimitsState, type LimitsState, type LimitsStateInput } from '../shared/limits-state';
 import type { EventsQuery, StoreState, ThemePref } from '../shared/types';
 
 function normalize(field: keyof StoreState, value: unknown): StoreState[keyof StoreState] {
   switch (field) {
     case 'events':
     case 'limitHistory':
+    case 'replyCosts':
       return (value as never[]) ?? [];
     case 'conversations':
       return (value as StoreState['conversations']) ?? {};
@@ -123,6 +126,31 @@ export function useStore(scope: EventsScope = null): StoreState | null {
   }, [hasState, key, rev]);
 
   return state;
+}
+
+/** What the limits mean now (shared/limits-state.ts): urgency, hero, levels, strings, reply cost. */
+export function useLimitsState(
+  state: StoreState | null,
+  now: number,
+  extra: Pick<LimitsStateInput, 'sessionOverride' | 'activeModel'> = {},
+): LimitsState | null {
+  const { sessionOverride = null, activeModel = null } = extra;
+  return useMemo(
+    () =>
+      state
+        ? computeLimitsState({
+            limits: state.limits,
+            now,
+            nearLimitPct: state.settings.nearLimitPct,
+            recentFamilies: state.eventsInfo?.recentFamilies,
+            replyCosts: state.replyCosts,
+            unreadable: limitsUnreadable(state.health),
+            sessionOverride,
+            activeModel,
+          })
+        : null,
+    [state, now, sessionOverride, activeModel],
+  );
 }
 
 /** Current time, re-rendered every `intervalMs` (drives countdowns). */

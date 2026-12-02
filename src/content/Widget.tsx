@@ -11,24 +11,24 @@ import {
 import { ContinueDialog } from '../features/compression/ContinueDialog';
 import { ContextHealthCard, NoChatContextCard } from '../features/context-meter/ContextHealthCard';
 import { useChatCost, useRoute, type ChatCost } from '../features/context-meter/useChatCost';
-import { weeklyPaceRow } from '../features/pace-indicator/PaceCard';
 import { isOn } from '../features/registry';
 import { BRAND, STRINGS } from '../shared/brand';
 import { DEFAULT_POSITION, DEFAULT_UI } from '../shared/constants';
 import { formatAgo, formatDuration } from '../shared/format';
 import { healthIssue, type HealthIssue } from '../shared/health';
 import type { Route } from '../shared/scope';
-import { effectiveWindow } from '../shared/limits';
 import { updateUi } from '../shared/storage';
+import { limitsDebugLine, type LimitsState } from '../shared/limits-state';
 import { storageDebugLines } from '../shared/migration';
+import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
 import type { EventsInfo, FeatureId, MigrationMarker, StoreState, UiState, WidgetPosition } from '../shared/types';
-import { useNow, useStore } from '../ui/hooks';
+import { useLimitsState, useNow, useStore } from '../ui/hooks';
 import { ChevronDownIcon, CompressIcon, GaugeIcon, LockIcon, RefreshIcon } from '../ui/Icons';
 import { buttonSecondary, cx, IconButton, meterTone } from '../ui/primitives';
-import { HealthBanner, SessionHero, WeeklyRows } from '../ui/usage';
+import { HealthBanner, SessionHero, WeeklyRows, weeklyRowFrom } from '../ui/usage';
 import { bus } from './bus';
 import { claudeFont, watchRightPanel, watchSidebarState, type SidebarInfo } from './claudeDom';
-import { displaySessionPct } from './debug';
+import { debugSessionPct } from './debug';
 import { pillMode } from './placement';
 import { useClaudeDark } from './useClaudeDark';
 import { useTranscript } from './transcriptCache';
@@ -110,6 +110,9 @@ export function Widget() {
   // "Continue in new chat" is always available on a chat (settings v4 has no toggle for it).
   const transcript = useTranscript(conversationId, true);
   const chatCost = useChatCost(state, conversationId, transcript?.model ?? null);
+  // The most urgent limit (limits-state): the pill's number, time and near-limit mode follow it.
+  const activeModel = conversationId ? (transcript?.model ?? state?.conversations[conversationId]?.model ?? null) : null;
+  const limitsState = useLimitsState(state, now, { sessionOverride: debugSessionPct(), activeModel });
 
   // UI state is local while interacting and persisted on change.
   const [ui, setUi] = useState<UiState | null>(null);
@@ -171,10 +174,18 @@ export function Widget() {
   });
 
   if (!state || !ui || !settings) return null;
-  const sessionPct = displaySessionPct(state.limits, now);
+  const hero = limitsState?.hero ?? null;
+  const heroPct = hero?.pct ?? null;
   const rowAttached = settings.showSidebarItem && sidebar.rowAttached;
   // Display → Floating pill: Always / Only near the limit / On hover / Off (content/placement.ts).
-  const mode = pillMode({ mode: settings.pillMode, sessionPct, nearLimitPct: settings.nearLimitPct, sidebar: sidebar.state, rowAttached });
+  const mode = pillMode({
+    mode: settings.pillMode,
+    sessionPct: heroPct,
+    alert: hero !== null && hero.level !== 'calm',
+    nearLimitPct: settings.nearLimitPct,
+    sidebar: sidebar.state,
+    rowAttached,
+  });
   // A side panel that leaves no room to its left hides the pill rather than covering the panel.
   const noRoom = panelOffset > window.innerWidth - 120;
   const pillOn = mode !== 'hidden' && !noRoom;
@@ -235,6 +246,7 @@ export function Widget() {
       issue={issue}
       surfaceStatuses={surfaceStatuses}
       sidebarDebug={sidebar.debug}
+      limitsState={limitsState}
       chat={chat}
       on={on}
       onCollapse={() => {
@@ -251,9 +263,9 @@ export function Widget() {
   const box: ReactNode = !panelOpen ? (
       pillOn ? (
         <Pill
-          state={state}
           now={now}
-          sessionPct={sessionPct}
+          sessionPct={heroPct}
+          resetsAt={hero?.resetsAt ?? null}
           variant={mode === 'ring' ? 'ring' : 'pill'}
           warn={issue?.level === 'warn'}
           onPointerDown={startDrag}
@@ -345,17 +357,18 @@ const PILL_AUTO_HIDE_MS = 3_000;
  * then shrinks to a more visible ring. Transitions run only when motion is allowed (`motion-safe:`).
  */
 function Pill({
-  state,
   now,
   sessionPct,
+  resetsAt,
   variant,
   warn,
   onPointerDown,
   onClick,
 }: {
-  state: StoreState;
   now: number;
+  /** the most urgent limit's % and reset (limits-state hero) */
   sessionPct: number | null;
+  resetsAt: number | null;
   variant: 'ring' | 'pill';
   warn: boolean;
   onPointerDown: (e: ReactPointerEvent) => void;
@@ -380,8 +393,7 @@ function Pill({
     hideLater();
   }, [variant]);
   const open = revealed;
-  const session = effectiveWindow(state.limits?.session ?? null, now);
-  const left = session?.resetsAt ? session.resetsAt - now : null;
+  const left = resetsAt ? resetsAt - now : null;
   const pct = sessionPct === null ? null : Math.round(sessionPct);
   return (
     <button
@@ -448,6 +460,8 @@ interface PanelProps {
   surfaceStatuses: SurfaceStatus[];
   /** how the sidebar row was placed (anchor lookup, nav width, expanded/rail, row vs anchor rect) */
   sidebarDebug: string;
+  /** the computed limits state (the same one the pill and badge follow) */
+  limitsState: LimitsState | null;
   chat: ChatContext;
   on: (id: FeatureId) => boolean;
   onCollapse: () => void;
@@ -459,7 +473,7 @@ interface PanelProps {
 }
 
 function Panel(props: PanelProps) {
-  const { state, now, issue, on, onCollapse, onDragStart, maxHeight } = props;
+  const { state, now, issue, on, onCollapse, onDragStart, maxHeight, limitsState } = props;
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -473,7 +487,8 @@ function Panel(props: PanelProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onCollapse]);
 
-  const pace = weeklyPaceRow(state.limits?.weekly ?? null, now, on('paceIndicator'));
+  const pace = weeklyRowFrom(limitsState?.limits.find((l) => l.key === 'weekly'), on('paceIndicator'));
+  const replyCost = on('replyCost') ? limitsState?.replyCost : null;
 
   return (
     <div
@@ -503,7 +518,18 @@ function Panel(props: PanelProps) {
         {issue && <HealthBanner issue={issue} />}
 
         {/* 1 — session */}
-        <SessionHero limits={state.limits} events={state.events} now={now} />
+        <SessionHero
+          limits={state.limits}
+          events={state.events}
+          now={now}
+          footer={
+            replyCost && (
+              <p className="cu-num cursor-help text-2xs text-ink-3" title={REPLY_COST_TOOLTIP}>
+                {replyCost.text}
+              </p>
+            )
+          }
+        />
 
         {/* 2 — this chat's context and its one action */}
         <ContextSection {...props} />
@@ -514,7 +540,13 @@ function Panel(props: PanelProps) {
         </section>
 
         {state.settings.showDebug && (
-          <SurfaceDebug statuses={props.surfaceStatuses} sidebarDebug={props.sidebarDebug} migration={state.migration} eventsInfo={state.eventsInfo} />
+          <SurfaceDebug
+            statuses={props.surfaceStatuses}
+            sidebarDebug={props.sidebarDebug}
+            limitsLine={limitsState ? limitsDebugLine(limitsState) : 'Limits state: no limits synced yet'}
+            migration={state.migration}
+            eventsInfo={state.eventsInfo}
+          />
         )}
       </div>
 
@@ -571,11 +603,13 @@ const STATE_LABEL: Record<SurfaceStatus['state'], string> = {
 function SurfaceDebug({
   statuses,
   sidebarDebug,
+  limitsLine,
   migration,
   eventsInfo,
 }: {
   statuses: SurfaceStatus[];
   sidebarDebug: string;
+  limitsLine: string;
   migration: MigrationMarker | null;
   eventsInfo: EventsInfo | null;
 }) {
@@ -602,6 +636,9 @@ function SurfaceDebug({
           Sidebar row: {sidebarDebug}
         </p>
       )}
+      <p className="cu-num break-words text-ink-3" aria-label="Computed limits state">
+        {limitsLine}
+      </p>
       {storageDebugLines(migration, eventsInfo).map((line) => (
         <p key={line} className="cu-num break-words text-ink-3">
           {line}

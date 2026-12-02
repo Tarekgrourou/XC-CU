@@ -13,10 +13,7 @@ import {
 } from './compression/snapshot';
 import { contextPressure, continueIsPrimary, levelFor, PRESSURE_COPY } from './context-meter/pressure';
 import { conversationJson, inventoryTranscript } from './fixtures';
-import { weeklyPace, WEEK_MS } from './pace-indicator/pace';
 
-const DAY = 86_400_000;
-const NOW = Date.UTC(2026, 8, 29, 12);
 
 describe('context pressure', () => {
   it('maps percentages to Light / Growing / Heavy / Near limit at the spec boundaries', () => {
@@ -42,25 +39,6 @@ describe('context pressure', () => {
   it('never uses the retired status names', () => {
     const labels = Object.values(PRESSURE_COPY).flatMap((c) => [c.label, c.recommendation ?? '']).join(' ');
     for (const old of ['Monitor', 'Compress soon', 'Critical', 'Context getting large', 'Context healthy']) expect(labels).not.toContain(old);
-  });
-});
-
-describe('weekly pace', () => {
-  const at = (used: number, elapsedPct: number) =>
-    weeklyPace({ utilization: used, resetsAt: NOW + WEEK_MS * (1 - elapsedPct / 100) }, NOW);
-
-  it('72% used with 40% of the week gone is ahead of pace', () => {
-    const p = at(72, 40)!;
-    expect(p.status).toBe('ahead');
-    expect(Math.round(p.elapsed)).toBe(40);
-    expect(p.runsOutInMs).not.toBeNull();
-  });
-  it('35% used with 45% gone is on pace', () => expect(at(35, 45)!.status).toBe('on'));
-  it('10% used with 60% gone is under pace', () => expect(at(10, 60)!.status).toBe('under'));
-  it('exactly +15 points is still on pace', () => expect(at(55, 40)!.status).toBe('on'));
-  it('is unknown without a reset time', () => expect(weeklyPace({ utilization: 50, resetsAt: null }, NOW)).toBeNull());
-  it('treats a passed reset as a new week at 0%', () => {
-    expect(weeklyPace({ utilization: 90, resetsAt: NOW - DAY }, NOW)).toBeNull();
   });
 });
 

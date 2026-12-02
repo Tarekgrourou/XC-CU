@@ -4,8 +4,9 @@
 
 import { KEYS, POLL_INTERVAL_MS } from '../shared/constants';
 import { parseUsageApi } from '../shared/limits';
+import { nextResetReadAt } from '../shared/limits-state';
 import { extensionAlive, sendToBackground } from '../shared/messaging';
-import type { LimitsFailure } from '../shared/types';
+import type { LimitsFailure, LimitsSnapshot } from '../shared/types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -117,4 +118,30 @@ export function startPolling() {
     tick();
   }, POLL_INTERVAL_MS);
   document.addEventListener('visibilitychange', tick);
+  watchResets();
+}
+
+let resetTimer = 0;
+
+/** One forced read ~2 s after each reset passes (limits-state nextResetReadAt), so a reset shows
+ * "updating…" only briefly instead of until the next poll. Rescheduled whenever limits change. */
+function scheduleResetRead(limits: LimitsSnapshot | null) {
+  window.clearTimeout(resetTimer);
+  const at = nextResetReadAt(limits, Date.now());
+  if (at === null) return;
+  // setTimeout caps at ~24.8 days; a week-away reset re-arms after the next limits read anyway.
+  const delay = Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1);
+  resetTimer = window.setTimeout(() => {
+    if (extensionAlive()) void refreshLimits(true);
+  }, delay);
+}
+
+function watchResets() {
+  void chrome.storage.local
+    .get(KEYS.limits)
+    .then((raw) => scheduleResetRead(raw[KEYS.limits] ?? null))
+    .catch(() => undefined);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && KEYS.limits in changes) scheduleResetRead(changes[KEYS.limits].newValue ?? null);
+  });
 }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { weeklyPaceRow } from '../features/pace-indicator/PaceCard';
 import { isOn } from '../features/registry';
 import { DAY } from '../shared/constants';
 import { formatAgo, formatCompact, formatDay, formatNumber, formatTokens } from '../shared/format';
@@ -10,12 +9,12 @@ import { familyLabel, familyOf, prettyModel } from '../shared/models';
 import { dailySeries, familiesIn, limitHitsSince, startOfMonth, tokensSince, type Stats } from '../shared/stats';
 import type { StoreState } from '../shared/types';
 import { Donut, LineChart, StackedBars } from '../ui/charts';
-import { useDocumentTheme, useNow, useStats, useStore } from '../ui/hooks';
+import { useDocumentTheme, useLimitsState, useNow, useStats, useStore } from '../ui/hooks';
 import { ChevronLeftIcon, ExternalIcon, GaugeIcon, LockIcon, RefreshIcon, SettingsIcon } from '../ui/Icons';
 import { Card, cx, IconButton, Legend, SectionLabel, Segmented, Swatch } from '../ui/primitives';
 import { SettingsView } from '../ui/SettingsView';
 import { BRAND, STRINGS } from '../shared/brand';
-import { Empty, HealthBanner, Heatmap, HourBars, ModelList, SessionHero, StatGrid, TokenLine, WeeklyCard } from '../ui/usage';
+import { Empty, HealthBanner, Heatmap, HourBars, ModelList, SessionHero, StatGrid, TokenLine, WeeklyCard, weeklyRowFrom } from '../ui/usage';
 import { withDebugOverrides } from './debug';
 
 type Tab = 'overview' | 'history' | 'models';
@@ -148,6 +147,7 @@ export function App() {
 function Overview({ state, stats, now }: { state: StoreState; stats: Stats; now: number }) {
   const issue = healthIssue(state.health) ?? modelLimitIssue(state.limits);
   const weekly = effectiveWindow(state.limits?.weekly ?? null, now);
+  const limitsState = useLimitsState(state, now);
   // "This week" follows Claude's weekly window when its reset time is known; else the last 7 days.
   const weekStart = weekly?.resetsAt ? weekly.resetsAt - 7 * DAY : null;
   const week = useMemo(
@@ -164,7 +164,7 @@ function Overview({ state, stats, now }: { state: StoreState; stats: Stats; now:
         <WeeklyCard
           limits={state.limits}
           now={now}
-          pace={weeklyPaceRow(state.limits?.weekly ?? null, now, isOn(state.settings, 'paceIndicator'))}
+          pace={weeklyRowFrom(limitsState?.limits.find((l) => l.key === 'weekly'), isOn(state.settings, 'paceIndicator'))}
         />
       </Card>
       <Card>
