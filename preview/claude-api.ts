@@ -89,15 +89,11 @@ const store = new Map<string, Conv>([
     conv(uid(8), 'Q3 pricing strategy', [['Plan our Q3 pricing strategy and positioning against competitors.', 'A pricing strategy with three tiers and clear positioning.']], 12),
     conv(uid(9), 'Remote work blog post draft', [['Draft a blog post about remote work; rewrite the intro in a friendlier tone.', 'Here is a draft blog article with a friendlier tone.']], 15),
     conv(uid(10), 'Kyoto trip itinerary', [['Plan a 5 day itinerary schedule for Kyoto with a timeline.', 'Day 1: Fushimi Inari. Day 2: Arashiyama…']], 20),
-    // claude.ai's own placeholder names. The first has no messages at all (stays unreadable); the
-    // second is listed without a summary but its transcript reads fine (a Re-index retry fixes it).
+    // claude.ai's own placeholder names: the first has no messages at all, the second does.
     conv(uid(11), 'Incomplete conversation', [], 22),
     conv(uid(12), 'Incomplete message', [['Plan the Kyoto itinerary timeline for day 3 and the Kyoto temple schedule.', 'Kyoto day 3: temples in the morning, itinerary timeline below.']], 23),
   ].map((c) => [c.uuid, c] as [string, Conv]),
 ]);
-
-/** claude.ai lists most chats with a short summary; placeholder-named ones here have none. */
-const summaryOf = (c: Conv) => (c.name.startsWith('Incomplete') ? null : c.chat_messages.find((m) => m.sender === 'human')?.text.slice(0, 200) ?? null);
 
 const snapshotReply = `${SNAPSHOT_HEADING}
 
@@ -262,11 +258,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       seven_day_opus: { utilization: 31, resets_at: nowIso(Math.round(0.6 * 7 * 86_400_000)) },
     });
   }
-  if (p === `/api/organizations/${ORG}/chat_conversations`) {
-    return json(
-      [...store.values()].map((c) => ({ uuid: c.uuid, name: c.name, summary: summaryOf(c), created_at: c.created_at, updated_at: c.updated_at, project: c.project ?? null })),
-    );
-  }
   if (p === `${RPC}StreamTimeline`) {
     const conv = uuidsIn(await bodyBytes(input, init))[0];
     return conv ? openTimeline(conv) : new Response(null, { status: 400 });
@@ -287,9 +278,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const prompt = JSON.parse(String(init?.body ?? '{}')).prompt ?? '';
     const reply = String(prompt).includes(SNAPSHOT_HEADING)
       ? snapshotReply
-      : String(prompt).includes('organize request')
-        ? organizeReply(String(prompt))
-        : `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
+      : `Here is a thoughtful answer about ${c.name.toLowerCase()}. ${para('follow-up', 4)}`;
     const last = c.chat_messages[c.chat_messages.length - 1]?.uuid ?? 'root';
     const h: Msg = { uuid: `msg-${++seq}`, parent_message_uuid: last, sender: 'human', text: prompt, created_at: nowIso() };
     c.chat_messages.push(h, { uuid: `msg-${++seq}`, parent_message_uuid: h.uuid, sender: 'assistant', text: reply, created_at: nowIso(), stop_reason: 'end_turn' });
@@ -308,28 +297,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return original(input, init);
 };
-
-/**
- * Claude's answer to an "Organize with Claude" request: one JSON block grouping the listed chats
- * by the first word of their title. Add "invalid" to the request before sending to get a reply
- * the extension must reject (a comment inside the JSON).
- */
-function organizeReply(prompt: string): string {
-  const items = prompt
-    .split('\n')
-    .filter((l) => l.startsWith('{"id"'))
-    .map((l) => JSON.parse(l) as { id: string; title: string; project?: string });
-  const word = (t: string) => (t.split(/\s+/)[0] ?? 'Misc').replace(/[^A-Za-z]/g, '') || 'Misc';
-  const rows = items.map((i) => ({
-    id: i.id,
-    collection: i.project ? '' : word(i.title),
-    tags: i.title.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 4).slice(0, 2),
-  }));
-  const body = JSON.stringify(rows, null, 2);
-  const block = prompt.includes('invalid') ? body.replace('[', '[ // grouped by title') : body;
-  const fence = '`'.repeat(3);
-  return `Here are my suggestions:\n\n${fence}json\n${block}\n${fence}\n\nLet me know if you want changes.`;
-}
 
 /** "Sends" whatever is in the harness composer to the open chat, like pressing Send on claude.ai. */
 export async function sendFromComposer() {

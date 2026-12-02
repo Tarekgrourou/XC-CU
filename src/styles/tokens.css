@@ -6,7 +6,6 @@
 .cu-root {
   --cu-surface: 255 255 255;
   --cu-surface-2: 250 249 245; /* #FAF9F5 page ivory */
-  --cu-sunken: 240 238 230;
   --cu-ink: 20 20 19; /* #141413 */
   --cu-ink-2: 61 61 58; /* #3D3D3A */
   --cu-ink-3: 115 114 108; /* #73726C */
@@ -15,7 +14,6 @@
   --cu-accent: 201 100 66; /* #C96442 clay */
   --cu-danger: 176 36 58; /* #B0243A */
   /* Status (context pressure, pace) — always paired with an icon and a label. */
-  --cu-good: 63 128 80; /* #3F8050 */
   --cu-caution: 168 127 18; /* #A87F12 */
   --cu-opus: 201 100 66; /* #C96442 */
   --cu-sonnet: 63 127 191; /* #3F7FBF */
@@ -32,7 +30,6 @@
 .cu-root.cu-dark {
   --cu-surface: 48 48 46; /* #30302E */
   --cu-surface-2: 38 38 36; /* #262624 */
-  --cu-sunken: 31 30 29;
   --cu-ink: 250 249 245;
   --cu-ink-2: 194 192 182;
   --cu-ink-3: 156 154 146;
@@ -40,7 +37,6 @@
   --cu-meter: 222 220 209;
   --cu-accent: 217 119 87; /* #D97757 */
   --cu-danger: 232 80 106; /* #E8506A */
-  --cu-good: 98 168 114; /* #62A872 */
   --cu-caution: 201 154 46; /* #C99A2E */
   --cu-opus: 212 112 79; /* #D4704F */
   --cu-sonnet: 92 143 207; /* #5C8FCF */

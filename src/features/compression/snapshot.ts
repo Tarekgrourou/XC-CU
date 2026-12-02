@@ -3,10 +3,9 @@
 
 import { STRINGS } from '../../shared/brand';
 import type { Transcript, TranscriptMessage } from '../../shared/transcript';
+import { estimateTokens } from '../../shared/estimate';
 import { formatTokens } from '../../shared/format';
-import { UNSORTED } from '../tagging/tagger';
-import { normalizeSentence, sentences, tokenize, truncate } from '../tagging/text';
-import type { DraftSelection } from './include';
+import { normalizeSentence, sentences, truncate } from '../../shared/text';
 
 export const SNAPSHOT_HEADING = '# Conversation Memory Snapshot';
 
@@ -22,10 +21,7 @@ export const SNAPSHOT_SECTIONS = [
 
 // ---- prompt for Claude -------------------------------------------------------------
 
-export function snapshotPrompt(opts: { skipHints?: string[] } = {}): string {
-  const skip = opts.skipHints?.length
-    ? `\nYou can leave out these parts of our conversation, they're no longer relevant: ${opts.skipHints.join('; ')}.\n`
-    : '';
+export function snapshotPrompt(): string {
   return [
     'Please create a Conversation Memory Snapshot of our conversation so far, so I can continue it in a new chat without losing context.',
     '',
@@ -36,7 +32,7 @@ export function snapshotPrompt(opts: { skipHints?: string[] } = {}): string {
     ...SNAPSHOT_SECTIONS.map((s) => `## ${s}`),
     '',
     'Be specific but concise. Keep exact names, numbers, file names, code identifiers and constraints. Record decisions as decided, not as options. Omit small talk.',
-    skip,
+    '',
     'Under "Next Recommended Prompt", write the exact message I should send to start the new chat.',
   ].join('\n');
 }
@@ -141,19 +137,12 @@ function bullets(items: string[]): string {
 }
 
 export interface LocalSnapshotOptions {
-  /** from the "What to include" checklist (include.ts selectionFor); omitted = the whole chat, nothing merged */
-  selection?: DraftSelection;
   /** the chat's real Claude Project, if any */
   claudeProject?: string | null;
-  /** the chat's automatic or user-set Collection */
-  collection?: string | null;
-  tags?: string[];
 }
 
 export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {}): string {
-  const sel = opts.selection;
-  const excluded = new Set(sel?.excludeMessageIds ?? []);
-  const kept = t.messages.filter((m) => !excluded.has(m.id));
+  const kept = t.messages;
   const users = kept.filter((m) => m.role === 'user');
   const assistants = kept.filter((m) => m.role === 'assistant');
   const firstUser = users[0];
@@ -165,10 +154,8 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
   const goal = extractObjective(firstUser?.text ?? '', t.title);
   if (goal.source) used.add(goal.source);
 
-  // Rules: repeated instructions as one merged line (or left out, if unticked), then other imperatives.
-  for (const r of sel?.repeatedInstructions ?? []) used.add(r);
+  // Rules: the user's imperatives, each once.
   const rules = [
-    ...(sel?.standingInstructions ? [sel.standingInstructions] : []),
     ...users
       .flatMap((m) => sentences(m.text))
       .filter((s) => s.length >= 8 && isRuleSentence(s))
@@ -193,15 +180,8 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
     ),
   ].slice(0, 8);
 
-  const topics = (opts.tags ?? []).filter((tag) => tokenize(tag).length > 0);
-  const group = opts.claudeProject
-    ? `Project: ${opts.claudeProject}`
-    : opts.collection && opts.collection !== UNSORTED
-      ? `Collection: ${opts.collection}`
-      : null;
   const context = [
-    ...(group ? [group] : []),
-    ...(topics.length ? [`Topics: ${topics.join(', ')}`] : []),
+    ...(opts.claudeProject ? [`Project: ${opts.claudeProject}`] : []),
     ...(goal.leadIn && used.claim(goal.leadIn) ? [goal.leadIn] : []),
     ...pick(users, (s) => CONTEXT_RE.test(s), 6, used),
   ];
@@ -212,15 +192,13 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
     for (const u of m.text.matchAll(URL_RE)) files.add(u[0].replace(/[.,;:]+$/, ''));
     for (const f of m.text.matchAll(FILE_RE)) files.add(f[1]);
   }
-  // Unreferenced files you left unticked aren't mentioned, so the new chat doesn't expect them.
-  for (const name of sel?.omitFiles ?? []) files.delete(name);
 
   const nextPrompt = [
     'Here is a memory snapshot of a previous conversation. Please read it and continue from where we left off.',
     pending.length ? 'Start with the first item under Pending Tasks.' : 'First, confirm your understanding of the objective and the rules.',
   ].join(' ');
 
-  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ${formatTokens(t.tokens)} tokens · ${STRINGS.snapshotGeneratedBy}${excluded.size ? ` · ${excluded.size} unrelated message${excluded.size === 1 ? '' : 's'} left out of the summary` : ''}_`;
+  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ${formatTokens(t.tokens)} tokens · ${STRINGS.snapshotGeneratedBy}_`;
 
   return [
     SNAPSHOT_HEADING,
@@ -242,14 +220,10 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
   ].join('\n\n');
 }
 
-/**
- * The text that goes into the new chat: a snapshot (the local draft or Claude's), plus anything
- * ticked to carry over word for word. Its size is what "New chat starts at ~X tokens" measures.
- */
-export function composeSnapshot(base: string, carried: DraftSelection['carried']): string {
-  if (!carried.length) return base.trim();
-  const blocks = carried.map((c) => `### ${c.title}\n\n~~~\n${c.text.trim()}\n~~~`);
-  return [base.trim(), '## Carried over from the previous chat', ...blocks].join('\n\n');
+/** "New chat starts at ~X tokens (saves ~Y)": measured on the exact text that will be pasted. */
+export function newChatEstimate(text: string, contextTokens: number): { starts: number; saves: number } {
+  const starts = estimateTokens(text);
+  return { starts, saves: Math.max(0, contextTokens - starts) };
 }
 
 /** What to paste into a fresh chat. */

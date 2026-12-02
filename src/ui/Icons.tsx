@@ -29,15 +29,6 @@ export const GaugeIcon = (p: P) => (
   </Base>
 );
 
-export const GridIcon = (p: P) => (
-  <Base {...p}>
-    <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2" />
-    <rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2" />
-    <rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2" />
-    <rect x="9" y="9" width="4.5" height="4.5" rx="1.2" />
-  </Base>
-);
-
 export const RefreshIcon = (p: P) => (
   <Base {...p}>
     <path d="M13 8a5 5 0 1 1-1.46-3.54" />
@@ -111,26 +102,11 @@ export const BellIcon = (p: P) => (
   </Base>
 );
 
-export const DragIcon = (p: P) => (
-  <Base {...p} strokeWidth={0}>
-    {[4, 8, 12].flatMap((y) =>
-      [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1" fill="currentColor" />),
-    )}
-  </Base>
-);
-
 /** A quarter-filled ring: "Light" context use. */
 export const CircleIcon = (p: P) => (
   <Base {...p}>
     <circle cx="8" cy="8" r="5.8" />
     <path d="M8 2.2A5.8 5.8 0 0 1 13.8 8H8V2.2Z" fill="currentColor" stroke="none" />
-  </Base>
-);
-
-export const CheckCircleIcon = (p: P) => (
-  <Base {...p}>
-    <circle cx="8" cy="8" r="5.8" />
-    <path d="m5.6 8.2 1.6 1.6 3.2-3.4" />
   </Base>
 );
 
@@ -147,52 +123,10 @@ export const CompressIcon = (p: P) => (
   </Base>
 );
 
-/** Stylized brain, drawn as two hemispheres — used for Focus Mode and compression. */
-export const BrainIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M7.4 3.2a2 2 0 0 0-3.6.9 2.1 2.1 0 0 0-1.3 3.4 2.1 2.1 0 0 0 1 3.4 2 2 0 0 0 3.9.9V3.2Z" />
-    <path d="M8.6 3.2a2 2 0 0 1 3.6.9 2.1 2.1 0 0 1 1.3 3.4 2.1 2.1 0 0 1-1 3.4 2 2 0 0 1-3.9.9V3.2Z" />
-    <path d="M4.6 7.4h1.4M10 7.4h1.4" />
-  </Base>
-);
-
-export const SearchIcon = (p: P) => (
-  <Base {...p}>
-    <circle cx="7" cy="7" r="4.2" />
-    <path d="m10.2 10.2 3.3 3.3" />
-  </Base>
-);
-
-export const PencilIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M10.6 2.9a1.4 1.4 0 0 1 2 2L5.3 12.2 2.6 13l.8-2.7 7.2-7.4Z" />
-  </Base>
-);
-
 export const CopyIcon = (p: P) => (
   <Base {...p}>
     <rect x="5.2" y="5.2" width="8" height="8" rx="1.5" />
     <path d="M10.8 5.2V3.8a1.3 1.3 0 0 0-1.3-1.3H4a1.3 1.3 0 0 0-1.3 1.3v5.5A1.3 1.3 0 0 0 4 10.6h1.2" />
-  </Base>
-);
-
-export const FolderIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M2.5 4.8a1.3 1.3 0 0 1 1.3-1.3h2.6l1.4 1.5h4.4a1.3 1.3 0 0 1 1.3 1.3v5.2a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.8Z" />
-  </Base>
-);
-
-/** A real Claude Project (box). Collections use FolderIcon, so the two never look alike. */
-export const ProjectIcon = (p: P) => (
-  <Base {...p}>
-    <path d="m8 2.2 5.3 2.7v6.2L8 13.8l-5.3-2.7V4.9L8 2.2Z" />
-    <path d="M2.9 5 8 7.6 13.1 5M8 7.6v6" />
-  </Base>
-);
-
-export const ChevronRightIcon = (p: P) => (
-  <Base {...p}>
-    <path d="m6 4 4 4-4 4" />
   </Base>
 );
 
@@ -206,15 +140,6 @@ export const SparkIcon = (p: P) => (
 export const PulseIcon = (p: P) => (
   <Base {...p}>
     <path d="M1.8 8.2h2.6l1.6-3.6 2.5 7 1.9-4.6.9 1.2h2.9" />
-  </Base>
-);
-
-/** List with a magnifier — the Chat index sidebar row. */
-export const IndexIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M2.5 4h9M2.5 8h4.5M2.5 12h3.5" />
-    <circle cx="10.6" cy="10.2" r="2.3" />
-    <path d="m12.3 11.9 1.7 1.7" />
   </Base>
 );
 

@@ -1,4 +1,3 @@
-import type { CalibrationSummary } from './calibration';
 /** Lowercase model family parsed from the model id (see shared/models.ts) — open-ended, e.g. 'sonnet', 'opus', 'fable'. */
 export type ModelFamily = string;
 
@@ -70,7 +69,12 @@ export interface LimitSample {
 
 export type ThemePref = 'auto' | 'light' | 'dark';
 
-/** Independently toggleable modules under src/features. */
+/**
+ * Independently toggleable modules under src/features.
+ * 'chatIndex', 'autoTagging', 'tokenDetector', 'focusMode' and 'replyForecast' are removed features
+ * (v2 step 1): nothing reads them. They stay in the type only so stored v3 settings keep their shape
+ * until the v4 settings migration (v2 step 2) deletes them.
+ */
 export type FeatureId =
   | 'contextMeter'
   | 'compression'
@@ -99,22 +103,23 @@ export interface Settings {
   notifyLimits: boolean;
   /** Desktop notification when a limit you'd run high on resets. */
   notifyReset: boolean;
-  /** "Long chat" hint above Claude's message box. */
+  /** @deprecated removed in v2 step 1 (context hint); deleted by the v4 migration */
   showChatHint: boolean;
   features: Record<FeatureId, boolean>;
-  /** Focus Mode: how long a revealed panel stays without interaction. */
+  /** @deprecated removed in v2 step 1 (focus mode); deleted by the v4 migration */
   focusAutoHideMs: 3000 | 5000 | 10000;
-  /** Focus Mode: collapse while Claude replies, but don't hide at the edge afterwards. */
+  /** @deprecated removed in v2 step 1 (focus mode); deleted by the v4 migration */
   focusAlwaysShow: boolean;
-  /** Auto tagging: also show a conversation type (Coding, Research…) when confident. Off by default. */
+  /** @deprecated removed in v2 step 1 (categories); deleted by the v4 migration */
   showCategories: boolean;
-  /** Chat index: show "Organize with Claude" (places a request in the composer; never sends). */
+  /** @deprecated removed in v2 step 1 (Organize with Claude); deleted by the v4 migration */
   showOrganize: boolean;
   /** Usage line in the row under Claude's message box. */
   composerLine: boolean;
   /** 'text', or a thin session bar with the text. */
   composerLineStyle: 'text' | 'bar';
-  /** Which items the composer line shows, in this order; dropped from the end when space is short. */
+  /** Which items the composer line shows, in this order; dropped from the end when space is short.
+   * `repliesLeft` is no longer read (v2 step 1); the key stays until the v4 migration. */
   composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
   /** Show debug info (surface states) in the panel. */
   showDebug: boolean;
@@ -126,12 +131,9 @@ export interface WidgetPosition {
   bottom: number;
 }
 
-export type WidgetView = 'overview' | 'chat' | 'dashboard';
-
 export interface UiState {
   position: WidgetPosition | null;
   collapsed: boolean;
-  view: WidgetView;
 }
 
 export type LimitsFailure = 'signed-out' | 'no-org' | 'http' | 'parse';
@@ -159,80 +161,10 @@ export interface StoreState {
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];
-  /** replies-left calibration, per model family */
-  calibration: Record<string, CalibrationSummary>;
   settings: Settings;
   ui: UiState;
   health: SyncHealth;
 }
-
-// ---- chat index ------------------------------------------------------------------
-
-export type ChatCategory =
-  | 'Coding'
-  | 'Research'
-  | 'Writing'
-  | 'Documentation'
-  | 'Planning'
-  | 'Strategy'
-  | 'Analysis'
-  | 'General';
-
-/** A chat as listed by claude.ai (no message text). */
-export interface ChatListItem {
-  id: string;
-  title: string;
-  summary?: string;
-  createdAt: number;
-  updatedAt: number;
-  claudeProjectId?: string | null;
-  claudeProjectName?: string | null;
-}
-
-/** Locally stored metadata for one chat (IndexedDB, extension origin). */
-export interface ChatRecord {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  /** The real Claude Project this chat belongs to (from claude.ai) — only this is ever called a "Project". */
-  claudeProjectId: string | null;
-  claudeProjectName: string | null;
-  /** Automatic (or user-chosen) grouping for chats; "Unsorted" when none. Never called a project. */
-  collection: string;
-  category: ChatCategory;
-  /** 0–1; automatic categories are shown only at or above CATEGORY_CONFIDENCE */
-  categoryConfidence: number;
-  /** best confident phrase, '' when none */
-  topic: string;
-  /** ≤ 3, confident only (or user-edited) */
-  tags: string[];
-  /** top terms, unthresholded — internal, for collection matching */
-  keywords: string[];
-  /** this chat's contribution to document frequencies, so updates stay incremental */
-  terms?: string[];
-  /** Fields the user changed by hand; re-analysis, sync and migrations never overwrite them. */
-  edited: { collection?: boolean; tags?: boolean; category?: boolean };
-  /** Set once the user has changed anything on this chat by hand; later automatic features skip such chats. */
-  userEdited?: boolean;
-  analyzedFrom: 'none' | 'title' | 'transcript';
-  analyzedAt: number | null;
-  /** No usable text (placeholder or empty title, messages couldn't be read): kept in Unsorted, untagged, retryable. */
-  unreadable?: boolean;
-  /** Start of the first message (or claude.ai's summary), ≤ 100 chars — what "Organize with Claude" sends. */
-  snippet?: string;
-  /** Collection and tags came from an accepted "Organize with Claude" suggestion: automatic analysis
-   * keeps them (like an edit), but unlike `userEdited` a later organize pass may still include the chat. */
-  organized?: boolean;
-}
-
-export type ChatEdit =
-  | { op: 'add-tag'; id: string; tag: string }
-  | { op: 'remove-tag'; id: string; tag: string }
-  | { op: 'set-category'; id: string; category: ChatCategory }
-  | { op: 'set-collection'; id: string; collection: string }
-  | { op: 'rename-collection'; from: string; to: string };
 
 export interface Snapshot {
   chatId: string;

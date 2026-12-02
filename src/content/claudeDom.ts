@@ -1,6 +1,6 @@
 import { validateComposerRow, type Interval, type Rect } from '../shared/surfaces';
 import type { AnchorResult } from './surfaces';
-import { ICON_ONLY_BELOW_PX, insertionGroup, rightPanelOffset, sidebarStateFromWidth, type Box, type SidebarState } from './placement';
+import { insertionGroup, isContentHref, isIconOnly, rightPanelOffset, sidebarAnchorProblem, sidebarStateFromWidth, type Box, type SidebarState } from './placement';
 
 /* Everything that depends on claude.ai's markup lives here, so a Claude UI
  * change means editing one file. Nothing in here throws: if a hook point can't
@@ -73,8 +73,6 @@ export function claudeFont(): string {
  * *outside* that group's own list, so React never inserts items around it. */
 
 const MARK = 'data-cu-sidebar';
-/** Links into the content lists (projects, chats) — the main navigation ended before them. */
-const CONTENT_LINK = /\/(chat|project)\//;
 
 function sidebarRoot(): HTMLElement | null {
   const labelled = document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]');
@@ -91,10 +89,20 @@ function sidebarRoot(): HTMLElement | null {
   return best;
 }
 
-/** A section header (Pinned, Starred, Recents…) or a project/chat link. */
+/** A section header (Pinned, Starred, Recents…) or a link to a chat, project or other content item. */
 function isBoundary(el: Element): boolean {
   if (el.matches('[data-group-toggle]') || el.closest('h2, h3, [data-group-toggle]')) return true;
-  return CONTENT_LINK.test(el.getAttribute('href') ?? '');
+  return isContentHref(el.getAttribute('href'));
+}
+
+/** The nearest scrolling container of `el` inside the sidebar, with `el`'s offset in its content. */
+function scrollerOf(el: HTMLElement, root: HTMLElement): { offsetInContent: number; clientHeight: number } | null {
+  for (let p = el.parentElement; p && p !== root.parentElement; p = p.parentElement) {
+    if (!/(auto|scroll)/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight) continue;
+    const offsetInContent = el.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop;
+    return { offsetInContent, clientHeight: p.clientHeight };
+  }
+  return null;
 }
 
 /**
@@ -138,7 +146,9 @@ function findMainNav(): MainNav | null {
   if (!last) return null;
   const item = navItemOf(last);
   const group = item.parentElement;
-  const after = group && group !== root && visibleNavEls(group).some((a) => !item.contains(a)) ? group : item;
+  // The item's group, unless that group also holds content (a chat list): never go after a list.
+  const siblings = group && group !== root ? visibleNavEls(group).filter((a) => !item.contains(a)) : [];
+  const after = group && siblings.length && !siblings.some(isBoundary) ? group : item;
   return { root, last, item, after };
 }
 
@@ -202,9 +212,9 @@ function measure(nav: MainNav) {
     '--cu-font': claudeFont(),
   };
   for (const [k, v] of Object.entries(vars)) host.style.setProperty(k, v);
-  // Icon-only only when Claude's own items are (mirrors the neighbours, never the aside's width:
-  // the temporary overlay shows full labels inside a narrow aside).
-  host.toggleAttribute('data-compact', linkRect.width > 0 && linkRect.width < ICON_ONLY_BELOW_PX);
+  // Icon-only only when Claude's own items are (mirrors the whole neighbouring item, never the
+  // aside's width: the temporary overlay shows full labels inside a narrow aside).
+  host.toggleAttribute('data-compact', isIconOnly(nav.item.getBoundingClientRect().width));
 
   // Sit one native gap below the last item (absorbs the group's trailing spacer).
   const prev = nav.item.previousElementSibling;
@@ -250,6 +260,18 @@ export function findSidebarAnchor(): AnchorResult<MainNav> {
   if (!nav) {
     publish(root);
     return { kind: 'missing', note: 'main navigation not found in the sidebar' };
+  }
+  // Never placed in the wrong spot: a candidate that can't be the main navigation is rejected,
+  // so the registry unmounts the row and reports it (the pill takes over).
+  const problem = sidebarAnchorProblem({
+    state: sidebarStateFromWidth(root.getBoundingClientRect().width),
+    itemWidth: nav.item.getBoundingClientRect().width,
+    scroller: scrollerOf(nav.item, root),
+  });
+  const holdsContent = visibleNavEls(nav.item).some(isBoundary);
+  if (problem || holdsContent) {
+    publish(root);
+    return { kind: 'invalid', note: problem ?? 'anchor contains the chat list' };
   }
   return { kind: 'found', anchor: nav };
 }
@@ -369,7 +391,7 @@ export function watchRightPanel(fn: (offset: number) => void): () => void {
 
 // ---- composer -------------------------------------------------------------------
 
-/** Claude's message box, for positioning the long-chat hint. Null when not on screen. */
+/** Claude's message box. Null when not on screen. */
 export function findComposer(): HTMLElement | null {
   const editor = document.querySelector<HTMLElement>(
     'div[contenteditable="true"].ProseMirror, [contenteditable="true"][role="textbox"], fieldset [contenteditable="true"], fieldset textarea',
@@ -449,29 +471,11 @@ export function composerRowOccupied(row: HTMLElement, own: Element | null): Inte
   return out;
 }
 
-/**
- * On-screen boxes of the page's headings (the new-chat greeting, the chat title bar),
- * which overlays such as the context hint must never cover. Our own UI lives in shadow
- * roots, so it's never matched here.
- */
-export function pageHeadingRects(): DOMRect[] {
-  return [...document.querySelectorAll<HTMLElement>('main h1, main h2, h1, header, [data-testid="chat-title"]')]
-    .map((el) => el.getBoundingClientRect())
-    .filter((r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight);
-}
-
 /** Use Claude's own "New chat" link so navigation stays in-app. */
 export function startNewChat() {
   const link = document.querySelector<HTMLAnchorElement>('a[href="/new"]');
   if (link) link.click();
   else location.assign('/new');
-}
-
-/** Opens a chat, via Claude's own sidebar link when there is one (keeps navigation in-app). */
-export function openChat(id: string) {
-  const link = document.querySelector<HTMLAnchorElement>(`a[href="/chat/${id}"]`);
-  if (link) link.click();
-  else location.assign(`/chat/${id}`);
 }
 
 function findEditor(): HTMLElement | null {

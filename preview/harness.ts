@@ -5,11 +5,7 @@ import { sendFromComposer, switchModel, toggleTransport } from './claude-api';
 import '../src/injected/interceptor';
 import '../src/background/index';
 import '../src/content/index';
-import { syncChatList } from '../src/features/chat-index/sync';
 import { PAGE_CHANNEL } from '../src/shared/constants';
-
-// Index sync waits for a visible tab; this lets tests (and the Sync button) run it on demand.
-(window as unknown as { __cuSync: typeof syncChatList }).__cuSync = syncChatList;
 import { LONG_CHAT_ID, seedData } from './seed';
 
 const send = (msg: unknown) => (window as any).chrome.runtime.sendMessage(msg);

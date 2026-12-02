@@ -8,37 +8,23 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { ChatHint } from '../features/context-meter/ChatHint';
-import { IndexDrawer } from '../features/chat-index/IndexDrawer';
-import { OrganizePreview, OrganizeRequest, type ToastAction } from '../features/chat-index/OrganizeDialogs';
-import { ORGANIZE_REJECTED } from '../features/chat-index/organize';
-import type { OrganizeReply } from '../features/chat-index/organizeCapture';
-import { useChatIndex, useChatRecord } from '../features/chat-index/useChatIndex';
 import { ContinueDialog } from '../features/compression/ContinueDialog';
 import { ContextHealthCard, NoChatContextCard } from '../features/context-meter/ContextHealthCard';
 import { useChatCost, useRoute, type ChatCost } from '../features/context-meter/useChatCost';
-import { FocusHandle, FocusIcon, type BoxRect } from '../features/focus-mode/FocusParts';
-import { useFocusMode } from '../features/focus-mode/useFocusMode';
 import { weeklyPaceRow } from '../features/pace-indicator/PaceCard';
 import { isOn } from '../features/registry';
-import { TagEditor } from '../features/tagging/TagEditor';
-import { UNSORTED } from '../features/tagging/tagger';
-import type { WasteReport } from '../features/token-analyzer/analyze';
-import { wasteWorthShowing } from '../features/token-analyzer/analyze';
-import { OptimizationReport, useWasteReport } from '../features/token-analyzer/OptimizationReport';
 import { BRAND, STRINGS } from '../shared/brand';
 import { DEFAULT_POSITION, DEFAULT_UI } from '../shared/constants';
-import { formatAgo, formatDuration, formatTokens } from '../shared/format';
+import { formatAgo, formatDuration } from '../shared/format';
 import { healthIssue, type HealthIssue } from '../shared/health';
 import type { Route } from '../shared/scope';
 import { effectiveWindow } from '../shared/limits';
 import { updateUi } from '../shared/storage';
-import type { ChatRecord, FeatureId, StoreState, UiState, WidgetPosition } from '../shared/types';
+import type { FeatureId, StoreState, UiState, WidgetPosition } from '../shared/types';
 import { useNow, useStore } from '../ui/hooks';
-import { ChevronDownIcon, ChevronRightIcon, CompressIcon, GaugeIcon, IndexIcon, LockIcon, RefreshIcon } from '../ui/Icons';
+import { ChevronDownIcon, CompressIcon, GaugeIcon, LockIcon, RefreshIcon } from '../ui/Icons';
 import { buttonSecondary, cx, IconButton, meterTone } from '../ui/primitives';
-import { HealthBanner, RepliesLeft, SessionHero, WeeklyRows } from '../ui/usage';
-import { familyLabel } from '../shared/models';
+import { HealthBanner, SessionHero, WeeklyRows } from '../ui/usage';
 import { bus } from './bus';
 import { claudeFont, watchRightPanel, watchSidebarState, type SidebarInfo } from './claudeDom';
 import { displaySessionPct } from './debug';
@@ -59,13 +45,6 @@ function clampPosition(pos: WidgetPosition, w: number, h: number): WidgetPositio
     right: Math.min(Math.max(EDGE, pos.right), maxRight),
     bottom: Math.min(Math.max(EDGE, pos.bottom), maxBottom),
   };
-}
-
-/** The panel's box at its saved anchor (right/bottom), in today's viewport. */
-function lastPanelRect(pos: WidgetPosition, size: { w: number; h: number }): BoxRect {
-  const right = window.innerWidth - pos.right;
-  const bottom = window.innerHeight - pos.bottom;
-  return { top: bottom - size.h, bottom, left: right - size.w, right };
 }
 
 /** Claude's sidebar: pinned open or collapsed (from its rendered width), and whether our row is in it. */
@@ -91,6 +70,7 @@ function useViewport() {
   }, []);
 }
 
+type ToastAction = { label: string; run: () => void };
 type ToastState = { msg: string; action?: ToastAction } | null;
 
 /** A short status line; one with an action (Undo, Review) stays longer and is clickable. */
@@ -112,9 +92,6 @@ interface ChatContext {
   route: Route;
   id: string | null;
   cost: ChatCost | null;
-  report: WasteReport | null;
-  record: ChatRecord | null;
-  records: ChatRecord[] | null;
 }
 
 export function Widget() {
@@ -129,25 +106,19 @@ export function Widget() {
   // Everything per-chat is keyed on the conversation id in the URL; off a chat page it is null.
   const route = useRoute();
   const conversationId = route.conversationId;
-  const transcript = useTranscript(conversationId, on('tokenDetector') || on('compression'));
+  const transcript = useTranscript(conversationId, on('compression'));
   const chatCost = useChatCost(state, conversationId, transcript?.model ?? null);
-  // The same report feeds the panel's suggestions and the "What to include" checklist.
-  const report = useWasteReport(transcript, on('tokenDetector') || on('compression'), conversationId);
-  const record = useChatRecord(conversationId, on('chatIndex') || on('autoTagging'));
 
   // UI state is local while interacting and persisted on change.
   const [ui, setUi] = useState<UiState | null>(null);
   const [dragPos, setDragPos] = useState<WidgetPosition | null>(null);
   const [forcedOpen, setForcedOpen] = useState(false);
-  const [indexOpen, setIndexOpen] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
   const [toast, showToast, hideToast] = useToast();
-  const [organize, setOrganize] = useState<{ kind: 'request' } | { kind: 'preview'; reply: Extract<OrganizeReply, { ok: true }> } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const dragged = useRef(false);
 
-  const records = useChatIndex(on('chatIndex') && (indexOpen || ui?.collapsed === false || forcedOpen || organize !== null));
   const sidebar = useSidebarInfo();
   const panelOffset = useRightPanelOffset();
   const surfaceStatuses = useSurfaceStatuses();
@@ -167,35 +138,19 @@ export function Widget() {
   }, []);
 
   const pos = clampPosition(dragPos ?? ui?.position ?? DEFAULT_POSITION, size.w, size.h);
-  const side = pos.right + size.w / 2 > window.innerWidth / 2 ? 'left' : 'right';
-  const focus = useFocusMode({
-    enabled: on('focusMode'),
-    alwaysShow: settings?.focusAlwaysShow ?? false,
-    autoHideMs: settings?.focusAutoHideMs ?? 5000,
-  });
-  /** The panel's (or pill's) last size while visible; with the saved anchor, the Focus handle sits where it was. */
-  const lastBox = useRef<{ w: number; h: number } | null>(null);
   /** read by the sidebar row's toggle, which is subscribed once */
   const panelOpenRef = useRef(false);
 
   useEffect(() => {
     const offs = [
       bus.on('open-panel', () => {
-        if (focus.reveal()) return;
         setForcedOpen(true);
         patchUi({ collapsed: false });
       }),
       bus.on('toggle-panel', () => {
-        if (focus.reveal()) return;
         const open = panelOpenRef.current;
         setForcedOpen(!open);
         patchUi({ collapsed: open });
-      }),
-      bus.on('open-index', () => setIndexOpen(true)),
-      bus.on('open-continue', () => setContinueOpen(true)),
-      bus.on('organize-reply', (reply) => {
-        if (!reply.ok) showToast(ORGANIZE_REJECTED);
-        else showToast("Claude's organize suggestions are ready", { label: 'Review', run: () => setOrganize({ kind: 'preview', reply }) });
       }),
       bus.on('snapshot', ({ chatId }) => {
         showToast("Claude's snapshot is ready");
@@ -203,21 +158,12 @@ export function Widget() {
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [patchUi, focus.reveal, conversationId, showToast]);
+  }, [patchUi, conversationId, showToast]);
 
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const remember = () => {
-      if (focus.phase !== 'normal' && focus.phase !== 'peek') return; // not the brain icon
-      // Layout size, not getBoundingClientRect, so the peek slide-in transform doesn't skew it.
-      if (el.offsetWidth) lastBox.current = { w: el.offsetWidth, h: el.offsetHeight };
-    };
-    remember();
-    const ro = new ResizeObserver(() => {
-      setSize({ w: el.offsetWidth, h: el.offsetHeight });
-      remember();
-    });
+    const ro = new ResizeObserver(() => setSize({ w: el.offsetWidth, h: el.offsetHeight }));
     ro.observe(el);
     return () => ro.disconnect();
   });
@@ -227,7 +173,6 @@ export function Widget() {
   const rowAttached = settings.showSidebarItem && sidebar.rowAttached;
   // Display → Floating pill: Always / Only near the limit / On hover / Off (content/placement.ts).
   const mode = pillMode({ mode: settings.pillMode, sessionPct, nearLimitPct: settings.nearLimitPct, sidebar: sidebar.state, rowAttached });
-  const sidebarRow = rowAttached && sidebar.state === 'expanded';
   // A side panel that leaves no room to its left hides the pill rather than covering the panel.
   const noRoom = panelOffset > window.innerWidth - 120;
   const pillOn = mode !== 'hidden' && !noRoom;
@@ -235,17 +180,16 @@ export function Widget() {
   const shown: WidgetPosition = { ...pos, right: Math.max(pos.right, panelOffset) };
   const panelOpen = !ui.collapsed && (pillOn || forcedOpen);
   panelOpenRef.current = panelOpen;
-  const showBox = pillOn || forcedOpen || focus.phase === 'peek';
+  const showBox = pillOn || forcedOpen;
   pillNote.current = pillOn ? mode : 'hidden';
   // A surface whose anchor broke shows up here by name; everything else keeps working.
   const issue = healthIssue(state.health) ?? surfaceIssue(surfaceStatuses);
-  /** The one entry to "Continue in new chat" — used by the context card and the hint. */
+  /** The one entry to "Continue in new chat" — used by the context card. */
   const openContinue = on('compression') && conversationId ? () => setContinueOpen(true) : undefined;
 
   const startDrag = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     if (!ui.collapsed && (e.target as Element).closest('button')) return;
-    if (focus.phase !== 'normal' && (e.target as Element).closest('button')) return;
     const el = boxRef.current;
     if (!el) return;
     const startX = e.clientX;
@@ -281,8 +225,8 @@ export function Widget() {
     window.addEventListener('pointercancel', up);
   };
 
-  const chat: ChatContext = { route, id: conversationId, cost: chatCost, report, record, records };
-  const panel = (peek: boolean) => (
+  const chat: ChatContext = { route, id: conversationId, cost: chatCost };
+  const panel = (
     <Panel
       state={state}
       now={now}
@@ -290,25 +234,18 @@ export function Widget() {
       surfaceStatuses={surfaceStatuses}
       chat={chat}
       on={on}
-      peek={peek ? side : null}
       onCollapse={() => {
         setForcedOpen(false);
-        if (focus.hide() && pillOn) return;
         patchUi({ collapsed: true });
       }}
       onDragStart={startDrag}
       onContinue={openContinue}
-      onOpenIndex={on('chatIndex') && !sidebarRow ? () => setIndexOpen(true) : undefined}
       onToast={showToast}
       maxHeight={window.innerHeight - shown.bottom - EDGE}
     />
   );
 
-  let box: ReactNode = null;
-  if (focus.phase === 'streaming') box = <FocusIcon onClick={() => focus.reveal()} />;
-  else if (focus.phase === 'peek') box = panel(true);
-  else if (focus.phase === 'normal')
-    box = !panelOpen ? (
+  const box: ReactNode = !panelOpen ? (
       pillOn ? (
         <Pill
           state={state}
@@ -324,52 +261,23 @@ export function Widget() {
         />
       ) : null
     ) : (
-      panel(false)
+      panel
     );
 
   const rootStyle = { '--cu-font': font || undefined } as CSSProperties;
 
   return (
     <div className={cx('cu-root', dark && 'cu-dark')} style={rootStyle}>
-      {on('contextMeter') && settings.showChatHint && <ChatHint cost={chatCost} route={route} onContinue={openContinue} />}
-
       {showBox && box && (
-        <div ref={boxRef} className="fixed z-[2147483000]" style={{ right: shown.right, bottom: shown.bottom }} {...focus.bind}>
+        <div ref={boxRef} className="fixed z-[2147483000]" style={{ right: shown.right, bottom: shown.bottom }}>
           {box}
         </div>
       )}
-      {showBox && focus.phase === 'hidden' && (
-        <FocusHandle
-          side={side}
-          rect={lastPanelRect(shown, lastBox.current ?? size)}
-          onReveal={() => focus.reveal()}
-        />
-      )}
-
-      {indexOpen && on('chatIndex') && <IndexDrawer
-          records={records}
-          currentId={conversationId}
-          trackedChatIds={trackedChatIds(state)}
-          showCategories={state.settings.showCategories}
-          onOrganize={state.settings.showOrganize ? () => setOrganize({ kind: 'request' }) : undefined}
-          onToast={showToast}
-          onClose={() => setIndexOpen(false)}
-        />}
-
-      {organize?.kind === 'request' && records && (
-        <OrganizeRequest records={records} onClose={() => setOrganize(null)} onToast={showToast} />
-      )}
-      {organize?.kind === 'preview' && records && (
-        <OrganizePreview records={records} reply={organize.reply} onClose={() => setOrganize(null)} onToast={showToast} />
-      )}
-
       {continueOpen && openContinue && conversationId && (
         <ContinueDialog
           key={conversationId}
           chatId={conversationId}
           transcript={transcript}
-          report={report}
-          record={record}
           onClose={() => setContinueOpen(false)}
           onToast={showToast}
         />
@@ -396,13 +304,6 @@ export function Widget() {
       )}
     </div>
   );
-}
-
-/** Chats with at least one tracked reply — the same set the dashboard's "Chats messaged" counts. */
-function trackedChatIds(state: StoreState): string[] {
-  const ids = new Set(Object.values(state.conversations).filter((c) => c.messages > 0).map((c) => c.id));
-  for (const e of state.events) ids.add(e.conversationId);
-  return [...ids];
 }
 
 // ---- collapsed pill ---------------------------------------------------------------
@@ -544,20 +445,16 @@ interface PanelProps {
   surfaceStatuses: SurfaceStatus[];
   chat: ChatContext;
   on: (id: FeatureId) => boolean;
-  /** side the panel slid in from (Focus Mode peek), or null */
-  peek: 'left' | 'right' | null;
   onCollapse: () => void;
   onDragStart: (e: ReactPointerEvent) => void;
   /** "Continue in new chat" (the snapshot flow); omitted when compression is off or no chat is open */
   onContinue?: () => void;
-  /** shown in the header only when the sidebar row (which has its own index button) isn't there */
-  onOpenIndex?: () => void;
   onToast: (msg: string) => void;
   maxHeight: number;
 }
 
 function Panel(props: PanelProps) {
-  const { state, now, issue, on, peek, onCollapse, onDragStart, onOpenIndex, maxHeight } = props;
+  const { state, now, issue, on, onCollapse, onDragStart, maxHeight } = props;
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -577,10 +474,7 @@ function Panel(props: PanelProps) {
     <div
       role="dialog"
       aria-label={STRINGS.panelTitle}
-      className={cx(
-        'flex w-[340px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl border border-line/10 bg-surface shadow-panel',
-        peek === 'right' ? 'animate-cu-slide-right' : peek === 'left' ? 'animate-cu-slide-left' : 'origin-bottom-right animate-cu-in',
-      )}
+      className="flex w-[340px] max-w-[calc(100vw-16px)] origin-bottom-right animate-cu-in flex-col overflow-hidden rounded-2xl border border-line/10 bg-surface shadow-panel"
       style={{ maxHeight: Math.max(240, maxHeight) }}
     >
       <header
@@ -591,15 +485,10 @@ function Panel(props: PanelProps) {
           {STRINGS.panelTitle}
         </h2>
         <div className="-mr-1.5 flex items-center">
-          {onOpenIndex && (
-            <IconButton label="Chat index" onClick={onOpenIndex}>
-              <IndexIcon />
-            </IconButton>
-          )}
           <IconButton label="Refresh" onClick={refresh}>
             <RefreshIcon className={cx(refreshing && 'animate-spin')} />
           </IconButton>
-          <IconButton label={peek ? 'Hide' : 'Close'} onClick={onCollapse}>
+          <IconButton label="Close" onClick={onCollapse}>
             <ChevronDownIcon />
           </IconButton>
         </div>
@@ -609,12 +498,7 @@ function Panel(props: PanelProps) {
         {issue && <HealthBanner issue={issue} />}
 
         {/* 1 — session */}
-        <SessionHero
-          limits={state.limits}
-          events={state.events}
-          now={now}
-          footer={on('replyForecast') ? <RepliesLeftFor state={state} chat={props.chat} now={now} /> : undefined}
-        />
+        <SessionHero limits={state.limits} events={state.events} now={now} />
 
         {/* 2 — this chat's context and its one action */}
         <ContextSection {...props} />
@@ -623,8 +507,6 @@ function Panel(props: PanelProps) {
         <section aria-label="Weekly limits" className="space-y-3">
           <WeeklyRows limits={state.limits} events={state.events} now={now} pace={pace} compact />
         </section>
-
-        {props.chat.id && <ChatTools {...props} />}
 
         {state.settings.showDebug && <SurfaceDebug statuses={props.surfaceStatuses} />}
       </div>
@@ -637,7 +519,7 @@ function Panel(props: PanelProps) {
           <button
             type="button"
             onClick={() => void sendToBackground({ type: 'cu/open-options' })}
-            title="Settings → Display: which surfaces show usage, presets and a live preview"
+            title="Settings → Display: which surfaces show usage"
             className="shrink-0 font-medium text-ink-2 underline-offset-2 hover:text-ink hover:underline"
           >
             Customize display
@@ -653,29 +535,6 @@ function Panel(props: PanelProps) {
   );
 }
 
-/**
- * Replies left before the session limit: at the open chat's size, or for short replies when
- * no chat is open. Uses the calibration of the chat's model family (else the best-calibrated one).
- */
-function RepliesLeftFor({ state, chat, now }: Pick<PanelProps, 'state' | 'chat' | 'now'>) {
-  const session = effectiveWindow(state.limits?.session ?? null, now);
-  if (!session) return null;
-  const onChat = chat.id !== null;
-  if (onChat && chat.cost?.contextTokens == null) return null; // still measuring this chat
-  const family = onChat
-    ? (chat.cost?.window.model?.family ?? state.conversations[chat.id!]?.family ?? null)
-    : (Object.values(state.calibration).sort((a, b) => b.n - a.n)[0]?.family ?? null);
-  return (
-    <RepliesLeft
-      summary={family ? (state.calibration[family] ?? null) : null}
-      sessionPct={session.utilization}
-      contextTokens={chat.cost?.contextTokens ?? 0}
-      short={!onChat}
-      modelLabel={family ? familyLabel(family) : 'Claude'}
-    />
-  );
-}
-
 function ContextSection({ chat, on, onContinue }: PanelProps) {
   if (!on('contextMeter')) {
     // Without the meter, the snapshot flow still has its (secondary) button.
@@ -688,67 +547,6 @@ function ContextSection({ chat, on, onContinue }: PanelProps) {
   if (!chat.id) return <NoChatContextCard kind={chat.route.kind === 'chat' ? 'other' : chat.route.kind} />;
   if (!chat.cost) return null;
   return <ContextHealthCard cost={chat.cost} onContinue={onContinue} />;
-}
-
-/** A collapsed section: per-chat tools stay out of the way until asked for. */
-function Disclosure({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="border-t border-line/10 pt-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-1.5 rounded-lg px-2 py-1 text-left hover:bg-line/5"
-      >
-        {open ? <ChevronDownIcon size={13} className="text-ink-3" /> : <ChevronRightIcon size={13} className="text-ink-3" />}
-        <span className="text-xs font-medium text-ink-2">{title}</span>
-        {meta && <span className="ml-auto min-w-0 truncate text-2xs text-ink-3">{meta}</span>}
-      </button>
-      {open && <div className="animate-cu-fade pt-2">{children}</div>}
-    </section>
-  );
-}
-
-/** The chat's real Claude Project if it has one, else its Collection (none while Unsorted). */
-function chatGroup(r: ChatRecord): string | null {
-  if (r.claudeProjectName) return `Project: ${r.claudeProjectName}`;
-  return r.collection && r.collection !== UNSORTED ? `Collection: ${r.collection}` : null;
-}
-
-function ChatTools({ state, chat, on }: PanelProps) {
-  const collections = [...new Set((chat.records ?? []).filter((r) => !r.claudeProjectName).map((r) => r.collection))]
-    .filter((c) => c !== UNSORTED)
-    .sort();
-  const suggestions = chat.report?.suggestions.length ?? 0;
-  return (
-    <div className="space-y-2">
-      {/* Only worth a row when it saves ≥ 10% of context or ≥ 5K tokens; otherwise nothing at all. */}
-      {on('tokenDetector') && wasteWorthShowing(chat.report) && (
-        <Disclosure
-          title="Token optimization"
-          meta={`${suggestions} suggestion${suggestions === 1 ? '' : 's'} · saves ${formatTokens(chat.report!.potentialTokens)}`}
-        >
-          {/* Display only: acting on it happens in "Continue in new chat" (the context card above). */}
-          <OptimizationReport report={chat.report} bare />
-        </Disclosure>
-      )}
-      {(on('chatIndex') || on('autoTagging')) && (
-        <Disclosure title="Collection & tags" meta={chat.record ? chatGroup(chat.record) : undefined}>
-          {chat.record ? (
-            <TagEditor
-              key={`${chat.record.id}-${chat.record.collection}`}
-              record={chat.record}
-              collections={collections}
-              showCategories={state.settings.showCategories}
-            />
-          ) : (
-            <p className="text-2xs text-ink-3">Analyzing this chat…</p>
-          )}
-        </Disclosure>
-      )}
-    </div>
-  );
 }
 
 // ---- debug ------------------------------------------------------------------------

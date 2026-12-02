@@ -5,7 +5,6 @@ import { formatEstimatePct, formatHour, formatNumber, formatPct, formatResetAt, 
 import { countTrackedSince, heatLevel, heatmapGrid, type Stats, type WindowTotals } from '../shared/stats';
 import type { LimitWindow, LimitsSnapshot, ModelLimit, UsageEvent } from '../shared/types';
 import type { HealthIssue } from '../shared/health';
-import { CONFIDENT_SAMPLES, forecast, formatReplies, SHORT_REPLY_CONTEXT, type CalibrationSummary } from '../shared/calibration';
 import { AlertIcon } from './Icons';
 import { cx, Meter, pctTextTone, Swatch, Tooltip } from './primitives';
 
@@ -130,7 +129,7 @@ export function SessionHero({
   limits: LimitsSnapshot | null;
   events: UsageEvent[];
   now: number;
-  /** e.g. the replies-left estimate */
+  /** optional line under the session meter */
   footer?: ReactNode;
 }) {
   const eff = effectiveWindow(limits?.session ?? null, now);
@@ -499,57 +498,5 @@ export function HourBars({ stats }: { stats: Stats }) {
         ))}
       </div>
     </div>
-  );
-}
-
-// ---- replies left ---------------------------------------------------------------
-
-/**
- * "≈ 9 replies left at this chat's size", learned from the user's own replies
- * (shared/calibration.ts). A range when the average cost isn't known precisely yet.
- */
-export function RepliesLeft({
-  summary,
-  sessionPct,
-  contextTokens,
-  short,
-  modelLabel,
-}: {
-  summary: CalibrationSummary | null;
-  sessionPct: number;
-  /** the open chat's context; ignored for `short` */
-  contextTokens: number;
-  /** no chat open: estimate for short replies in a fresh chat */
-  short: boolean;
-  modelLabel: string;
-}) {
-  const ctx = short ? SHORT_REPLY_CONTEXT : contextTokens;
-  const f = forecast(summary, sessionPct, ctx);
-  if (f.kind === 'limit') return null;
-  if (f.kind === 'learning') {
-    return (
-      <p
-        className="cu-num cursor-help text-2xs text-ink-3"
-        title={`The estimate appears after ${f.need} ${modelLabel} replies whose effect on your session % could be measured. Learned from your own usage, in this browser only.`}
-      >
-        Learning your usage… ({f.have}/{f.need} replies)
-      </p>
-    );
-  }
-  const count = f.confident ? `≈ ${formatReplies(f.mid)}` : `${formatReplies(f.low)}–${formatReplies(f.high)}`;
-  const text = short ? `${count} short replies` : `${count} replies left at this chat's size`;
-  const title =
-    `Learned from your own past usage: ${modelLabel} replies have cost about ${f.costPct.toFixed(1)}% of the session ` +
-    `at ${formatTokens(ctx)} tokens of context (${summary!.n} replies measured).` +
-    (f.confident
-      ? ''
-      : summary!.n < CONFIDENT_SAMPLES
-        ? ' Shown as a range until more replies are measured.'
-        : " Shown as a range: Claude reports whole percents, so a cost this small can't be pinned down exactly.") +
-    " An estimate — Claude doesn't publish what a reply costs.";
-  return (
-    <p className="cu-num cursor-help text-xs text-ink-2" title={title} aria-label={`${text}. ${title}`}>
-      {text}
-    </p>
   );
 }

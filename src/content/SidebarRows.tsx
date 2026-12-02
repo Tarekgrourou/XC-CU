@@ -1,18 +1,17 @@
 /* Our one row in Claude's left sidebar, right after Claude's main navigation: the product name
- * (BRAND.shortName), a session % chip, a status dot only when it means something, and a small
- * chat-index button that appears on hover/focus. Icon-only rails get a single icon.
+ * (BRAND.shortName), a session % chip and a status dot only when it means something.
+ * Icon-only rails get a single icon.
  * Clicking the row opens (or closes) the panel. Neutral background — it must not look like
  * the selected page; only the % chip is tinted. Rendered in its own shadow root; geometry
  * and type come from a real Claude nav row via CSS variables set by claudeDom.placeSidebarHost
  * (registered as the 'sidebarRow' surface in mountSurfaces.tsx). */
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { isOn } from '../features/registry';
 import { STRINGS } from '../shared/brand';
 import { nearLimit, usageLevel } from '../shared/display';
 import { healthIssue } from '../shared/health';
 import { useNow, useStore } from '../ui/hooks';
-import { IndexIcon, PulseIcon } from '../ui/Icons';
+import { PulseIcon } from '../ui/Icons';
 import { cx } from '../ui/primitives';
 import { bus } from './bus';
 import { displaySessionPct } from './debug';
@@ -81,7 +80,6 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
   const streaming = useStreaming();
   if (!state || !state.settings.showSidebarItem) return null;
 
-  const showIndex = isOn(state.settings, 'chatIndex');
   const session = displaySessionPct(state.limits, now);
   const pct = session === null ? null : Math.round(session);
   const issue = healthIssue(state.health);
@@ -120,31 +118,13 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
                 <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap leading-5" style={{ left: 'var(--cu-sb-text-left, 36px)' }}>
                   {STRINGS.sidebarRow}
                 </span>
-                <span
-                  className={cx(
-                    'absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5 motion-safe:transition-[right] motion-safe:duration-150',
-                    // Make room for the chat-index button, which appears on hover/focus only.
-                    showIndex && 'group-focus-within:right-9 group-hover:right-9',
-                  )}
-                  aria-hidden="true"
-                >
+                <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5" aria-hidden="true">
                   {pct !== null && <span className={cx('cu-num rounded-full px-1.5 py-px text-2xs font-medium', chipTone(pct))}>{pct}%</span>}
                   {dot()}
                 </span>
               </>
             )}
           </button>
-          {!compact && showIndex && (
-            <button
-              type="button"
-              onClick={() => bus.emit('open-index')}
-              title="Chat index — search and browse your chats"
-              aria-label="Open the chat index"
-              className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 hover:bg-line/10 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 motion-safe:transition-opacity"
-            >
-              <IndexIcon size={14} strokeWidth={1.5} />
-            </button>
-          )}
         </div>
       </div>
     </div>

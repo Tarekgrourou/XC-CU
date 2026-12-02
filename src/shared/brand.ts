@@ -26,7 +26,6 @@ export const STRINGS = {
   sidebarRow: BRAND.shortName,
   sidebarRowTitle: (status: string) => `${BRAND.shortName} — ${status}`,
   sidebarToggle: `${BRAND.shortName} in sidebar`,
-  sidebarToggleHint: "Below Claude's nav: session %, status, and the chat index. Click it to open the panel",
   pillLabel: (sessionPct: number | null) =>
     sessionPct === null
       ? `Open ${BRAND.shortName}`

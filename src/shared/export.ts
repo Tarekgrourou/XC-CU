@@ -1,7 +1,5 @@
 import { STRINGS } from './brand';
-import { sendToBackground } from './messaging';
 import { readStore } from './storage';
-import type { ChatRecord } from './types';
 
 function download(filename: string, type: string, body: string) {
   const url = URL.createObjectURL(new Blob([body], { type }));
@@ -16,7 +14,6 @@ function download(filename: string, type: string, body: string) {
 
 export async function exportJson(): Promise<void> {
   const { events, conversations, limits, limitHistory, settings } = await readStore();
-  const chatIndex = (await sendToBackground<ChatRecord[]>({ type: 'cu/index/query' })) ?? [];
   const body = JSON.stringify(
     {
       format: STRINGS.exportFormat,
@@ -27,7 +24,6 @@ export async function exportJson(): Promise<void> {
       limits,
       limitHistory,
       conversations: Object.values(conversations),
-      chatIndex,
       events,
     },
     null,

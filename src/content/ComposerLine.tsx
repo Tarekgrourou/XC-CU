@@ -6,10 +6,8 @@
  * Click opens the panel. Neutral text; mustard at 80%, red at 95%, like everywhere else. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isOn } from '../features/registry';
 import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { BRAND } from '../shared/brand';
-import { forecast, formatReplies, SHORT_REPLY_CONTEXT } from '../shared/calibration';
 import { nearLimit } from '../shared/display';
 import { formatDuration, formatTokens } from '../shared/format';
 import { effectiveWindow } from '../shared/limits';
@@ -46,7 +44,7 @@ function useHostWidth(host: HTMLElement): number {
   return w;
 }
 
-function buildItems(state: StoreState, id: string | null, contextTokens: number | null, family: string | null, now: number): Item[] {
+function buildItems(state: StoreState, id: string | null, contextTokens: number | null, now: number): Item[] {
   const s = state.settings;
   const want = s.composerLineItems;
   const session = effectiveWindow(state.limits?.session ?? null, now);
@@ -60,13 +58,6 @@ function buildItems(state: StoreState, id: string | null, contextTokens: number 
       out.push({ id: key, pct, text: left && left > 0 ? `Session ${pct}% · resets in ${formatDuration(left)}` : `Session ${pct}%` });
     }
     if (key === 'context' && id && contextTokens !== null) out.push({ id: key, text: `${formatTokens(contextTokens)} context` });
-    if (key === 'repliesLeft' && isOn(s, 'replyForecast') && session && family) {
-      const f = forecast(state.calibration[family] ?? null, session.utilization, id ? (contextTokens ?? 0) : SHORT_REPLY_CONTEXT);
-      if (f.kind === 'estimate') {
-        const count = f.confident ? `≈ ${formatReplies(f.mid)}` : `${formatReplies(f.low)}–${formatReplies(f.high)}`;
-        out.push({ id: key, text: `${count} ${id ? 'replies' : 'short replies'} left` });
-      }
-    }
     if (key === 'weekly') {
       const weekly = effectiveWindow(state.limits?.weekly ?? null, now);
       if (weekly) out.push({ id: key, pct: Math.round(weekly.utilization), text: `Weekly ${Math.round(weekly.utilization)}%` });
@@ -84,14 +75,9 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
   // Keyed on the URL's conversation id: switching chats never shows the previous chat's context.
   const id = route.conversationId;
   const cost = useChatCost(state, id);
-  const family = state
-    ? id
-      ? (cost?.window.model?.family ?? state.conversations[id]?.family ?? null)
-      : (Object.values(state.calibration).sort((a, b) => b.n - a.n)[0]?.family ?? null)
-    : null;
   const items = useMemo(
-    () => (state ? buildItems(state, id, cost?.contextTokens ?? null, family, now) : []),
-    [state, id, cost?.contextTokens, family, now],
+    () => (state ? buildItems(state, id, cost?.contextTokens ?? null, now) : []),
+    [state, id, cost?.contextTokens, now],
   );
 
   // Measure each item's text off-screen, then decide what fits.
@@ -150,7 +136,7 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
       {fit && !nothing && (
         <button
           type="button"
-          onClick={() => bus.emit('open-panel', { view: 'overview' })}
+          onClick={() => bus.emit('open-panel')}
           aria-label={label}
           title={label}
           className="flex h-full max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-1 text-xs text-ink-3 hover:text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line/30 motion-safe:transition-colors"

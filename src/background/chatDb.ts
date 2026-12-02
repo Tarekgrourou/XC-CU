@@ -1,13 +1,15 @@
-/* IndexedDB for chat metadata and snapshots.
+/* IndexedDB for snapshots.
  *
  * Owned by the background worker on purpose: IndexedDB is per-origin, and a
  * content script's database would belong to claude.ai rather than the extension.
  * Other contexts reach it through runtime messages. No dependency — a small
- * promise wrapper is enough for three stores. */
+ * promise wrapper is enough.
+ *
+ * The 'chats', 'meta' and 'calibration' stores belong to features removed in v2 step 1:
+ * nothing reads or writes them any more, but they are still created (schema unchanged at v4)
+ * and still emptied by "Clear tracked data" until the v2 step 2 migration deletes them. */
 
-import type { CalibrationSample } from '../shared/calibration';
-import type { ChatRecord, Snapshot } from '../shared/types';
-import { migrateChatRecord, migrateIndexV4 } from './migrations';
+import type { Snapshot } from '../shared/types';
 
 const DB_NAME = 'claude-usage';
 const DB_VERSION = 4;
@@ -18,28 +20,13 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   dbPromise ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (e) => {
+    req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('chats')) {
         const chats = db.createObjectStore('chats', { keyPath: 'id' });
         chats.createIndex('collection', 'collection');
         chats.createIndex('updatedAt', 'updatedAt');
         chats.createIndex('lastOpenedAt', 'lastOpenedAt');
-      } else if (e.oldVersion < 4) {
-        // v1 → v2: auto "projects" become Collections; v4: placeholder-title and title-only output
-        // cleaned. User edits are kept (see migrations.ts).
-        const chats = req.transaction!.objectStore('chats');
-        const fromV1 = e.oldVersion < 2;
-        if (fromV1) {
-          if (chats.indexNames.contains('project')) chats.deleteIndex('project');
-          if (!chats.indexNames.contains('collection')) chats.createIndex('collection', 'collection');
-        }
-        chats.openCursor().onsuccess = (ev) => {
-          const cursor = (ev.target as IDBRequest<IDBCursorWithValue | null>).result;
-          if (!cursor) return;
-          cursor.update(migrateIndexV4(fromV1 ? migrateChatRecord(cursor.value) : cursor.value));
-          cursor.continue();
-        };
       }
       if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'chatId' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
@@ -86,40 +73,12 @@ async function withStore<T>(name: StoreName, mode: IDBTransactionMode, fn: (stor
   return result;
 }
 
-export const getAllChats = () => withStore('chats', 'readonly', (s) => done(s.getAll() as IDBRequest<ChatRecord[]>));
-
-export const getChat = (id: string) =>
-  withStore('chats', 'readonly', (s) => done(s.get(id) as IDBRequest<ChatRecord | undefined>)).then((r) => r ?? null);
-
-export function putChats(records: ChatRecord[]): Promise<void> {
-  if (!records.length) return Promise.resolve();
-  return withStore('chats', 'readwrite', (s) => {
-    for (const r of records) s.put(r);
-  });
-}
-
 export const getSnapshot = (chatId: string) =>
   withStore('snapshots', 'readonly', (s) => done(s.get(chatId) as IDBRequest<Snapshot | undefined>)).then((r) => r ?? null);
 
 export const putSnapshot = (snapshot: Snapshot) => withStore('snapshots', 'readwrite', (s) => void s.put(snapshot));
 
-export const getMeta = <T>(key: string) =>
-  withStore('meta', 'readonly', (s) => done(s.get(key) as IDBRequest<{ key: string; value: T } | undefined>)).then((r) => r?.value ?? null);
-
-export const putMeta = <T>(key: string, value: T) => withStore('meta', 'readwrite', (s) => void s.put({ key, value }));
-
+/** "Clear tracked data": every store, including the removed features' (see the header). */
 export async function clearAll(): Promise<void> {
   for (const name of ['chats', 'snapshots', 'meta', 'calibration'] as StoreName[]) await withStore(name, 'readwrite', (s) => void s.clear());
 }
-
-// ---- calibration (replies-left estimate) ----
-
-export const getCalibrationSamples = (family: string) =>
-  withStore('calibration', 'readonly', (s) => done(s.get(family) as IDBRequest<{ family: string; samples: CalibrationSample[] } | undefined>)).then(
-    (r) => r?.samples ?? [],
-  );
-
-export const putCalibrationSamples = (family: string, samples: CalibrationSample[]) =>
-  withStore('calibration', 'readwrite', (s) => void s.put({ family, samples }));
-
-export const clearCalibration = () => withStore('calibration', 'readwrite', (s) => void s.clear());

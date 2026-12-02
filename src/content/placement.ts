@@ -26,6 +26,16 @@ export function insertionGroup<G>(rows: Array<NavRowInfo<G>>): G | null {
   return last;
 }
 
+/**
+ * A link into the content lists (a chat, a project, or any newer item type claude.ai adds):
+ * the main navigation ended before it. Name-free: content items carry an id in their route,
+ * native nav items (/new, /projects, /artifacts…) don't.
+ */
+const CONTENT_ROUTE = /\/(chat|project)\/|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+export function isContentHref(href: string | null): boolean {
+  return CONTENT_ROUTE.test(href ?? '');
+}
+
 /** Native nav items narrower than this show icons only (a collapsed rail). */
 export const ICON_ONLY_BELOW_PX = 90;
 /** An aside at least this wide is a pinned-open sidebar; narrower is the collapsed rail. */
@@ -36,6 +46,31 @@ export type SidebarState = 'expanded' | 'collapsed' | 'none';
 export function sidebarStateFromWidth(asideWidth: number | null): SidebarState {
   if (asideWidth === null) return 'none';
   return asideWidth >= EXPANDED_SIDEBAR_PX ? 'expanded' : 'collapsed';
+}
+
+/** Icon-only row: decided from the whole nav item's width (never one small button inside it). */
+export function isIconOnly(itemWidth: number): boolean {
+  return itemWidth > 0 && itemWidth < ICON_ONLY_BELOW_PX;
+}
+
+export interface SidebarAnchorCheck {
+  state: SidebarState;
+  /** width of the whole nav item our row goes after */
+  itemWidth: number;
+  /** when the item is inside a scrolling container in the sidebar: its offset from the top of
+   * that container's content, and the container's visible height */
+  scroller: { offsetInContent: number; clientHeight: number } | null;
+}
+
+/**
+ * Why a candidate anchor can't be Claude's main navigation, or null when it can. The main nav
+ * sits at the top of the sidebar, so an item below the first screenful of a scrolling list is
+ * inside the chat list; and in a pinned-open sidebar, nav items are never icon-sized.
+ */
+export function sidebarAnchorProblem(c: SidebarAnchorCheck): string | null {
+  if (c.scroller && c.scroller.offsetInContent > c.scroller.clientHeight) return 'anchor is inside the scrolling chat list';
+  if (c.state === 'expanded' && isIconOnly(c.itemWidth)) return 'anchor is icon-sized in an open sidebar';
+  return null;
 }
 
 // ---- floating pill ----------------------------------------------------------------

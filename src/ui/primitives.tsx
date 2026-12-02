@@ -86,10 +86,6 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
   );
 }
 
-export function Divider({ className }: { className?: string }) {
-  return <div className={cx('h-px w-full bg-line/10', className)} />;
-}
-
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section className={cx('rounded-xl border border-line/10 bg-surface p-4', className)}>{children}</section>

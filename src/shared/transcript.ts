@@ -177,8 +177,3 @@ export function parseTranscript(json: unknown, fallbackId = ''): Transcript | nu
     model: str(json.model) || null,
   };
 }
-
-/** Size of the context the next reply will re-read. */
-export function transcriptChars(json: unknown): number {
-  return parseTranscript(json)?.chars ?? 0;
-}

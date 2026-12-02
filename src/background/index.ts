@@ -10,7 +10,6 @@ import {
   MAX_LIMIT_SAMPLES,
   RETENTION_DAYS,
 } from '../shared/constants';
-import { isOn } from '../features/registry';
 import { usageLevel } from '../shared/display';
 import { effectiveWindow, mergeLimits } from '../shared/limits';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
@@ -26,21 +25,9 @@ import type {
   SyncHealth,
   UsageEvent,
 } from '../shared/types';
-import { completeWithLimits, recordReply, resetCalibration } from './calibration';
 import { recordSeenReply } from './diagnostics';
 import { insertByTime, isDuplicate } from './events';
-import { clearAll, getChat, getSnapshot, putSnapshot } from './chatDb';
-import {
-  analyzeChat,
-  applyOrganizeChanges,
-  editChat,
-  markOpened,
-  organizeUndoState,
-  queryChats,
-  sanitizeChanges,
-  syncList,
-  undoLastOrganize,
-} from './chatIndex';
+import { clearAll, getSnapshot, putSnapshot } from './chatDb';
 import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
@@ -101,12 +88,11 @@ async function track(report: CompletionReport) {
   const settings = await getSettings();
   if (!settings.trackingEnabled) return recordSeenReply({ ...seen, outcome: 'paused' });
 
-  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations, KEYS.limits]);
+  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations]);
   const events: UsageEvent[] = raw[KEYS.events] ?? [];
   // Each reply once: two tabs on the same chat, or a re-check, report the same message id.
   if (report.messageId && isDuplicate(events, report.messageId)) return;
   await recordSeenReply({ ...seen, outcome: 'tracked' });
-  const previousReplyAt = events.length ? events[events.length - 1].ts : null;
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
   const family = familyOf(report.model);
   const now = report.finishedAt;
@@ -135,18 +121,6 @@ async function track(report: CompletionReport) {
         : context;
   const inputTokens = report.contextTokens ?? history + report.promptTokens + report.attachmentTokens + report.toolTokens;
   const outputTokens = report.responseTokens + report.thinkingTokens;
-
-  if (isOn(settings, 'replyForecast')) {
-    recordReply({
-      startedAt: report.startedAt,
-      finishedAt: now,
-      family,
-      contextTokens: inputTokens,
-      outputTokens,
-      limits: raw[KEYS.limits] ?? null,
-      previousReplyAt,
-    });
-  }
 
   insertByTime(events, {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -248,7 +222,6 @@ async function saveLimits(snapshot: LimitsSnapshot) {
     [KEYS.limitHistory]: history.length > MAX_LIMIT_SAMPLES ? history.slice(-MAX_LIMIT_SAMPLES) : history,
   });
   if (snapshot.source === 'api') await limitsOk();
-  if (isOn(await getSettings(), 'replyForecast')) await completeWithLimits(merged).catch(() => undefined);
   await updateBadge();
   await checkThresholds(merged);
 }
@@ -327,47 +300,16 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
     case 'cu/test-notification':
       testNotification().then(sendResponse, (e) => sendResponse({ at: Date.now(), kind: 'test', ok: false, error: String(e) }));
       return true;
-    case 'cu/index/sync-list':
-      serial(() => syncList(msg.items)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/analyze':
-      serial(() => analyzeChat(msg.chat)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/opened':
-      serial(() => markOpened(msg.id)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/edit':
-      serial(() => editChat(msg.edit)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/organize-apply':
-      serial(() => applyOrganizeChanges(sanitizeChanges(msg.changes))).then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/organize-undo':
-      serial(undoLastOrganize).then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/organize-undo-state':
-      organizeUndoState().then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/query':
-      queryChats().then(sendResponse, () => sendResponse([]));
-      return true;
-    case 'cu/index/get':
-      getChat(msg.id).then(sendResponse, () => sendResponse(null));
-      return true;
     case 'cu/snapshot/save':
       serial(() => putSnapshot(msg.snapshot)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
       return true;
-    case 'cu/calibration/reset':
-      serial(resetCalibration).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
     case 'cu/clear':
       serial(async () => {
         await clearUsageData();
         await clearAll().catch(() => undefined);
-        await chrome.storage.local.set({ [KEYS.indexVersion]: Date.now() });
         await updateBadge();
       }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;

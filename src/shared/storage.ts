@@ -1,6 +1,6 @@
-import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
+import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, LEGACY_DATA_KEYS, SETTINGS_VERSION } from './constants';
 import { clampNearLimit, setNearLimit } from './display';
-import type { Settings, StoreState, UiState, WidgetView } from './types';
+import type { Settings, StoreState, UiState } from './types';
 
 type StoredSettings = Partial<Settings> & { showWidget?: boolean; showPill?: boolean };
 
@@ -12,7 +12,7 @@ const PILL_MODES: Settings['pillMode'][] = ['always', 'near', 'hover', 'off'];
  *   v1 → v2  `showWidget` (floating pill/panel) became `showPill`, keeping its value.
  *   v2 → v3  `showPill` becomes `pillMode`: on → Always; off → On hover (the faint ring the pill
  *            already showed whenever the sidebar row wasn't visible, opening near the limit).
- * Only a fresh install gets the new defaults (the Minimal display preset).
+ * Only a fresh install gets the new defaults.
  */
 export function normalizeSettings(v: unknown): Settings {
   const { showWidget, showPill, ...raw } = (v ?? {}) as StoredSettings;
@@ -34,13 +34,9 @@ export function normalizeSettings(v: unknown): Settings {
   return settings;
 }
 
-const VIEWS: WidgetView[] = ['overview', 'chat', 'dashboard'];
-
 export function normalizeUi(v: unknown): UiState {
-  const ui = { ...DEFAULT_UI, ...((v as Partial<UiState>) ?? {}) };
-  // v1 stored 'usage' for what is now the overview tab.
-  if (!VIEWS.includes(ui.view)) ui.view = 'overview';
-  return ui;
+  const { position, collapsed } = { ...DEFAULT_UI, ...((v as Partial<UiState>) ?? {}) };
+  return { position, collapsed };
 }
 
 export async function readStore(): Promise<StoreState> {
@@ -49,7 +45,6 @@ export async function readStore(): Promise<StoreState> {
     KEYS.conversations,
     KEYS.limits,
     KEYS.limitHistory,
-    KEYS.calibration,
     KEYS.settings,
     KEYS.ui,
     KEYS.health,
@@ -59,7 +54,6 @@ export async function readStore(): Promise<StoreState> {
     conversations: raw[KEYS.conversations] ?? {},
     limits: raw[KEYS.limits] ?? null,
     limitHistory: raw[KEYS.limitHistory] ?? [],
-    calibration: raw[KEYS.calibration] ?? {},
     settings: normalizeSettings(raw[KEYS.settings]),
     ui: normalizeUi(raw[KEYS.ui]),
     health: normalizeHealth(raw[KEYS.health]),
@@ -72,7 +66,6 @@ export const FIELD_BY_KEY: Record<string, keyof StoreState> = {
   [KEYS.conversations]: 'conversations',
   [KEYS.limits]: 'limits',
   [KEYS.limitHistory]: 'limitHistory',
-  [KEYS.calibration]: 'calibration',
   [KEYS.settings]: 'settings',
   [KEYS.ui]: 'ui',
   [KEYS.health]: 'health',
@@ -110,7 +103,6 @@ export async function clearUsageData(): Promise<void> {
     KEYS.limitHistory,
     KEYS.health,
     KEYS.notified,
-    KEYS.indexBackfill,
-    KEYS.calibration,
+    ...LEGACY_DATA_KEYS,
   ]);
 }

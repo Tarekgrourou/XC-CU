@@ -1,9 +1,9 @@
 /* "Continue in new chat" — the one flow for moving a long chat into a fresh one.
- * Opened from the panel's context card and from the context hint.
+ * Opened from the panel's context card.
  *
  *   1  header: ~tokens · messages · where the draft came from
  *   2  snapshot preview (the local draft, or Claude's once it arrives)
- *   3  "What to include" from the waste detector, with a running "New chat starts at ~X" total
+ *   3  "New chat starts at ~X tokens (saves ~Y)"
  *   4  "Improve with Claude (uses 1 reply)": puts the request in the composer, never sends
  *   5  footer: Start new chat (primary) · Copy · Download .md
  *
@@ -16,32 +16,23 @@ import { insertIntoComposer, queueComposerText, startNewChat } from '../../conte
 import { formatTokens, formatTokensPrecise } from '../../shared/format';
 import { sendToBackground } from '../../shared/messaging';
 import type { Transcript } from '../../shared/transcript';
-import type { ChatRecord, Snapshot } from '../../shared/types';
+import type { Snapshot } from '../../shared/types';
 import { copyText, downloadText } from '../../ui/clipboard';
 import { CloseIcon, CopyIcon, DownloadIcon, SparkIcon } from '../../ui/Icons';
 import { Markdown } from '../../ui/Markdown';
 import { buttonPrimary, buttonSecondary, cx } from '../../ui/primitives';
 import { useModalFocus } from '../../ui/useModalFocus';
-import type { WasteReport } from '../token-analyzer/analyze';
 import { isSnapshotPending, markSnapshotRequested } from './capture';
-import { defaultSelection, INCLUDE_GROUPS, includeItems, newChatEstimate, selectionFor, type IncludeItem } from './include';
-import { buildLocalSnapshot, composeSnapshot, continuationMessage, snapshotFilename, snapshotPrompt } from './snapshot';
-
-/** Checklist choices survive closing the modal to send the "Improve with Claude" request. */
-const remembered = new Map<string, Set<string>>();
+import { buildLocalSnapshot, continuationMessage, newChatEstimate, snapshotFilename, snapshotPrompt } from './snapshot';
 
 export function ContinueDialog({
   chatId,
   transcript,
-  report,
-  record,
   onClose,
   onToast,
 }: {
   chatId: string;
   transcript: Transcript | null;
-  report: WasteReport | null;
-  record: ChatRecord | null;
   onClose: () => void;
   onToast: (msg: string) => void;
 }) {
@@ -68,38 +59,17 @@ export function ContinueDialog({
     };
   }, [chatId]);
 
-  const items = useMemo(() => includeItems(report), [report]);
-  const [checked, setChecked] = useState<Set<string>>(() => remembered.get(chatId) ?? defaultSelection(items));
-  // The report can arrive after the modal opened: start from the defaults then, unless the user already chose.
-  useEffect(() => {
-    if (!remembered.has(chatId)) setChecked(defaultSelection(items));
-  }, [items, chatId]);
-  const toggle = (id: string) =>
-    setChecked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      remembered.set(chatId, next);
-      return next;
-    });
-
-  const selection = useMemo(() => selectionFor(report, items, checked), [report, items, checked]);
   const claude = saved?.source === 'claude' ? saved : null;
   const base = useMemo(() => {
     if (claude) return claude.markdown;
     if (!transcript) return null;
-    return buildLocalSnapshot(transcript, {
-      selection,
-      claudeProject: record?.claudeProjectName ?? transcript.claudeProjectName,
-      collection: record?.collection,
-      tags: record?.tags,
-    });
-  }, [claude, transcript, selection, record?.claudeProjectName, record?.collection, record?.tags]);
-  const markdown = base ? composeSnapshot(base, selection.carried) : null;
+    return buildLocalSnapshot(transcript, { claudeProject: transcript.claudeProjectName });
+  }, [claude, transcript]);
+  const markdown = base ? base.trim() : null;
 
-  const contextTokens = transcript?.tokens ?? report?.contextTokens ?? 0;
+  const contextTokens = transcript?.tokens ?? 0;
   const estimate = markdown ? newChatEstimate(continuationMessage(markdown), contextTokens) : null;
-  const title = transcript?.title || record?.title || 'chat';
+  const title = transcript?.title || 'chat';
   const messages = transcript?.messages.length ?? 0;
 
   const total = estimate && (
@@ -110,11 +80,7 @@ export function ContinueDialog({
   );
 
   const improve = () => {
-    const skipHints = items
-      .filter((i) => i.kind === 'stale' && !checked.has(i.id))
-      .slice(0, 3)
-      .map((i) => `the part starting “${i.label.replace(/^(You|Claude): /, '').slice(0, 48)}”`);
-    const prompt = snapshotPrompt({ skipHints });
+    const prompt = snapshotPrompt();
     if (!insertIntoComposer(prompt)) {
       void copyText(prompt);
       onToast("Couldn't find Claude's message box — the request was copied instead");
@@ -183,37 +149,8 @@ export function ContinueDialog({
             </div>
           </section>
 
-          {/* 3 — what to include */}
-          {items.length > 0 && (
-            <section aria-label="What to include" className="space-y-2">
-              <h3 className="text-xs font-medium text-ink-3">What to include</h3>
-              {INCLUDE_GROUPS.map((g) => {
-                const rows = items.filter((i) => i.kind === g.kind);
-                if (!rows.length) return null;
-                return (
-                  <fieldset key={g.kind} className="rounded-lg border border-line/10 px-3 py-2">
-                    <legend className="px-1 text-2xs text-ink-3">
-                      <span className="font-medium text-ink-2">{g.title}</span> · {g.hint}
-                    </legend>
-                    <ul className="space-y-0.5">
-                      {rows.map((item) => (
-                        <IncludeRow
-                          key={item.id}
-                          item={item}
-                          checked={checked.has(item.id)}
-                          disabled={item.kind === 'repetition' && Boolean(claude)}
-                          disabledNote="Claude's version writes its own rules"
-                          onToggle={() => toggle(item.id)}
-                        />
-                      ))}
-                    </ul>
-                  </fieldset>
-                );
-              })}
-              {total}
-            </section>
-          )}
-          {items.length === 0 && total}
+          {/* 3 — new chat size */}
+          {total}
 
           {/* 4 — improve with Claude */}
           <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
@@ -254,32 +191,5 @@ export function ContinueDialog({
         </footer>
       </div>
     </div>
-  );
-}
-
-function IncludeRow({
-  item,
-  checked,
-  disabled,
-  disabledNote,
-  onToggle,
-}: {
-  item: IncludeItem;
-  checked: boolean;
-  disabled: boolean;
-  disabledNote: string;
-  onToggle: () => void;
-}) {
-  return (
-    <li>
-      <label className={cx('flex items-start gap-2 rounded-md px-1 py-1', disabled ? 'opacity-50' : 'cursor-pointer hover:bg-line/5')}>
-        <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={onToggle} className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-ink" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs text-ink">{item.label}</span>
-          {(item.note || disabled) && <span className="block text-2xs text-ink-3">{disabled ? disabledNote : item.note}</span>}
-        </span>
-        <span className="cu-num shrink-0 text-2xs text-ink-3">{formatTokens(item.tokens)}</span>
-      </label>
-    </li>
   );
 }

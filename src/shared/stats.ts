@@ -1,4 +1,4 @@
-import { DAY, HOUR } from './constants';
+import { DAY } from './constants';
 import { compareFamilies, familyOf } from './models';
 import type { ConversationMeta, LimitSample, ModelFamily, UsageEvent } from './types';
 
@@ -39,10 +39,7 @@ export interface Stats {
   hourCounts: number[];
   peakHour: number | null;
   activeDays: number;
-  streak: number;
-  longestStreak: number;
   today: WindowTotals;
-  last5h: WindowTotals;
   last7d: WindowTotals;
   days: Map<string, DayBucket>;
   firstTs: number | null;
@@ -87,7 +84,6 @@ export function computeStats(
   // Chats that were only opened (and measured), never messaged, don't count.
   const convIds = new Set(Object.values(conversations).filter((c) => c.messages > 0).map((c) => c.id));
   const today = emptyTotals();
-  const last5h = emptyTotals();
   const last7d = emptyTotals();
   const todayStart = startOfDay(now);
   let inputTokens = 0;
@@ -122,7 +118,6 @@ export function computeStats(
     b.byFamily[family] = (b.byFamily[family] ?? 0) + 1;
 
     if (e.ts >= todayStart) addTo(today, e);
-    if (e.ts >= now - 5 * HOUR) addTo(last5h, e);
     if (e.ts >= now - 7 * DAY) addTo(last7d, e);
   }
 
@@ -133,22 +128,6 @@ export function computeStats(
 
   const maxHour = Math.max(...hourCounts);
   const peakHour = maxHour > 0 ? hourCounts.indexOf(maxHour) : null;
-
-  // Streaks: consecutive active calendar days. Today not being active yet doesn't break the current one.
-  let streak = 0;
-  let cursor = days.has(dayKey(now)) ? todayStart : addDays(todayStart, -1);
-  while (days.has(dayKey(cursor))) {
-    streak += 1;
-    cursor = addDays(cursor, -1);
-  }
-  let longestStreak = 0;
-  let run = 0;
-  let prev: number | null = null;
-  for (const b of [...days.values()].sort((a, z) => a.ts - z.ts)) {
-    run = prev !== null && dayKey(addDays(prev, 1)) === b.key ? run + 1 : 1;
-    longestStreak = Math.max(longestStreak, run);
-    prev = b.ts;
-  }
 
   return {
     conversations: convIds.size,
@@ -161,10 +140,7 @@ export function computeStats(
     hourCounts,
     peakHour,
     activeDays: days.size,
-    streak,
-    longestStreak,
     today,
-    last5h,
     last7d,
     days,
     firstTs,

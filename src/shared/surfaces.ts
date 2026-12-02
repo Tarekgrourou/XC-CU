@@ -73,8 +73,8 @@ export function surfaceIssue(statuses: SurfaceStatus[]): HealthIssue | null {
 
 // ---- composer line: what fits --------------------------------------------------------
 
-export type ComposerItemId = 'session' | 'context' | 'repliesLeft' | 'weekly';
-export const COMPOSER_ITEMS: ComposerItemId[] = ['session', 'context', 'repliesLeft', 'weekly'];
+export type ComposerItemId = 'session' | 'context' | 'weekly';
+export const COMPOSER_ITEMS: ComposerItemId[] = ['session', 'context', 'weekly'];
 
 export interface MeasuredItem {
   id: ComposerItemId;

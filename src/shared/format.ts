@@ -60,10 +60,6 @@ export function formatHour(h: number): string {
   return d.toLocaleTimeString(undefined, { hour: 'numeric' });
 }
 
-export function formatHourRange(h: number): string {
-  return `${formatHour(h)}–${formatHour((h + 1) % 24)}`;
-}
-
 export function formatDay(ts: number, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }): string {
   return new Date(ts).toLocaleDateString(undefined, opts);
 }

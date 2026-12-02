@@ -3,11 +3,8 @@
  *  - keeps limits fresh (usageSync)
  *  - starts the surface registry (mountSurfaces): panel + pill, sidebar row, composer line,
  *    each in its own shadow root so Claude's CSS and ours never meet
- *  - feeds the chat index and refreshes the open chat's transcript after each reply */
+ *  - measures the open chat and refreshes its transcript after each reply */
 
-import { settleInterruptedBackfill } from '../features/chat-index/backfill';
-import { indexOpenChat, startIndexSync } from '../features/chat-index/sync';
-import { startOrganizeCapture } from '../features/chat-index/organizeCapture';
 import { startSnapshotCapture } from '../features/compression/capture';
 import { isOn } from '../features/registry';
 import { KEYS, PAGE_CHANNEL } from '../shared/constants';
@@ -15,7 +12,7 @@ import { settingsFromChange } from '../shared/display';
 import { parseMessageLimit } from '../shared/limits';
 import { extensionAlive, sendToBackground, type TabMessage } from '../shared/messaging';
 import { getSettings, normalizeSettings } from '../shared/storage';
-import type { CompletionReport, FeatureId, Settings } from '../shared/types';
+import type { CompletionReport, Settings } from '../shared/types';
 import { bus } from './bus';
 import { flushComposerQueue } from './claudeDom';
 import { checkRouteNow, measureConversation, syncSizeOnTranscript, watchConversation } from './conversation';
@@ -119,14 +116,13 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
     refreshLimits(true).then((ok) => sendResponse({ ok }));
     return true;
   }
-  if (msg?.type === 'cu/open-dashboard') bus.emit('open-panel', { view: 'dashboard' });
   return false;
 });
 
 // ---- boot -----------------------------------------------------------------------
 
 function needsTranscript(): boolean {
-  return (['tokenDetector', 'compression', 'autoTagging', 'chatIndex'] as FeatureId[]).some((id) => isOn(settings, id));
+  return isOn(settings, 'compression');
 }
 
 async function boot() {
@@ -137,23 +133,19 @@ async function boot() {
   }
   const updateSurfaces = startSurfaces(settings);
   startPolling();
-  startIndexSync(() => settings);
-  void settleInterruptedBackfill();
   startSnapshotCapture();
-  startOrganizeCapture();
   syncSizeOnTranscript();
   flushComposerQueue();
 
   watchConversation((id) => {
     if (!id) return;
-    // Measure chats we haven't seen from the start, so per-chat cost is right from the first view,
-    // then tag them for the index (same transcript fetch, shared cache).
+    // Measure chats we haven't seen from the start, so per-chat cost is right from the first view.
     window.setTimeout(() => {
-      void measureConversation(id, needsTranscript()).then(() => indexOpenChat(id, settings));
+      void measureConversation(id, needsTranscript());
     }, 800);
   });
 
-  // Display changes (presets, surfaces, threshold) apply live: no reload.
+  // Display changes (surfaces, threshold) apply live: no reload.
   chrome.storage.onChanged.addListener((changes, area) => {
     const next = area === 'local' ? settingsFromChange(changes, KEYS.settings, normalizeSettings) : null;
     if (!next) return;

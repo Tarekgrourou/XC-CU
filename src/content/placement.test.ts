@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertionGroup, pillMode, rightPanelOffset, sidebarStateFromWidth, type NavRowInfo } from './placement';
+import { insertionGroup, isContentHref, isIconOnly, pillMode, rightPanelOffset, sidebarAnchorProblem, sidebarStateFromWidth, type NavRowInfo } from './placement';
 
 // Rows as claudeDom reads them: [group, isBoundary], in DOM order.
 const rows = (...r: Array<[string, boolean]>): Array<NavRowInfo<string>> => r.map(([group, boundary]) => ({ group, boundary }));
@@ -35,6 +35,30 @@ describe('sidebar row placement', () => {
     expect(insertionGroup(rows(['top', false], ['main', false]))).toBe('main');
     expect(insertionGroup(rows(['pinned', true]))).toBeNull();
     expect(insertionGroup([])).toBeNull();
+  });
+});
+
+describe('sidebar anchor checks', () => {
+  it('ends the main navigation at any link into content: chats, projects, or newer id-carrying routes', () => {
+    for (const href of ['/chat/3f2a9c1e-1111-4111-8111-111111111111', '/project/abc', '/cowork/3f2a9c1e-1111-4111-8111-111111111111', '/task/3F2A9C1E-1111-4111-8111-111111111111?x=1']) {
+      expect(isContentHref(href)).toBe(true);
+    }
+    for (const href of ['/new', '/projects', '/artifacts', '/recents', '/code', null]) expect(isContentHref(href)).toBe(false);
+  });
+  it('accepts the real main navigation: wide items at the top of the sidebar, scrolling or not', () => {
+    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: null })).toBeNull();
+    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: { offsetInContent: 260, clientHeight: 700 } })).toBeNull();
+    // collapsed rail: icon-sized items are expected
+    expect(sidebarAnchorProblem({ state: 'collapsed', itemWidth: 32, scroller: null })).toBeNull();
+  });
+  it('rejects an anchor deep inside the scrolling chat list', () => {
+    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 240, scroller: { offsetInContent: 2400, clientHeight: 700 } })).toMatch(/scrolling chat list/);
+  });
+  it('rejects an icon-sized anchor in an open sidebar (e.g. a chat item\'s "⋯" button)', () => {
+    expect(sidebarAnchorProblem({ state: 'expanded', itemWidth: 24, scroller: null })).toMatch(/icon-sized/);
+  });
+  it('decides icon-only from the whole nav item', () => {
+    expect([0, 32, 89, 90, 240].map(isIconOnly)).toEqual([false, true, true, false, false]);
   });
 });
 

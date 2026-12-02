@@ -214,7 +214,7 @@ const QUIET_MS = 2_500;
 const SEND_FALLBACK_MS = 15_000;
 
 interface TurnState {
-  /** a message was sent from this tab and its reply hasn't settled yet (drives Focus mode) */
+  /** a message was sent from this tab and its reply hasn't settled yet (drives the 'stream' signal) */
   sending: boolean;
   timer: number;
   model: string;
@@ -322,7 +322,7 @@ function install() {
     const requestSummary = completion ? summarizeRequest(input, init) : null;
     const rpcBody = rpc ? requestBytes(input, init) : null;
     const startedAt = Date.now();
-    // Focus Mode: tell the extension a reply is streaming (and, below, when it ends).
+    // Tell the extension a reply is streaming (and, below, when it ends): the sidebar row's pulse.
     const streamEnd = () => completion && post('stream', { state: 'end', conversationId: completion[2] });
     if (completion) post('stream', { state: 'start', conversationId: completion[2] });
 
