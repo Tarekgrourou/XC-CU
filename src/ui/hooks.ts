@@ -14,6 +14,8 @@ function normalize(field: keyof StoreState, value: unknown): StoreState[keyof St
       return (value as never[]) ?? [];
     case 'conversations':
       return (value as StoreState['conversations']) ?? {};
+    case 'surfaceHealth':
+      return (value as StoreState['surfaceHealth']) ?? {};
     case 'limits':
       return (value as StoreState['limits']) ?? null;
     case 'settings':

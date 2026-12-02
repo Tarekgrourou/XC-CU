@@ -10,18 +10,18 @@
  * Nothing is ever sent to Claude automatically: "Start new chat" places the text in the new
  * chat's composer and the user presses Send. */
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { bus } from '../../content/bus';
 import { insertIntoComposer, queueComposerText, startNewChat } from '../../content/claudeDom';
-import { formatTokens, formatTokensPrecise } from '../../shared/format';
+import { formatTokens, formatTokensPrecise, plural } from '../../shared/format';
 import { sendToBackground } from '../../shared/messaging';
 import type { Transcript } from '../../shared/transcript';
 import type { Snapshot } from '../../shared/types';
 import { copyText, downloadText } from '../../ui/clipboard';
-import { CloseIcon, CopyIcon, DownloadIcon, SparkIcon } from '../../ui/Icons';
+import { CopyIcon, DownloadIcon, SparkIcon } from '../../ui/Icons';
 import { Markdown } from '../../ui/Markdown';
 import { buttonPrimary, buttonSecondary, cx } from '../../ui/primitives';
-import { useModalFocus } from '../../ui/useModalFocus';
+import { Modal } from '../../ui/Modal';
 import { isSnapshotPending, markSnapshotRequested } from './capture';
 import { buildLocalSnapshot, continuationMessage, newChatEstimate, snapshotFilename, snapshotPrompt } from './snapshot';
 
@@ -36,10 +36,6 @@ export function ContinueDialog({
   onClose: () => void;
   onToast: (msg: string) => void;
 }) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalFocus(dialogRef, onClose);
-
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [pending, setPending] = useState(() => isSnapshotPending(chatId));
 
@@ -101,95 +97,74 @@ export function ContinueDialog({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-[2147483002] flex items-center justify-center p-4" role="presentation">
-      <div className="absolute inset-0 animate-cu-fade bg-black/25" onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="relative flex max-h-[min(86vh,760px)] w-[620px] max-w-full animate-cu-in flex-col overflow-hidden rounded-2xl border border-line/10 bg-surface shadow-panel focus:outline-none"
+  // 5 — footer: one primary
+  const footer = (
+    <>
+      <button
+        type="button"
+        disabled={!markdown}
+        onClick={() => markdown && copyText(continuationMessage(markdown)).then((ok) => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}
+        className={cx(buttonSecondary, 'disabled:opacity-40')}
       >
-        {/* 1 — header */}
-        <header className="flex items-start justify-between gap-3 border-b border-line/10 px-5 py-3">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
-              Continue in new chat
-            </h2>
-            <p className="cu-num truncate text-2xs text-ink-3">
-              {formatTokensPrecise(contextTokens)} tokens · {messages} message{messages === 1 ? '' : 's'} ·{' '}
-              {claude ? 'improved by Claude' : 'draft built in your browser'}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-line/5 hover:text-ink"
-          >
-            <CloseIcon />
-          </button>
-        </header>
+        <CopyIcon size={13} /> Copy
+      </button>
+      <button
+        type="button"
+        disabled={!markdown}
+        onClick={() => markdown && downloadText(snapshotFilename(title), markdown)}
+        className={cx(buttonSecondary, 'disabled:opacity-40')}
+      >
+        <DownloadIcon size={13} /> Download .md
+      </button>
+      <button type="button" disabled={!markdown} onClick={startNew} className={cx(buttonPrimary, 'disabled:opacity-40')}>
+        Start new chat
+      </button>
+    </>
+  );
 
-        <div className="cu-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {/* 2 — preview */}
-          <section aria-label="Snapshot preview">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <h3 className="text-xs font-medium text-ink-3">Snapshot</h3>
-              {claude && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-line/10 px-2 py-0.5 text-2xs font-medium text-ink-2">
-                  <SparkIcon size={11} /> Improved by Claude
-                </span>
-              )}
-            </div>
-            <div className="cu-scroll max-h-[34vh] overflow-y-auto rounded-xl border border-line/10 bg-surface-2 px-4 py-3">
-              {markdown ? <Markdown source={markdown} /> : <p className="text-xs text-ink-3">Reading this conversation…</p>}
-            </div>
-          </section>
-
-          {/* 3 — new chat size */}
-          {total}
-
-          {/* 4 — improve with Claude */}
-          <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
-            <p className="min-w-0 flex-1 text-2xs text-ink-2">
-              {pending
-                ? 'Waiting for Claude’s reply — press Send in the message box if you haven’t yet.'
-                : claude
-                  ? 'Ask again to rewrite it from the conversation as it is now.'
-                  : 'Claude can rewrite this in its own words, with decisions and open tasks. Nothing is sent until you press Send.'}
-            </p>
-            <button type="button" onClick={improve} className={cx('shrink-0', buttonSecondary)}>
-              <SparkIcon size={13} /> {pending ? 'Place the request again' : 'Improve with Claude (uses 1 reply)'}
-            </button>
-          </section>
+  return (
+    <Modal
+      title="Continue in new chat"
+      subtitle={
+        <>
+      {formatTokensPrecise(contextTokens)} tokens · {plural(messages, 'message')} · {claude ? 'improved by Claude' : 'draft built in your browser'}
+        </>
+      }
+      onClose={onClose}
+      className="w-[620px]"
+      footer={footer}
+    >
+      {/* 2 — preview */}
+      <section aria-label="Snapshot preview">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-ink-3">Snapshot</h3>
+          {claude && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-line/10 px-2 py-0.5 text-2xs font-medium text-ink-2">
+              <SparkIcon size={11} /> Improved by Claude
+            </span>
+          )}
         </div>
+        <div className="cu-scroll max-h-[34vh] overflow-y-auto rounded-xl border border-line/10 bg-surface-2 px-4 py-3">
+          {markdown ? <Markdown source={markdown} /> : <p className="text-xs text-ink-3">Reading this conversation…</p>}
+        </div>
+      </section>
 
-        {/* 5 — footer: one primary */}
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line/10 px-5 py-3">
-          <button
-            type="button"
-            disabled={!markdown}
-            onClick={() => markdown && copyText(continuationMessage(markdown)).then((ok) => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}
-            className={cx(buttonSecondary, 'disabled:opacity-40')}
-          >
-            <CopyIcon size={13} /> Copy
-          </button>
-          <button
-            type="button"
-            disabled={!markdown}
-            onClick={() => markdown && downloadText(snapshotFilename(title), markdown)}
-            className={cx(buttonSecondary, 'disabled:opacity-40')}
-          >
-            <DownloadIcon size={13} /> Download .md
-          </button>
-          <button type="button" disabled={!markdown} onClick={startNew} className={cx(buttonPrimary, 'disabled:opacity-40')}>
-            Start new chat
-          </button>
-        </footer>
-      </div>
-    </div>
+      {/* 3 — new chat size */}
+      {total}
+
+      {/* 4 — improve with Claude */}
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
+        <p className="min-w-0 flex-1 text-2xs text-ink-2">
+          {pending
+            ? 'Waiting for Claude’s reply — press Send in the message box if you haven’t yet.'
+            : claude
+              ? 'Ask again to rewrite it from the conversation as it is now.'
+              : 'Claude can rewrite this in its own words, with decisions and open tasks. Nothing is sent until you press Send.'}
+        </p>
+        <button type="button" onClick={improve} className={cx('shrink-0', buttonSecondary)}>
+          <SparkIcon size={13} /> {pending ? 'Place the request again' : 'Improve with Claude (uses 1 reply)'}
+        </button>
+      </section>
+    </Modal>
   );
 }

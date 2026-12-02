@@ -64,7 +64,8 @@ async function sendMessage(msg: unknown) {
   if (!isTop) return (window.top as any).chrome.runtime.sendMessage(msg);
   return new Promise((resolve) => {
     let answered = false;
-    const results = onMessage.fire(msg, {}, (r: unknown) => {
+    // The harness page plays one claude.ai tab (id 1), so per-tab reports (cu/surfaces/report) work.
+    const results = onMessage.fire(msg, { tab: { id: 1 } }, (r: unknown) => {
       answered = true;
       resolve(r);
     });
@@ -110,7 +111,9 @@ const badge = { text: '' };
     setBadgeTextColor: async () => undefined,
   },
   tabs: {
-    query: async () => [],
+    query: async () => [{ id: 1, active: true }],
+    reload: async () => window.location.reload(),
+    onRemoved: event(),
     sendMessage: async () => undefined,
     update: async () => undefined,
     create: ({ url }: { url: string }) => window.open(url, '_blank'),

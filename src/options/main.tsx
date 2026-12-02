@@ -1,20 +1,16 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles/options.css';
 import { useDocumentTheme, useStore } from '../ui/hooks';
 import { BRAND, STRINGS } from '../shared/brand';
 import { GaugeIcon } from '../ui/Icons';
 import { SettingsView } from '../ui/SettingsView';
+import { Toast, useToast } from '../ui/Toast';
 
 function Options() {
   const state = useStore();
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast, hideToast] = useToast();
   useDocumentTheme(state?.settings.theme);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3_000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   return (
     <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
@@ -28,11 +24,7 @@ function Options() {
         </div>
       </header>
       {state ? <SettingsView state={state} onToast={setToast} /> : null}
-      {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center">
-          <div className="animate-cu-in rounded-lg bg-ink px-3 py-1.5 text-xs text-surface shadow-pill">{toast}</div>
-        </div>
-      )}
+      <Toast toast={toast} onHide={hideToast} placement="options" />
     </main>
   );
 }

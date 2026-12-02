@@ -82,6 +82,7 @@ export async function readStore(query: EventsQuery | null = null): Promise<Store
       KEYS.eventsInfo,
       KEYS.migration,
       KEYS.replyCosts,
+      KEYS.surfaceHealth,
     ]),
     query ? fetchEvents(query) : Promise.resolve([]),
   ]);
@@ -90,6 +91,7 @@ export async function readStore(query: EventsQuery | null = null): Promise<Store
     eventsInfo: raw[KEYS.eventsInfo] ?? null,
     migration: raw[KEYS.migration] ?? null,
     replyCosts: raw[KEYS.replyCosts] ?? [],
+    surfaceHealth: raw[KEYS.surfaceHealth] ?? {},
     conversations: raw[KEYS.conversations] ?? {},
     limits: raw[KEYS.limits] ?? null,
     limitHistory: raw[KEYS.limitHistory] ?? [],
@@ -110,6 +112,7 @@ export const FIELD_BY_KEY: Record<string, keyof StoreState> = {
   [KEYS.eventsInfo]: 'eventsInfo',
   [KEYS.migration]: 'migration',
   [KEYS.replyCosts]: 'replyCosts',
+  [KEYS.surfaceHealth]: 'surfaceHealth',
 };
 
 export function normalizeHealth(v: unknown): StoreState['health'] {

@@ -1,6 +1,7 @@
 /* Service worker: the single writer for tracked data (so several claude.ai tabs
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
+import { CLAUDE_TABS } from '../claude/urls';
 import { BADGE_COLORS, KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
 import { limitsUnreadable } from '../shared/health';
 import { mergeLimits } from '../shared/limits';
@@ -9,6 +10,7 @@ import { addReplyCost, completePairing, startPairing, type PendingReply, type Re
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
 import { familyOf } from '../shared/models';
+import { dropSurfaceTab, nextSurfaceHealth, type SurfaceHealth, type SurfaceId } from '../shared/surfaces';
 import { clearUsageData, getSettings, normalizeHealth } from '../shared/storage';
 import type {
   CompletionReport,
@@ -286,8 +288,33 @@ async function readAfterReset(limits: LimitsSnapshot | null, now: number) {
 // ---- refresh relay -----------------------------------------------------------
 
 async function claudeTabs() {
-  return chrome.tabs.query({ url: 'https://claude.ai/*' });
+  return chrome.tabs.query({ url: CLAUDE_TABS });
 }
+
+// ---- surface health (for the popup) ----------------------------------------------
+
+async function readSurfaceHealth(): Promise<SurfaceHealth> {
+  const raw = await chrome.storage.local.get(KEYS.surfaceHealth);
+  return raw[KEYS.surfaceHealth] ?? {};
+}
+
+async function writeSurfaceHealth(prev: SurfaceHealth, next: SurfaceHealth) {
+  if (next !== prev && JSON.stringify(next) !== JSON.stringify(prev)) await chrome.storage.local.set({ [KEYS.surfaceHealth]: next });
+}
+
+async function reportSurfaces(tabId: number, failing: SurfaceId[]) {
+  const prev = await readSurfaceHealth();
+  await writeSurfaceHealth(prev, nextSurfaceHealth(prev, tabId, failing, Date.now()));
+}
+
+async function dropSurfaces(tabId: number) {
+  const prev = await readSurfaceHealth();
+  await writeSurfaceHealth(prev, dropSurfaceTab(prev, tabId));
+}
+
+// A closed tab is dropped here. A tab that left claude.ai can't be seen without the "tabs"
+// permission, so the popup counts only tabs still open on claude.ai (failingSurfaces).
+chrome.tabs.onRemoved.addListener((tabId) => void serial(() => dropSurfaces(tabId)));
 
 async function refreshFromTabs(): Promise<RefreshResult> {
   const tabs = await claudeTabs();
@@ -307,7 +334,7 @@ async function refreshFromTabs(): Promise<RefreshResult> {
 
 // ---- wiring ------------------------------------------------------------------
 
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendResponse) => {
   switch (msg?.type) {
     case 'cu/track':
       serial(() => track(msg.report)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
@@ -343,6 +370,13 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
       return true;
+    case 'cu/surfaces/report':
+      if (sender.tab?.id === undefined) return false;
+      serial(() => reportSurfaces(sender.tab!.id!, Array.isArray(msg.failing) ? msg.failing : [])).then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false }),
+      );
+      return true;
     case 'cu/events/query':
       queryEvents(msg.query ?? {}).then(sendResponse, () => sendResponse([]));
       return true;
@@ -365,6 +399,8 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
+  // Tab ids don't survive a browser restart: open tabs report again when they load.
+  void chrome.storage.local.remove(KEYS.surfaceHealth);
   void updateBadge();
 });
 

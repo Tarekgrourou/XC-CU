@@ -2,17 +2,18 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { effectiveWindow, awaitingReset } from '../shared/limits';
 import type { LimitState } from '../shared/limits-state';
 import { familyColor, familyLabel } from '../shared/models';
-import { formatEstimatePct, formatHour, formatNumber, formatPct, formatResetAt, formatResetIn, formatTokens } from '../shared/format';
+import { formatEstimatePct, formatHour, formatNumber, formatPct, formatResetAt, formatResetIn, formatTokens, plural } from '../shared/format';
 import { countTrackedSince, heatLevel, heatmapGrid, type Stats, type WindowTotals } from '../shared/stats';
 import type { LimitWindow, LimitsSnapshot, ModelLimit, UsageEvent } from '../shared/types';
 import type { HealthIssue } from '../shared/health';
 import { AlertIcon } from './Icons';
-import { cx, Meter, pctTextTone, Swatch, Tooltip } from './primitives';
+import { buttonSecondary, cx, Meter, pctTextTone, Swatch, Tooltip } from './primitives';
 
 // ---- health ---------------------------------------------------------------------
 
 /** Sync problems: mustard when something needs attention (a warning), neutral otherwise. */
-export function HealthBanner({ issue }: { issue: HealthIssue }) {
+/** A health notice with its next action (one secondary button; never primary). */
+export function HealthBanner({ issue, action }: { issue: HealthIssue; action?: { label: string; run: () => void } }) {
   const warn = issue.level === 'warn';
   return (
     <div
@@ -26,6 +27,11 @@ export function HealthBanner({ issue }: { issue: HealthIssue }) {
       <div className="min-w-0">
         <p className="text-xs font-medium text-ink">{issue.title}</p>
         <p className="text-2xs text-ink-2">{issue.detail}</p>
+        {action && (
+          <button type="button" onClick={action.run} className={cx(buttonSecondary, 'mt-1.5 px-2 py-1 text-2xs')}>
+            {action.label}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -105,7 +111,6 @@ export function LimitRow({
   );
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 const TRACKED_TITLE =
   "Replies counted since the extension saw them — replies on other devices or browsers, or from before it was installed, aren't included.";

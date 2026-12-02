@@ -3,6 +3,8 @@
  * after the user has moved to another chat (or to /new), the result is dropped
  * instead of overwriting what's on screen. */
 
+import { UUID_SOURCE } from './ids';
+
 export interface Scoped<T> {
   conversationId: string | null;
   value: T;
@@ -35,9 +37,8 @@ export function guardScope<T>(
 
 // ---- routes ----------------------------------------------------------------------
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const CHAT_RE = new RegExp(`^/chat/(${UUID})(?:/|$)`, 'i');
-const PROJECT_RE = new RegExp(`^/project/(${UUID})(?:/|$)`, 'i');
+const CHAT_RE = new RegExp(`^/chat/(${UUID_SOURCE})(?:/|$)`, 'i');
+const PROJECT_RE = new RegExp(`^/project/(${UUID_SOURCE})(?:/|$)`, 'i');
 
 export type RouteKind = 'chat' | 'new' | 'project' | 'other';
 

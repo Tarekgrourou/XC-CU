@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { isOn } from '../features/registry';
 import { DAY } from '../shared/constants';
 import { formatAgo, formatCompact, formatDay, formatNumber, formatTokens } from '../shared/format';
-import { healthIssue, modelLimitIssue } from '../shared/health';
+import { CLAUDE_LOGIN, CLAUDE_NEW_CHAT, CLAUDE_ORIGIN, CLAUDE_TABS, CLAUDE_USAGE_PAGE } from '../claude/urls';
+import { healthActionLabel, healthIssue, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
+import { failingSurfaces, surfaceIssueFor } from '../shared/surfaces';
 import { effectiveWindow } from '../shared/limits';
 import { sendToBackground, type RefreshResult } from '../shared/messaging';
 import { familyLabel, familyOf, prettyModel } from '../shared/models';
@@ -13,6 +15,7 @@ import { useDocumentTheme, useLimitsState, useNow, useStats, useStore } from '..
 import { ChevronLeftIcon, ExternalIcon, GaugeIcon, LockIcon, RefreshIcon, SettingsIcon } from '../ui/Icons';
 import { Card, cx, IconButton, Legend, SectionLabel, Segmented, Swatch } from '../ui/primitives';
 import { SettingsView } from '../ui/SettingsView';
+import { Toast, useToast } from '../ui/Toast';
 import { BRAND, STRINGS } from '../shared/brand';
 import { Empty, HealthBanner, Heatmap, HourBars, ModelList, SessionHero, StatGrid, TokenLine, WeeklyCard, weeklyRowFrom } from '../ui/usage';
 import { withDebugOverrides } from './debug';
@@ -30,15 +33,9 @@ export function App() {
   const stats = useStats(state, now);
   const [tab, setTab] = useState<Tab>('overview');
   const [showSettings, setShowSettings] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast, hideToast] = useToast();
   const [refreshing, setRefreshing] = useState(false);
   useDocumentTheme(state?.settings.theme);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2_600);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -48,6 +45,19 @@ export function App() {
     ]);
     setRefreshing(false);
     if (!res?.ok) setToast(res?.tabs ? 'Reload your claude.ai tab to sync' : 'Open claude.ai to sync limits');
+  };
+
+  const claudeTabs = useClaudeTabs();
+  // SPEC: every health notice shows here too, surface failures from open claude.ai tabs included.
+  const issues = state
+    ? orderIssues([healthIssue(state.health), surfaceIssueFor(failingSurfaces(state.surfaceHealth, claudeTabs)), modelLimitIssue(state.limits)])
+    : [];
+  const runAction = (action: HealthAction) => {
+    if (action === 'usage-page') void chrome.tabs.create({ url: CLAUDE_USAGE_PAGE });
+    else if (action === 'sign-in') void chrome.tabs.create({ url: CLAUDE_LOGIN });
+    else if (!claudeTabs.length) void chrome.tabs.create({ url: CLAUDE_ORIGIN });
+    else if (action === 'reload') for (const id of claudeTabs) void chrome.tabs.reload(id);
+    else void refresh();
   };
 
   if (!state || !stats) return null;
@@ -64,7 +74,7 @@ export function App() {
             <h1 className="text-base font-semibold leading-5 text-ink" title={BRAND.disclaimer}>
               {STRINGS.popupTitle}
             </h1>
-            {healthIssue(state.health)?.level === 'warn' ? (
+            {issues.some((i) => i.level === 'warn') ? (
               <p className="text-2xs font-medium text-caution">Needs attention</p>
             ) : (
               <p className="cu-num text-2xs text-ink-3">{state.limits ? `Synced ${formatAgo(state.limits.fetchedAt, now)}` : 'Not synced yet'}</p>
@@ -111,7 +121,7 @@ export function App() {
             </button>
           </>
         ) : tab === 'overview' ? (
-          <Overview state={state} stats={stats} now={now} />
+          <Overview state={state} stats={stats} now={now} issues={issues} claudeTabOpen={claudeTabs.length > 0} onAction={runAction} />
         ) : tab === 'history' ? (
           <History state={state} stats={stats} now={now} />
         ) : (
@@ -126,17 +136,13 @@ export function App() {
         <button
           type="button"
           className="flex items-center gap-1 rounded px-1 text-ink-2 hover:text-ink"
-          onClick={() => chrome.tabs.create({ url: 'https://claude.ai/new' })}
+          onClick={() => chrome.tabs.create({ url: CLAUDE_NEW_CHAT })}
         >
           Open Claude <ExternalIcon size={11} />
         </button>
       </footer>
 
-      {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-11 flex justify-center">
-          <div className="animate-cu-in rounded-lg bg-ink px-3 py-1.5 text-xs text-surface shadow-pill">{toast}</div>
-        </div>
-      )}
+      <Toast toast={toast} onHide={hideToast} placement="popup" />
     </div>
   );
 }
@@ -144,8 +150,21 @@ export function App() {
 // ---- overview ---------------------------------------------------------------------
 
 /** Session · Weekly (+ model limits) · Tokens — each card one job, one large number (Session). */
-function Overview({ state, stats, now }: { state: StoreState; stats: Stats; now: number }) {
-  const issue = healthIssue(state.health) ?? modelLimitIssue(state.limits);
+function Overview({
+  state,
+  stats,
+  now,
+  issues,
+  claudeTabOpen,
+  onAction,
+}: {
+  state: StoreState;
+  stats: Stats;
+  now: number;
+  issues: HealthIssue[];
+  claudeTabOpen: boolean;
+  onAction: (a: HealthAction) => void;
+}) {
   const weekly = effectiveWindow(state.limits?.weekly ?? null, now);
   const limitsState = useLimitsState(state, now);
   // "This week" follows Claude's weekly window when its reset time is known; else the last 7 days.
@@ -156,7 +175,13 @@ function Overview({ state, stats, now }: { state: StoreState; stats: Stats; now:
   );
   return (
     <>
-      {issue && <HealthBanner issue={issue} />}
+      {issues.map((issue) => (
+        <HealthBanner
+          key={issue.title}
+          issue={issue}
+          action={{ label: healthActionLabel(issue.action, 'popup', claudeTabOpen), run: () => onAction(issue.action) }}
+        />
+      ))}
       <Card>
         <SessionHero limits={state.limits} events={state.events} now={now} />
       </Card>
@@ -388,4 +413,20 @@ function Models({ state, stats }: { state: StoreState; stats: Stats }) {
       </Card>
     </>
   );
+}
+
+/** Ids of the tabs open on claude.ai now (host permission is enough; no "tabs" permission). */
+function useClaudeTabs(): number[] {
+  const [ids, setIds] = useState<number[]>([]);
+  useEffect(() => {
+    const read = () =>
+      chrome.tabs
+        .query({ url: CLAUDE_TABS })
+        .then((tabs) => setIds(tabs.flatMap((t) => (t.id === undefined ? [] : [t.id]))))
+        .catch(() => setIds([]));
+    void read();
+    const id = window.setInterval(read, 5_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return ids;
 }

@@ -39,7 +39,7 @@ export interface SurfaceMeta {
 
 export const SURFACES: SurfaceMeta[] = [
   { id: 'badge', label: 'Toolbar badge', enabled: (s) => s.showBadge, fallback: 'Chrome always has the toolbar icon' },
-  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the floating pill takes over' },
+  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the panel still opens from the floating pill if it is on' },
   { id: 'pill', label: 'Floating pill', enabled: () => true, fallback: 'Always on the page body; hidden while the sidebar row shows' },
   { id: 'panel', label: 'Panel', enabled: () => true, fallback: 'Always on the page body' },
   { id: 'composerLine', label: 'Composer line', enabled: (s) => s.composerLine, fallback: 'Nothing' },
@@ -61,14 +61,47 @@ export const SURFACE_FAIL_AFTER_MS = 5_000;
 
 /** The "Needs attention" notice for failing surfaces, or null. */
 export function surfaceIssue(statuses: SurfaceStatus[]): HealthIssue | null {
-  const failing = statuses.filter((s) => s.failing);
+  return surfaceIssueFor(statuses.filter((s) => s.failing).map((s) => s.id));
+}
+
+/** The same notice from failing surface ids (the popup reads them from cu.surfaceHealth). */
+export function surfaceIssueFor(ids: SurfaceId[]): HealthIssue | null {
+  const failing = SURFACES.filter((s) => ids.includes(s.id));
   if (!failing.length) return null;
-  const names = failing.map((s) => surfaceLabel(s.id));
+  const names = failing.map((s) => s.label);
   return {
     level: 'warn',
     title: `${names.join(', ')} unavailable: Claude's page layout changed`,
     detail: "It stays hidden rather than appearing in the wrong place. Everything else keeps working; an update to this extension will bring it back.",
+    action: 'reload',
   };
+}
+
+/** Failing surfaces per claude.ai tab (cu.surfaceHealth; written by the background, per tab id). */
+export type SurfaceHealth = Record<string, { failing: SurfaceId[]; at: number }>;
+
+/** A tab reported its failing surfaces: an empty list removes the tab. */
+export function nextSurfaceHealth(prev: SurfaceHealth, tabId: number, failing: SurfaceId[], now: number): SurfaceHealth {
+  const next = { ...prev };
+  const known = SURFACES.map((s) => s.id).filter((id) => failing.includes(id));
+  if (known.length) next[String(tabId)] = { failing: known, at: now };
+  else delete next[String(tabId)];
+  return next;
+}
+
+/** A tab closed or left claude.ai. */
+export function dropSurfaceTab(prev: SurfaceHealth, tabId: number): SurfaceHealth {
+  if (!(String(tabId) in prev)) return prev;
+  const next = { ...prev };
+  delete next[String(tabId)];
+  return next;
+}
+
+/** Surfaces failing in a claude.ai tab that is still open (`openTabIds`: tabs on claude.ai now). */
+export function failingSurfaces(health: SurfaceHealth, openTabIds: number[]): SurfaceId[] {
+  const open = new Set(openTabIds.map(String));
+  const all = new Set(Object.entries(health).flatMap(([tab, t]) => (open.has(tab) ? t.failing : [])));
+  return SURFACES.map((s) => s.id).filter((id) => all.has(id));
 }
 
 // ---- composer line: what fits --------------------------------------------------------

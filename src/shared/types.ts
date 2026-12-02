@@ -1,4 +1,5 @@
 import type { ReplyCostSample } from './replyCost';
+import type { SurfaceHealth } from './surfaces';
 
 /** Lowercase model family parsed from the model id (see shared/models.ts) — open-ended, e.g. 'sonnet', 'opus', 'fable'. */
 export type ModelFamily = string;
@@ -176,6 +177,8 @@ export interface StoreState {
   migration: MigrationMarker | null;
   /** last valid measured reply costs (cu.replyCosts) */
   replyCosts: ReplyCostSample[];
+  /** failing surfaces per open claude.ai tab (cu.surfaceHealth) */
+  surfaceHealth: SurfaceHealth;
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];

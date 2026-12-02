@@ -3,12 +3,11 @@
  * same-origin with the user's existing session; nothing leaves claude.ai. */
 
 import { KEYS, POLL_INTERVAL_MS } from '../shared/constants';
+import { isUuid } from '../shared/ids';
 import { parseUsageApi } from '../shared/limits';
 import { nextResetReadAt } from '../shared/limits-state';
 import { extensionAlive, sendToBackground } from '../shared/messaging';
 import type { LimitsFailure, LimitsSnapshot } from '../shared/types';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let orgId: string | null = null;
 let inflight: Promise<boolean> | null = null;
@@ -17,7 +16,7 @@ let lastAttempt = 0;
 let orgFailure: LimitsFailure = 'no-org';
 
 export function setOrgId(id: unknown) {
-  if (typeof id !== 'string' || !UUID_RE.test(id) || id === orgId) return;
+  if (!isUuid(id) || id === orgId) return;
   orgId = id;
   void chrome.storage.local.set({ [KEYS.orgId]: id }).catch(() => undefined);
 }
@@ -26,7 +25,7 @@ export async function resolveOrgId(): Promise<string | null> {
   if (orgId) return orgId;
 
   const cookie = document.cookie.match(/(?:^|;\s*)lastActiveOrg=([^;]+)/)?.[1];
-  if (cookie && UUID_RE.test(decodeURIComponent(cookie))) return (orgId = decodeURIComponent(cookie));
+  if (cookie && isUuid(decodeURIComponent(cookie))) return (orgId = decodeURIComponent(cookie));
 
   try {
     const res = await fetch(`${location.origin}/api/organizations`, { credentials: 'include' });
@@ -34,7 +33,7 @@ export async function resolveOrgId(): Promise<string | null> {
     if (res.ok) {
       const orgs = (await res.json()) as Array<{ uuid?: string; capabilities?: string[] }>;
       const pick = orgs.find((o) => o.capabilities?.includes('chat')) ?? orgs[0];
-      if (pick?.uuid && UUID_RE.test(pick.uuid)) return (orgId = pick.uuid);
+      if (isUuid(pick?.uuid)) return (orgId = pick.uuid);
     }
   } catch {
     /* offline or logged out */
@@ -43,7 +42,7 @@ export async function resolveOrgId(): Promise<string | null> {
   try {
     if (orgFailure === 'signed-out') return null;
     const stored = (await chrome.storage.local.get(KEYS.orgId))[KEYS.orgId];
-    if (typeof stored === 'string' && UUID_RE.test(stored)) return (orgId = stored);
+    if (isUuid(stored)) return (orgId = stored);
   } catch {
     /* extension reloaded */
   }

@@ -2,6 +2,11 @@ import { DAY, HOUR } from './constants';
 
 const MIN = 60_000;
 
+/** "1 message", "3 messages" */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
 /** 42m · 3h 5m · 1d 17h · <1m */
 export function formatDuration(ms: number): string {
   if (ms <= 0) return 'now';

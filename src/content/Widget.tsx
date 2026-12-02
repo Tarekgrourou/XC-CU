@@ -15,7 +15,8 @@ import { isOn } from '../features/registry';
 import { BRAND, STRINGS } from '../shared/brand';
 import { DEFAULT_POSITION, DEFAULT_UI } from '../shared/constants';
 import { formatAgo, formatDuration } from '../shared/format';
-import { healthIssue, type HealthIssue } from '../shared/health';
+import { CLAUDE_LOGIN, CLAUDE_USAGE_PAGE } from '../claude/urls';
+import { healthActionLabel, healthIssue, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
 import type { Route } from '../shared/scope';
 import { updateUi } from '../shared/storage';
 import { limitsDebugLine, type LimitsState } from '../shared/limits-state';
@@ -23,6 +24,7 @@ import { storageDebugLines } from '../shared/migration';
 import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
 import type { EventsInfo, FeatureId, MigrationMarker, StoreState, UiState, WidgetPosition } from '../shared/types';
 import { useLimitsState, useNow, useStore } from '../ui/hooks';
+import { Toast, useToast } from '../ui/Toast';
 import { ChevronDownIcon, CompressIcon, GaugeIcon, LockIcon, RefreshIcon } from '../ui/Icons';
 import { buttonSecondary, cx, IconButton, meterTone } from '../ui/primitives';
 import { HealthBanner, SessionHero, WeeklyRows, weeklyRowFrom } from '../ui/usage';
@@ -71,20 +73,12 @@ function useViewport() {
   }, []);
 }
 
-type ToastAction = { label: string; run: () => void };
-type ToastState = { msg: string; action?: ToastAction } | null;
-
-/** A short status line; one with an action (Undo, Review) stays longer and is clickable. */
-function useToast(): [ToastState, (msg: string, action?: ToastAction) => void, () => void] {
-  const [toast, setToast] = useState<ToastState>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), toast.action ? 10_000 : toast.msg.length > 90 ? 6_000 : 3_200);
-    return () => window.clearTimeout(t);
-  }, [toast]);
-  const show = useCallback((msg: string, action?: ToastAction) => setToast({ msg, action }), []);
-  const hide = useCallback(() => setToast(null), []);
-  return [toast, show, hide];
+/** A health notice's next action, inside claude.ai (HANDOFF §2 rule 9: never "Open claude.ai"). */
+function runPanelAction(action: HealthAction) {
+  if (action === 'sign-in') window.location.assign(CLAUDE_LOGIN);
+  else if (action === 'reload') window.location.reload();
+  else if (action === 'refresh') void refreshLimits(true);
+  else window.open(CLAUDE_USAGE_PAGE, '_blank', 'noopener');
 }
 
 /** Everything the panel knows about the open chat. */
@@ -196,7 +190,7 @@ export function Widget() {
   const showBox = pillOn || forcedOpen;
   pillNote.current = pillOn ? mode : 'hidden';
   // A surface whose anchor broke shows up here by name; everything else keeps working.
-  const issue = healthIssue(state.health) ?? surfaceIssue(surfaceStatuses);
+  const issue = orderIssues([healthIssue(state.health), surfaceIssue(surfaceStatuses), modelLimitIssue(state.limits)])[0] ?? null;
   /** The one entry to "Continue in new chat" — used by the context card. */
   const openContinue = conversationId ? () => setContinueOpen(true) : undefined;
 
@@ -298,25 +292,7 @@ export function Widget() {
         />
       )}
 
-      {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-[2147483003] flex justify-center px-4">
-          <div className="pointer-events-auto flex max-w-md animate-cu-in items-center gap-3 rounded-lg bg-ink px-3 py-2 text-xs text-surface shadow-pill">
-            <span className={toast.action ? 'text-left' : 'text-center'}>{toast.msg}</span>
-            {toast.action && (
-              <button
-                type="button"
-                onClick={() => {
-                  toast.action?.run();
-                  hideToast();
-                }}
-                className="shrink-0 rounded-md px-2 py-0.5 font-medium text-surface underline underline-offset-2 hover:bg-surface/10"
-              >
-                {toast.action.label}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <Toast toast={toast} onHide={hideToast} placement="page" />
     </div>
   );
 }
@@ -353,7 +329,8 @@ const PILL_AUTO_HIDE_MS = 3_000;
 /**
  * The floating pill. Normally a small progress ring; it expands into the full pill
  * ("89% · 1h 27m") on hover or keyboard focus and shrinks back 3 s after the pointer/focus leaves.
- * As `pill` (session ≥ 80%, or "always show") it also opens by itself for 3 s when it appears,
+ * As `pill` (the most urgent limit needs attention — near-limit threshold or a projected run-out —
+ * or "Always") it also opens by itself for 3 s when it appears,
  * then shrinks to a more visible ring. Transitions run only when motion is allowed (`motion-safe:`).
  */
 function Pill({
@@ -515,7 +492,7 @@ function Panel(props: PanelProps) {
       </header>
 
       <div className="cu-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 pt-2">
-        {issue && <HealthBanner issue={issue} />}
+        {issue && <HealthBanner issue={issue} action={{ label: healthActionLabel(issue.action, 'panel'), run: () => runPanelAction(issue.action) }} />}
 
         {/* 1 — session */}
         <SessionHero

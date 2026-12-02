@@ -180,10 +180,9 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
         <p className="mt-1.5 text-2xs text-ink-3">Clears activity, limits history and saved snapshots (and any chat-index data left from older versions). Settings are kept.</p>
         <RecentActivity limits={state.limits} />
         <p className="mt-3 text-xs leading-5 text-ink-2">
-          Everything stays in this browser; nothing is sent to any server other than claude.ai itself. The extension reads your
-          limits from claude.ai's own usage endpoint. To measure a chat you open, it reads that chat's messages from claude.ai
-          in the page's memory — only derived data (sizes) is stored, plus any snapshots you create. Token figures are estimates (shown with "~"): characters per token vary by
-          script, from about 4 for Latin text and 3 for code to 2 for Arabic or Hebrew and 1 for Chinese, Japanese or Korean.
+          Everything stays in this browser; nothing is sent to any server other than claude.ai. {BRAND.name} reads your limits from
+          claude.ai's usage endpoint. To measure a chat you open, it reads that chat's messages in the page's memory and stores only
+          sizes, model names and times, plus any snapshots you create. Token figures are estimates, shown with "~".
         </p>
         <p className="mb-1 mt-2 text-2xs text-ink-3">
           {BRAND.name} · {BRAND.disclaimer}.

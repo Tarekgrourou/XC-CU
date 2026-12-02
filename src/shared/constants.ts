@@ -11,6 +11,8 @@ export const KEYS = {
   migration: 'cu.migration',
   /** ReplyCostSample[]: the last valid measured reply costs (shared/replyCost.ts) */
   replyCosts: 'cu.replyCosts',
+  /** SurfaceHealth: failing surfaces per open claude.ai tab, for the popup (shared/surfaces.ts) */
+  surfaceHealth: 'cu.surfaceHealth',
   conversations: 'cu.conversations',
   limits: 'cu.limits',
   limitHistory: 'cu.limitHistory',
