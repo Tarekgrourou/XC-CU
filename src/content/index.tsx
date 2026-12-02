@@ -6,7 +6,6 @@
  *  - measures the open chat and refreshes its transcript after each reply */
 
 import { startSnapshotCapture } from '../features/compression/capture';
-import { isOn } from '../features/registry';
 import { KEYS, PAGE_CHANNEL } from '../shared/constants';
 import { settingsFromChange } from '../shared/display';
 import { parseMessageLimit } from '../shared/limits';
@@ -121,9 +120,6 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
 
 // ---- boot -----------------------------------------------------------------------
 
-function needsTranscript(): boolean {
-  return isOn(settings, 'compression');
-}
 
 async function boot() {
   try {
@@ -141,7 +137,7 @@ async function boot() {
     if (!id) return;
     // Measure chats we haven't seen from the start, so per-chat cost is right from the first view.
     window.setTimeout(() => {
-      void measureConversation(id, needsTranscript());
+      void measureConversation(id, true);
     }, 800);
   });
 

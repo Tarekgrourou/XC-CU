@@ -1,33 +1,58 @@
-import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, LEGACY_DATA_KEYS, SETTINGS_VERSION } from './constants';
+import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
 import { clampNearLimit, setNearLimit } from './display';
-import type { Settings, StoreState, UiState } from './types';
-
-type StoredSettings = Partial<Settings> & { showWidget?: boolean; showPill?: boolean };
+import { sendToBackground } from './messaging';
+import { migrateComposerLine } from './migration';
+import type { EventsQuery, Settings, StoreState, ThemePref, UiState, UsageEvent } from './types';
 
 const PILL_MODES: Settings['pillMode'][] = ['always', 'near', 'hover', 'off'];
+const THEMES: ThemePref[] = ['auto', 'light', 'dark'];
+
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 
 /**
- * Merges stored settings over defaults (including feature flags added later) and migrates
- * older shapes, so no choice the user made is ever reset and no surface disappears:
+ * Builds settings v4 from whatever is stored, so no choice the user made is lost and no
+ * surface disappears. Only the v4 keys are kept; every removed key is dropped.
  *   v1 → v2  `showWidget` (floating pill/panel) became `showPill`, keeping its value.
- *   v2 → v3  `showPill` becomes `pillMode`: on → Always; off → On hover (the faint ring the pill
- *            already showed whenever the sidebar row wasn't visible, opening near the limit).
- * Only a fresh install gets the new defaults.
+ *   v2 → v3  `showPill` becomes `pillMode`: on → Always; off → On hover.
+ *   v3 → v4  `features.replyCost` takes `features.replyForecast`; `composerLine` (default on in v4)
+ *            keeps a stored value the user chose (shared/migration.ts migrateComposerLine).
+ * Only a fresh install gets the defaults. Idempotent: a v4 result maps to itself.
  */
 export function normalizeSettings(v: unknown): Settings {
-  const { showWidget, showPill, ...raw } = (v ?? {}) as StoredSettings;
-  const migrated: Partial<Settings> = {};
-  if (v && !PILL_MODES.includes(raw.pillMode as Settings['pillMode'])) {
-    migrated.pillMode = (showPill ?? showWidget) ? 'always' : 'hover';
-  }
+  const stored = v !== null && typeof v === 'object';
+  const raw = (stored ? v : {}) as Record<string, unknown>;
+  const d = DEFAULT_SETTINGS;
+  const version = typeof raw.settingsVersion === 'number' ? raw.settingsVersion : 1;
+  const f = (raw.features ?? {}) as Record<string, unknown>;
+
+  let pillMode = d.pillMode;
+  if (PILL_MODES.includes(raw.pillMode as Settings['pillMode'])) pillMode = raw.pillMode as Settings['pillMode'];
+  else if (stored) pillMode = (raw.showPill ?? raw.showWidget) ? 'always' : 'hover';
+
+  const composerLineStyle: Settings['composerLineStyle'] = raw.composerLineStyle === 'bar' ? 'bar' : 'text';
+  const composerLineItems = { ...d.composerLineItems, ...((raw.composerLineItems as object | undefined) ?? {}) } as Settings['composerLineItems'];
+
   const settings: Settings = {
-    ...DEFAULT_SETTINGS,
-    ...raw,
-    ...migrated,
     settingsVersion: SETTINGS_VERSION,
-    nearLimitPct: clampNearLimit(raw.nearLimitPct ?? DEFAULT_SETTINGS.nearLimitPct),
-    features: { ...DEFAULT_SETTINGS.features, ...(raw.features ?? {}) },
-    composerLineItems: { ...DEFAULT_SETTINGS.composerLineItems, ...(raw.composerLineItems ?? {}) },
+    showBadge: bool(raw.showBadge, d.showBadge),
+    showSidebarItem: bool(raw.showSidebarItem, d.showSidebarItem),
+    composerLine: stored
+      ? migrateComposerLine({ version, stored: raw.composerLine, style: composerLineStyle, items: composerLineItems, defaults: d })
+      : d.composerLine,
+    nearLimitPct: clampNearLimit(raw.nearLimitPct ?? d.nearLimitPct),
+    theme: THEMES.includes(raw.theme as ThemePref) ? (raw.theme as ThemePref) : d.theme,
+    features: {
+      contextMeter: bool(f.contextMeter, d.features.contextMeter),
+      paceIndicator: bool(f.paceIndicator, d.features.paceIndicator),
+      replyCost: bool(version >= 4 ? f.replyCost : f.replyForecast, d.features.replyCost),
+    },
+    notifyLimits: bool(raw.notifyLimits, d.notifyLimits),
+    notifyReset: bool(raw.notifyReset, d.notifyReset),
+    trackingEnabled: bool(raw.trackingEnabled, d.trackingEnabled),
+    showDebug: bool(raw.showDebug, d.showDebug),
+    pillMode,
+    composerLineStyle,
+    composerLineItems,
   };
   // Every settings read goes through here, so colours everywhere follow the threshold.
   setNearLimit(settings.nearLimitPct);
@@ -39,18 +64,30 @@ export function normalizeUi(v: unknown): UiState {
   return { position, collapsed };
 }
 
-export async function readStore(): Promise<StoreState> {
-  const raw = await chrome.storage.local.get([
-    KEYS.events,
-    KEYS.conversations,
-    KEYS.limits,
-    KEYS.limitHistory,
-    KEYS.settings,
-    KEYS.ui,
-    KEYS.health,
+/** Tracked replies come from the background (IndexedDB is the extension's, not claude.ai's). */
+export async function fetchEvents(query: EventsQuery): Promise<UsageEvent[] | undefined> {
+  return sendToBackground<UsageEvent[]>({ type: 'cu/events/query', query });
+}
+
+/** Everything a view shows. `events` holds only what `query` asks for; none without one. */
+export async function readStore(query: EventsQuery | null = null): Promise<StoreState> {
+  const [raw, events] = await Promise.all([
+    chrome.storage.local.get([
+      KEYS.conversations,
+      KEYS.limits,
+      KEYS.limitHistory,
+      KEYS.settings,
+      KEYS.ui,
+      KEYS.health,
+      KEYS.eventsInfo,
+      KEYS.migration,
+    ]),
+    query ? fetchEvents(query) : Promise.resolve([]),
   ]);
   return {
-    events: raw[KEYS.events] ?? [],
+    events: events ?? [],
+    eventsInfo: raw[KEYS.eventsInfo] ?? null,
+    migration: raw[KEYS.migration] ?? null,
     conversations: raw[KEYS.conversations] ?? {},
     limits: raw[KEYS.limits] ?? null,
     limitHistory: raw[KEYS.limitHistory] ?? [],
@@ -60,15 +97,16 @@ export async function readStore(): Promise<StoreState> {
   };
 }
 
-/** Maps a storage key back to its StoreState field. */
+/** Maps a storage key back to its StoreState field (events are fetched, not stored here). */
 export const FIELD_BY_KEY: Record<string, keyof StoreState> = {
-  [KEYS.events]: 'events',
   [KEYS.conversations]: 'conversations',
   [KEYS.limits]: 'limits',
   [KEYS.limitHistory]: 'limitHistory',
   [KEYS.settings]: 'settings',
   [KEYS.ui]: 'ui',
   [KEYS.health]: 'health',
+  [KEYS.eventsInfo]: 'eventsInfo',
+  [KEYS.migration]: 'migration',
 };
 
 export function normalizeHealth(v: unknown): StoreState['health'] {
@@ -94,15 +132,16 @@ export async function updateUi(patch: Partial<UiState>): Promise<void> {
   await chrome.storage.local.set({ [KEYS.ui]: { ...DEFAULT_UI, ...(raw[KEYS.ui] ?? {}), ...patch } });
 }
 
-/** Wipes tracked data; keeps settings and widget position. */
+/** Wipes tracked data in chrome.storage; keeps settings and widget position. The background
+ * also empties the IndexedDB stores (chatDb.clearAll). `cu.events` is only there while the v4
+ * migration is pending. */
 export async function clearUsageData(): Promise<void> {
   await chrome.storage.local.remove([
-    KEYS.events,
+    KEYS.legacyEvents,
     KEYS.conversations,
     KEYS.limits,
     KEYS.limitHistory,
     KEYS.health,
     KEYS.notified,
-    ...LEGACY_DATA_KEYS,
   ]);
 }

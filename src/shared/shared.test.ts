@@ -213,17 +213,17 @@ describe('limit hits', () => {
 });
 
 describe('settings migration', () => {
-  it('gives a fresh install the toolbar badge and the sidebar row only', () => {
+  it('gives a fresh install the v4 defaults: badge, sidebar row and composer line', () => {
     const s = normalizeSettings(undefined);
-    expect(s).toMatchObject({ showSidebarItem: true, showBadge: true, pillMode: 'off', composerLine: false, nearLimitPct: 80 });
+    expect(s).toMatchObject({ showSidebarItem: true, showBadge: true, pillMode: 'off', composerLine: true, nearLimitPct: 80 });
     expect(s.settingsVersion).toBe(SETTINGS_VERSION);
   });
   it('keeps every v1 choice, carrying showWidget over to the pill', () => {
     const v1 = { theme: 'dark', showWidget: true, showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000, features: { focusMode: false } };
     const s = normalizeSettings(v1);
-    expect(s).toMatchObject({ theme: 'dark', pillMode: 'always', showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000 });
-    expect(s.features.focusMode).toBe(false);
-    expect(s.features.chatIndex).toBe(true); // flags added later still default on
+    expect(s).toMatchObject({ theme: 'dark', pillMode: 'always', showSidebarItem: false, showBadge: false, notifyReset: false });
+    expect(s.features).toEqual({ contextMeter: true, paceIndicator: true, replyCost: true }); // removed flags dropped
+    expect('focusAutoHideMs' in s).toBe(false);
     expect('showWidget' in s).toBe(false);
     expect(normalizeSettings({ showWidget: false }).pillMode).toBe('hover');
   });

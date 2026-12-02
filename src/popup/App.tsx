@@ -23,7 +23,7 @@ const CHART_W = 336;
 
 
 export function App() {
-  const stored = useStore();
+  const stored = useStore('all');
   const now = useNow(15_000);
   const minute = Math.floor(now / 60_000);
   // Debug overrides (popup/debug.ts) are display-only; recomputed once a minute.

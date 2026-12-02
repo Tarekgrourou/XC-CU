@@ -20,7 +20,8 @@ import { healthIssue, type HealthIssue } from '../shared/health';
 import type { Route } from '../shared/scope';
 import { effectiveWindow } from '../shared/limits';
 import { updateUi } from '../shared/storage';
-import type { FeatureId, StoreState, UiState, WidgetPosition } from '../shared/types';
+import { storageDebugLines } from '../shared/migration';
+import type { EventsInfo, FeatureId, MigrationMarker, StoreState, UiState, WidgetPosition } from '../shared/types';
 import { useNow, useStore } from '../ui/hooks';
 import { ChevronDownIcon, CompressIcon, GaugeIcon, LockIcon, RefreshIcon } from '../ui/Icons';
 import { buttonSecondary, cx, IconButton, meterTone } from '../ui/primitives';
@@ -95,7 +96,10 @@ interface ChatContext {
 }
 
 export function Widget() {
-  const state = useStore();
+  // Everything per-chat is keyed on the conversation id in the URL; off a chat page it is null.
+  const route = useRoute();
+  const conversationId = route.conversationId;
+  const state = useStore({ conversationId });
   const now = useNow(15_000);
   const dark = useClaudeDark(state?.settings.theme);
   const [font] = useState(claudeFont);
@@ -103,10 +107,8 @@ export function Widget() {
 
   const settings = state?.settings;
   const on = (id: FeatureId) => Boolean(settings) && isOn(settings, id);
-  // Everything per-chat is keyed on the conversation id in the URL; off a chat page it is null.
-  const route = useRoute();
-  const conversationId = route.conversationId;
-  const transcript = useTranscript(conversationId, on('compression'));
+  // "Continue in new chat" is always available on a chat (settings v4 has no toggle for it).
+  const transcript = useTranscript(conversationId, true);
   const chatCost = useChatCost(state, conversationId, transcript?.model ?? null);
 
   // UI state is local while interacting and persisted on change.
@@ -185,7 +187,7 @@ export function Widget() {
   // A surface whose anchor broke shows up here by name; everything else keeps working.
   const issue = healthIssue(state.health) ?? surfaceIssue(surfaceStatuses);
   /** The one entry to "Continue in new chat" — used by the context card. */
-  const openContinue = on('compression') && conversationId ? () => setContinueOpen(true) : undefined;
+  const openContinue = conversationId ? () => setContinueOpen(true) : undefined;
 
   const startDrag = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
@@ -450,7 +452,7 @@ interface PanelProps {
   on: (id: FeatureId) => boolean;
   onCollapse: () => void;
   onDragStart: (e: ReactPointerEvent) => void;
-  /** "Continue in new chat" (the snapshot flow); omitted when compression is off or no chat is open */
+  /** "Continue in new chat" (the snapshot flow); omitted when no chat is open */
   onContinue?: () => void;
   onToast: (msg: string) => void;
   maxHeight: number;
@@ -511,7 +513,9 @@ function Panel(props: PanelProps) {
           <WeeklyRows limits={state.limits} events={state.events} now={now} pace={pace} compact />
         </section>
 
-        {state.settings.showDebug && <SurfaceDebug statuses={props.surfaceStatuses} sidebarDebug={props.sidebarDebug} />}
+        {state.settings.showDebug && (
+          <SurfaceDebug statuses={props.surfaceStatuses} sidebarDebug={props.sidebarDebug} migration={state.migration} eventsInfo={state.eventsInfo} />
+        )}
       </div>
 
       <footer className="flex items-center justify-between gap-2 border-t border-line/10 bg-surface-2 px-4 py-2 text-2xs text-ink-3">
@@ -564,7 +568,17 @@ const STATE_LABEL: Record<SurfaceStatus['state'], string> = {
 };
 
 /** Settings → Show debug info: where each surface stands on this page. */
-function SurfaceDebug({ statuses, sidebarDebug }: { statuses: SurfaceStatus[]; sidebarDebug: string }) {
+function SurfaceDebug({
+  statuses,
+  sidebarDebug,
+  migration,
+  eventsInfo,
+}: {
+  statuses: SurfaceStatus[];
+  sidebarDebug: string;
+  migration: MigrationMarker | null;
+  eventsInfo: EventsInfo | null;
+}) {
   return (
     <section aria-label="Debug: surfaces" className="space-y-1 rounded-lg border border-line/10 px-3 py-2 text-2xs">
       <p className="font-medium text-ink-2">Debug · surfaces</p>
@@ -588,6 +602,11 @@ function SurfaceDebug({ statuses, sidebarDebug }: { statuses: SurfaceStatus[]; s
           Sidebar row: {sidebarDebug}
         </p>
       )}
+      {storageDebugLines(migration, eventsInfo).map((line) => (
+        <p key={line} className="cu-num break-words text-ink-3">
+          {line}
+        </p>
+      ))}
     </section>
   );
 }

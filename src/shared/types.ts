@@ -69,60 +69,69 @@ export interface LimitSample {
 
 export type ThemePref = 'auto' | 'light' | 'dark';
 
-/**
- * Independently toggleable modules under src/features.
- * 'chatIndex', 'autoTagging', 'tokenDetector', 'focusMode' and 'replyForecast' are removed features
- * (v2 step 1): nothing reads them. They stay in the type only so stored v3 settings keep their shape
- * until the v4 settings migration (v2 step 2) deletes them.
- */
-export type FeatureId =
-  | 'contextMeter'
-  | 'compression'
-  | 'chatIndex'
-  | 'autoTagging'
-  | 'tokenDetector'
-  | 'paceIndicator'
-  | 'focusMode'
-  | 'replyForecast';
+/** Independently toggleable modules under src/features (settings v4). */
+export type FeatureId = 'contextMeter' | 'paceIndicator' | 'replyCost';
 
 export type PillDisplay = 'always' | 'near' | 'hover' | 'off';
 
+/** Settings v4 (SPEC "Settings v2"): 12 keys, plus three deprecated ones kept until v2 step 5. */
 export interface Settings {
-  /** 1 (implicit) or 2; see normalizeSettings */
+  /** 4; older shapes are migrated by normalizeSettings */
   settingsVersion: number;
-  theme: ThemePref;
-  /** Floating pill on claude.ai: Always / Only near the limit / On hover / Off. (v1–2: `showWidget`, `showPill`) */
-  pillMode: PillDisplay;
-  /** "Near limit" threshold (50–95, step 5): the pill's near-limit mode and the warning colour on every surface. */
-  nearLimitPct: number;
+  // Show usage
+  showBadge: boolean;
   /** The product row in Claude's sidebar; clicking it opens the panel. */
   showSidebarItem: boolean;
-  trackingEnabled: boolean;
-  showBadge: boolean;
-  /** Desktop notification at 80% / 95% of a limit. */
+  /** Usage line in the row under Claude's message box. */
+  composerLine: boolean;
+  /** "Near limit" threshold (50–95, step 5): the warning colour on every surface. */
+  nearLimitPct: number;
+  // Panel
+  theme: ThemePref;
+  features: Record<FeatureId, boolean>;
+  // Notifications
+  /** Desktop notification near a limit. */
   notifyLimits: boolean;
   /** Desktop notification when a limit you'd run high on resets. */
   notifyReset: boolean;
-  /** @deprecated removed in v2 step 1 (context hint); deleted by the v4 migration */
-  showChatHint: boolean;
-  features: Record<FeatureId, boolean>;
-  /** @deprecated removed in v2 step 1 (focus mode); deleted by the v4 migration */
-  focusAutoHideMs: 3000 | 5000 | 10000;
-  /** @deprecated removed in v2 step 1 (focus mode); deleted by the v4 migration */
-  focusAlwaysShow: boolean;
-  /** @deprecated removed in v2 step 1 (categories); deleted by the v4 migration */
-  showCategories: boolean;
-  /** @deprecated removed in v2 step 1 (Organize with Claude); deleted by the v4 migration */
-  showOrganize: boolean;
-  /** Usage line in the row under Claude's message box. */
-  composerLine: boolean;
-  /** 'text', or a thin session bar with the text. */
-  composerLineStyle: 'text' | 'bar';
-  /** Which items the composer line shows, in this order; dropped from the end when space is short.
-   * `repliesLeft` is no longer read (v2 step 1); the key stays until the v4 migration. */
-  composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
-  /** Show debug info (surface states) in the panel. */
+  // Data & privacy
+  trackingEnabled: boolean;
+  /** Show debug info (surface states, migration, event count) in the panel. */
   showDebug: boolean;
+  /** @deprecated removed from SPEC "Settings v2"; still drives the floating pill until v2 step 5 builds the automatic corner pill. (v1–2: `showWidget`, `showPill`) */
+  pillMode: PillDisplay;
+  /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5. 'text', or a thin session bar with the text. */
+  composerLineStyle: 'text' | 'bar';
+  /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5.
+   * Which items the composer line shows, in this order; `repliesLeft` is no longer read. */
+  composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
+}
+
+/** Which tracked replies a view needs (the background owns the IndexedDB `events` store). */
+export interface EventsQuery {
+  /** replies at or after this time */
+  since?: number;
+  /** plus every reply of this chat, whatever its age */
+  conversationId?: string | null;
+}
+
+/** `cu.eventsInfo`: bumped by the background after every change to the tracked replies. */
+export interface EventsInfo {
+  rev: number;
+  count: number;
+  /** 'storage' while the v4 migration is pending (replies still in `cu.events`) */
+  where: 'indexeddb' | 'storage';
+}
+
+/** `cu.migration`: state of the settings v4 / IndexedDB v5 migration. */
+export interface MigrationMarker {
+  version: 4;
+  state: 'done' | 'pending';
+  attempts: number;
+  lastError: string | null;
+  /** records in `cu.events` without a numeric `ts`: not copied */
+  skippedInvalid: number;
+  at: number;
 }
 
 export interface WidgetPosition {
@@ -157,7 +166,10 @@ export interface SyncHealth {
 }
 
 export interface StoreState {
+  /** only what the view asked for (see useStore's scope); [] when it asked for none */
   events: UsageEvent[];
+  eventsInfo: EventsInfo | null;
+  migration: MigrationMarker | null;
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];

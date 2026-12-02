@@ -67,9 +67,9 @@ function buildItems(state: StoreState, id: string | null, contextTokens: number 
 }
 
 export function ComposerLine({ host }: { host: HTMLElement }) {
-  const state = useStore();
-  const now = useNow(15_000);
   const route = useRoute();
+  const state = useStore({ conversationId: route.conversationId });
+  const now = useNow(15_000);
   const dark = useClaudeDark(state?.settings.theme);
   const available = useHostWidth(host);
   // Keyed on the URL's conversation id: switching chats never shows the previous chat's context.

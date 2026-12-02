@@ -118,12 +118,6 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
           onChange={(v) => setFeature('contextMeter', v)}
         />
         <Toggle
-          label="Continue in new chat"
-          hint="Turns a long chat into a snapshot you paste into a fresh one"
-          checked={feature('compression')}
-          onChange={(v) => setFeature('compression', v)}
-        />
-        <Toggle
           label="Weekly pace"
           hint={"A “today” marker on the weekly bar: ahead, on or under pace"}
           checked={feature('paceIndicator')}

@@ -1,4 +1,4 @@
-import type { CompletionReport, LimitsFailure, LimitsSnapshot, Snapshot } from './types';
+import type { CompletionReport, EventsQuery, LimitsFailure, LimitsSnapshot, Snapshot } from './types';
 
 /** Messages sent to the background service worker. */
 export type BackgroundMessage =
@@ -12,7 +12,9 @@ export type BackgroundMessage =
   /** the panel's "Customize display" link: content scripts can't open the options page themselves */
   | { type: 'cu/open-options' }
   | { type: 'cu/snapshot/save'; snapshot: Snapshot }
-  | { type: 'cu/snapshot/get'; chatId: string };
+  | { type: 'cu/snapshot/get'; chatId: string }
+  /** tracked replies (IndexedDB `events` store, or `cu.events` while the v4 migration is pending) */
+  | { type: 'cu/events/query'; query: EventsQuery };
 
 /** Messages the background sends to claude.ai tabs. */
 export type TabMessage = { type: 'cu/refresh' };

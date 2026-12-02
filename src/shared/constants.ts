@@ -2,7 +2,13 @@ import type { FeatureId, Settings, SyncHealth, UiState } from './types';
 
 /** chrome.storage.local keys. */
 export const KEYS = {
-  events: 'cu.events',
+  /** Tracked replies before v2 step 2 (one array). The v4 migration moves them to IndexedDB and
+   * removes the key; while the migration is pending, replies are still kept here. */
+  legacyEvents: 'cu.events',
+  /** EventsInfo: bumped after every change to the tracked replies, so open views read them again */
+  eventsInfo: 'cu.eventsInfo',
+  /** MigrationMarker of the v4 migration */
+  migration: 'cu.migration',
   conversations: 'cu.conversations',
   limits: 'cu.limits',
   limitHistory: 'cu.limitHistory',
@@ -15,51 +21,37 @@ export const KEYS = {
   diagnostics: 'cu.diagnostics',
 } as const;
 
-/**
- * Storage keys of features removed in v2 step 1 (chat index backfill, replies-left calibration).
- * Nothing reads or writes them; "Clear tracked data" still removes them until the v4 migration
- * (v2 step 2) deletes them for good. (`cu.indexVersion` was only a change counter.)
- */
-export const LEGACY_DATA_KEYS = ['cu.indexBackfill', 'cu.calibration'] as const;
+/** chrome.storage keys of features removed in v2 step 1; the v4 migration deletes them. */
+export const LEGACY_V3_KEYS = ['cu.indexVersion', 'cu.indexBackfill', 'cu.calibration'] as const;
 
 /** window.postMessage channel between the page-world interceptor and the content script. */
 export const PAGE_CHANNEL = '__claude_usage_ext__';
 
 export const DEFAULT_FEATURES: Record<FeatureId, boolean> = {
   contextMeter: true,
-  compression: true,
-  chatIndex: true,
-  autoTagging: true,
-  tokenDetector: true,
   paceIndicator: true,
-  focusMode: true,
-  replyForecast: true,
+  replyCost: true,
 };
 
 /** Current shape of stored settings; normalizeSettings migrates older ones. */
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,
-  theme: 'auto',
-  // New installs start with the toolbar badge and the sidebar row.
-  pillMode: 'off',
-  nearLimitPct: 80,
-  showSidebarItem: true,
-  trackingEnabled: true,
   showBadge: true,
+  showSidebarItem: true,
+  composerLine: true,
+  nearLimitPct: 80,
+  theme: 'auto',
+  features: DEFAULT_FEATURES,
   notifyLimits: true,
   notifyReset: true,
-  showChatHint: true,
-  features: DEFAULT_FEATURES,
-  focusAutoHideMs: 5000,
-  focusAlwaysShow: false,
-  showCategories: false,
-  showOrganize: true,
-  composerLine: false,
+  trackingEnabled: true,
+  showDebug: false,
+  // Deprecated until v2 step 5 (see Settings).
+  pillMode: 'off',
   composerLineStyle: 'text',
   composerLineItems: { session: true, context: true, repliesLeft: false, weekly: false },
-  showDebug: false,
 };
 
 export const DEFAULT_HEALTH: SyncHealth = {
@@ -87,6 +79,10 @@ export const DEFAULT_POSITION = { right: 20, bottom: 20 };
 
 export const RETENTION_DAYS = 400;
 export const MAX_EVENTS = 25_000;
+/** Pruning deletes the oldest replies in transactions of this many. */
+export const PRUNE_BATCH = 500;
+/** The claude.ai panel reads this many days of replies (session + weekly windows), plus the open chat's. */
+export const PANEL_EVENT_DAYS = 8;
 export const MAX_CONVERSATIONS = 3_000;
 export const MAX_LIMIT_SAMPLES = 3_000;
 

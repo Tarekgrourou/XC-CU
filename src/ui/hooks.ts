@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeStats, type Stats } from '../shared/stats';
-import { FIELD_BY_KEY, normalizeHealth, normalizeSettings, normalizeUi, readStore } from '../shared/storage';
-import type { StoreState, ThemePref } from '../shared/types';
+import { DAY, PANEL_EVENT_DAYS } from '../shared/constants';
+import { fetchEvents, FIELD_BY_KEY, normalizeHealth, normalizeSettings, normalizeUi, readStore } from '../shared/storage';
+import type { EventsQuery, StoreState, ThemePref } from '../shared/types';
 
 function normalize(field: keyof StoreState, value: unknown): StoreState[keyof StoreState] {
   switch (field) {
@@ -18,19 +19,43 @@ function normalize(field: keyof StoreState, value: unknown): StoreState[keyof St
       return normalizeUi(value);
     case 'health':
       return normalizeHealth(value);
+    case 'eventsInfo':
+    case 'migration':
+      return (value as never) ?? null;
   }
 }
 
-/** Live view of chrome.storage.local. */
-export function useStore(): StoreState | null {
+/**
+ * Which tracked replies a view needs: none, all of them (popup, export), or the claude.ai panel's
+ * share — the last PANEL_EVENT_DAYS days plus every reply of the open chat.
+ */
+export type EventsScope = null | 'all' | { conversationId: string | null };
+
+function toQuery(scope: EventsScope): EventsQuery | null {
+  if (scope === null) return null;
+  if (scope === 'all') return {};
+  return { since: Date.now() - PANEL_EVENT_DAYS * DAY, conversationId: scope.conversationId };
+}
+
+const scopeKey = (scope: EventsScope) => (scope === null ? '' : scope === 'all' ? 'all' : `chat:${scope.conversationId ?? ''}`);
+
+/** Live view of chrome.storage.local, plus the tracked replies `scope` asks for (fetched from the
+ * background again whenever `cu.eventsInfo` changes or the scope does). */
+export function useStore(scope: EventsScope = null): StoreState | null {
   const [state, setState] = useState<StoreState | null>(null);
+  const key = scopeKey(scope);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  /** scope + eventsInfo.rev of the events in `state` */
+  const fetched = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     let loaded = false;
     let stale = false;
-    const load = (): Promise<void> =>
-      readStore()
+    const load = (): Promise<void> => {
+      const want = `${scopeKey(scopeRef.current)}@`;
+      return readStore(toQuery(scopeRef.current))
         .then((s): Promise<void> | void => {
           if (!alive) return;
           // A change landed while this read was in flight: read again rather than keep an older value.
@@ -39,9 +64,11 @@ export function useStore(): StoreState | null {
             return load();
           }
           loaded = true;
+          fetched.current = `${want}${s.eventsInfo?.rev ?? ''}`;
           setState(s);
         })
         .catch(() => undefined);
+    };
     void load();
 
     const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
@@ -72,6 +99,28 @@ export function useStore(): StoreState | null {
       }
     };
   }, []);
+
+  // Replies changed (cu.eventsInfo) or the scope did (another chat): read them again.
+  const rev = state?.eventsInfo?.rev ?? '';
+  const hasState = state !== null;
+  useEffect(() => {
+    if (!hasState) return;
+    const want = `${key}@${rev}`;
+    if (fetched.current === want) return;
+    fetched.current = want;
+    const query = toQuery(scopeRef.current);
+    if (!query) {
+      setState((prev) => (prev && prev.events.length ? { ...prev, events: [] } : prev));
+      return;
+    }
+    let alive = true;
+    void fetchEvents(query).then((events) => {
+      if (alive && events) setState((prev) => (prev ? { ...prev, events } : prev));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [hasState, key, rev]);
 
   return state;
 }

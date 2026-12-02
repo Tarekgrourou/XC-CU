@@ -1,21 +1,13 @@
 /* Service worker: the single writer for tracked data (so several claude.ai tabs
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
-import {
-  BADGE_COLORS,
-  DAY,
-  KEYS,
-  MAX_CONVERSATIONS,
-  MAX_EVENTS,
-  MAX_LIMIT_SAMPLES,
-  RETENTION_DAYS,
-} from '../shared/constants';
+import { BADGE_COLORS, KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
 import { usageLevel } from '../shared/display';
 import { effectiveWindow, mergeLimits } from '../shared/limits';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
 import { familyOf } from '../shared/models';
-import { clearUsageData, getSettings, normalizeHealth, normalizeSettings } from '../shared/storage';
+import { clearUsageData, getSettings, normalizeHealth } from '../shared/storage';
 import type {
   CompletionReport,
   ConversationMeta,
@@ -26,8 +18,8 @@ import type {
   UsageEvent,
 } from '../shared/types';
 import { recordSeenReply } from './diagnostics';
-import { insertByTime, isDuplicate } from './events';
-import { clearAll, getSnapshot, putSnapshot } from './chatDb';
+import { getSnapshot, putSnapshot } from './chatDb';
+import { appendEvent, clearEvents, isRecorded, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
 import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
@@ -38,6 +30,12 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   queue = run.catch(() => undefined);
   return run;
 }
+
+// ---- v4 migration (settings v4, IndexedDB v5 events store) --------------------------
+// First in the queue at every start, so no reply is recorded before it has run.
+const migration = serial(() => runMigration());
+setMigrationGate(migration);
+void serial(() => publishEventsInfo()).catch(() => undefined);
 
 // ---- health ------------------------------------------------------------------
 
@@ -88,11 +86,10 @@ async function track(report: CompletionReport) {
   const settings = await getSettings();
   if (!settings.trackingEnabled) return recordSeenReply({ ...seen, outcome: 'paused' });
 
-  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations]);
-  const events: UsageEvent[] = raw[KEYS.events] ?? [];
   // Each reply once: two tabs on the same chat, or a re-check, report the same message id.
-  if (report.messageId && isDuplicate(events, report.messageId)) return;
+  if (report.messageId && (await isRecorded(report.messageId))) return;
   await recordSeenReply({ ...seen, outcome: 'tracked' });
+  const raw = await chrome.storage.local.get(KEYS.conversations);
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
   const family = familyOf(report.model);
   const now = report.finishedAt;
@@ -122,7 +119,7 @@ async function track(report: CompletionReport) {
   const inputTokens = report.contextTokens ?? history + report.promptTokens + report.attachmentTokens + report.toolTokens;
   const outputTokens = report.responseTokens + report.thinkingTokens;
 
-  insertByTime(events, {
+  const event: UsageEvent = {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     ts: now,
     conversationId: report.conversationId,
@@ -133,7 +130,7 @@ async function track(report: CompletionReport) {
     durationMs: Math.max(0, report.finishedAt - report.startedAt),
     kind: report.kind,
     ...(report.messageId ? { messageId: report.messageId } : {}),
-  });
+  };
 
   conversations[report.conversationId] = {
     ...withoutLegacy(conv),
@@ -146,10 +143,8 @@ async function track(report: CompletionReport) {
     unmeasuredFiles: (conv.unmeasuredFiles ?? 0) + report.unmeasuredFiles,
   };
 
-  await chrome.storage.local.set({
-    [KEYS.events]: pruneEvents(events, now),
-    [KEYS.conversations]: pruneConversations(conversations),
-  });
+  await appendEvent(event, now);
+  await chrome.storage.local.set({ [KEYS.conversations]: pruneConversations(conversations) });
 }
 
 /**
@@ -186,12 +181,6 @@ async function seedConversation(id: string, m: { contextTokens: number; model: s
     : { id, firstSeen: now, lastSeen: now, messages: 0, contextTokens: 0, lastResponseTokens: 0, family: familyOf(model) };
   conversations[id] = { ...base, contextTokens: m.contextTokens, unmeasuredFiles: m.unmeasuredFiles, model, seeded: true };
   await chrome.storage.local.set({ [KEYS.conversations]: pruneConversations(conversations) });
-}
-
-function pruneEvents(events: UsageEvent[], now: number): UsageEvent[] {
-  const cutoff = now - RETENTION_DAYS * DAY;
-  const kept = (events[0]?.ts ?? now) < cutoff ?events.filter((e) => e.ts >= cutoff) : events;
-  return kept.length > MAX_EVENTS ? kept.slice(kept.length - MAX_EVENTS) : kept;
 }
 
 function pruneConversations(convs: Record<string, ConversationMeta>) {
@@ -306,10 +295,13 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
       return true;
+    case 'cu/events/query':
+      queryEvents(msg.query ?? {}).then(sendResponse, () => sendResponse([]));
+      return true;
     case 'cu/clear':
       serial(async () => {
         await clearUsageData();
-        await clearAll().catch(() => undefined);
+        await clearEvents();
         await updateBadge();
       }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
@@ -317,9 +309,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
   return false;
 });
 
+// Settings are written by the v4 migration (after its copy check), not here.
 chrome.runtime.onInstalled.addListener(async () => {
-  const raw = await chrome.storage.local.get(KEYS.settings);
-  await chrome.storage.local.set({ [KEYS.settings]: normalizeSettings(raw[KEYS.settings]) });
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
   await updateBadge();
 });
