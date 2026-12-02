@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU · Continue in new chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1100px; box-sizing: border-box; padding: 64px 40px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 40px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px; padding: 0 20px">
+    <div style="display: flex; align-items: baseline; gap: 16px; flex-shrink: 0">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">CAPSULE · SCREEN</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Continue in new chat</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 760px; text-align: right">One flow replaces Summary, Compress and Checkpoint. A draft is ready instantly; Claude can improve it for one reply. Nothing is ever sent for you.</span>
+  </div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <sc-for list="{{ steps }}" as="s" hint-placeholder-count="3">
+      <div style="width: 480px; display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 12px; font-weight: 600; color: #52525B">{{ s.caption }}</span>
+        <div style="padding: 28px 20px; border-radius: 24px; background: rgba(24,24,27,0.28); display: flex; justify-content: center">
+          <div role="dialog" aria-label="Continue in new chat" style="width: 440px; background: #FFFFFF; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 30px 70px rgba(24,24,27,0.30)">
+
+            <div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 8px 8px 14px">
+              <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Continue in new chat</span>
+                <span style="font-size: 12px; color: #52525B">From “Inventory organization” · 16 messages · ~143.6K tokens</span>
+              </div>
+              <button aria-label="Close" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: #F5F5F7; color: #52525B; display: flex; align-items: center; justify-content: center; padding: 0">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+
+            <div style="position: relative; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #F5F5F7; height: 300px; overflow: hidden">
+              <span style="align-self: flex-start; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E4E7; font-size: 11px; font-weight: 600; color: {{ s.chipInk }}">
+                <span style="width: 6px; height: 6px; border-radius: 999px; background: {{ s.chipDot }}"></span>{{ s.chip }}
+              </span>
+              <sc-for list="{{ s.sections }}" as="x" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 600">{{ x.h }}</span>
+                  <span style="font-size: 12px; line-height: 18px; color: #3F3F46; white-space: pre-line">{{ x.b }}</span>
+                </div>
+              </sc-for>
+              <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: linear-gradient(rgba(245,245,247,0), #F5F5F7)"></div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: {{ s.improveLine }}; background: {{ s.improveBg }}">
+              <sc-if value="{{ s.waiting }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: 999px; border: 2px solid #E4E4E7; border-top-color: #18181B"></span>
+              </sc-if>
+              <span style="flex-grow: 1; font-size: 12px; line-height: 17px; color: #3F3F46">{{ s.improveText }}</span>
+              <button style="flex-shrink: 0; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #D4D4D8; background: #FFFFFF; color: #18181B; font: 600 12px Inter, sans-serif">{{ s.improveBtn }}</button>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 6px">
+              <div style="display: flex; justify-content: space-between; padding: 0 6px; font-size: 12px">
+                <span style="color: #52525B">New chat starts at</span>
+                <span><b>{{ s.size }}</b> <span style="color: #71717A">instead of ~143.6K</span></span>
+              </div>
+              <div style="display: flex; gap: 8px">
+                <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Copy</button>
+                <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Download .md</button>
+                <button style="flex-grow: 1; height: 42px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Start new chat</button>
+              </div>
+              <span style="padding: 0 6px; font-size: 11px; color: #71717A">Opens a new chat with the snapshot in the message box. You press Send.</span>
+            </div>
+          </div>
+        </div>
+        <span style="font-size: 12px; line-height: 18px; color: #52525B">{{ s.note }}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const draft = [
+      { h: 'Objective', b: 'Organise a small hardware store’s inventory into a clear category taxonomy for a spreadsheet.' },
+      { h: 'Rules / constraints', b: 'Every item has a SKU, a department and a unit.\nKeep answers professional.' },
+      { h: 'Important context', b: 'Moving from paper records to a spreadsheet. About 1,200 items.' },
+      { h: 'Pending tasks', b: 'None found yet. Improve adds decisions and open tasks.' }
+    ];
+    const improved = [
+      { h: 'Objective', b: 'Build a three-level category taxonomy (department › category › sub-category) for ~1,200 hardware items, ready to import into a spreadsheet.' },
+      { h: 'Decisions made', b: 'Departments fixed at 8. Fasteners split by material, not size. Paint stays one department.' },
+      { h: 'Rules / constraints', b: 'Every item has a SKU, a department and a unit. Professional tone.' },
+      { h: 'Pending tasks', b: '1. Map the plumbing items.\n2. Draft the SKU naming pattern.' }
+    ];
+    const steps = [
+      { caption: '1 · DRAFT, READY INSTANTLY', chip: 'Draft built in your browser', chipInk: '#3F3F46', chipDot: '#A1A1AA', sections: draft,
+        waiting: false, improveText: 'Claude can rewrite this with its decisions and open tasks. Nothing is sent until you press Send.', improveBtn: 'Improve · 1 reply',
+        improveLine: '1px solid #ECECEF', improveBg: '#FFFFFF', size: '~1.4K tokens',
+        note: 'The draft is usable as it is. Improve is optional and costs one reply.' },
+      { caption: '2 · WAITING FOR CLAUDE', chip: 'Draft built in your browser', chipInk: '#3F3F46', chipDot: '#A1A1AA', sections: draft,
+        waiting: true, improveText: 'Request placed in the message box. Press Send; the snapshot updates here when Claude replies.', improveBtn: 'Place again',
+        improveLine: '1px dashed #D4D4D8', improveBg: '#FFFFFF', size: '~1.4K tokens',
+        note: 'The modal stays open while Claude replies. Closing it keeps the request; reopening shows the result.' },
+      { caption: '3 · IMPROVED BY CLAUDE', chip: 'Improved by Claude', chipInk: '#18181B', chipDot: '#18181B', sections: improved,
+        waiting: false, improveText: 'Ask again to rewrite it from the chat as it is now.', improveBtn: 'Improve again',
+        improveLine: '1px solid #ECECEF', improveBg: '#FFFFFF', size: '~2.1K tokens',
+        note: 'Claude’s version replaces the draft and adds decisions and tasks. The previous draft is not kept.' }
+    ];
+    return { steps };
+  }
+}
+</script>
+</body>
+</html>

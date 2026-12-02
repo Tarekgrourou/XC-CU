@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU · More panel states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1200px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 40px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px; flex-shrink: 0">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">CAPSULE · SCREEN</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">More panel states</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 860px; text-align: right">The cases that test the rules: a limit that isn't high yet but will run out, a model-only limit, a heavy chat while limits are fine, and the first hour before any reply is measured.</span>
+  </div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <sc-for list="{{ states }}" as="s" hint-placeholder-count="4">
+      <div style="width: 340px; display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 12px; font-weight: 600; color: #52525B">{{ s.caption }}</span>
+        <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+
+          <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; border-radius: 999px; background: {{ s.pillBg }}; border: 1px solid {{ s.pillLine }}">
+            <span style="width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: {{ s.dot }}"></span>
+            <span style="flex-grow: 1; font-size: 13px; font-weight: 500; color: {{ s.pillInk }}">{{ s.head }}</span>
+            <button aria-label="Close panel" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ s.pillInk }}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <button aria-label="Settings" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ s.pillInk }}; display: flex; align-items: center; justify-content: center; padding: 0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+            </button>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 6px">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end">
+              <span style="font-size: 56px; line-height: 52px; font-weight: 600; letter-spacing: -0.04em; color: {{ s.heroInk }}">{{ s.pct }}</span>
+              <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-bottom: 3px">
+                <span style="font-size: 13px; font-weight: 600">{{ s.label }}</span>
+                <span style="font-size: 12px; color: #52525B">{{ s.reset }}</span>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 5px">
+              <div style="position: relative; height: 8px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.pct }}; border-radius: 999px; background: {{ s.fill }}"></div>
+              </div>
+              <div style="position: relative; height: 2px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.timeW }}; border-radius: 999px; background: #A1A1AA"></div>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 12px">
+              <span style="color: #52525B">{{ s.timeNote }}</span>
+              <span style="font-weight: 600; color: {{ s.paceInk }}">{{ s.pace }}</span>
+            </div>
+          </div>
+
+          <sc-if value="{{ s.hasAction }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 4px">
+              <button style="height: 42px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">{{ s.action }}</button>
+              <span style="font-size: 11px; line-height: 15px; color: #71717A; text-align: center">{{ s.actionNote }}</span>
+            </div>
+          </sc-if>
+
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+            <sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; gap: 6px">
+                <div style="display: flex; justify-content: space-between; font-size: 13px">
+                  <span style="color: #3F3F46">{{ r.name }}</span>
+                  <span style="font-weight: 600">{{ r.pct }}</span>
+                </div>
+                <div style="position: relative; height: 4px; border-radius: 999px; background: #E4E4E7">
+                  <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ r.pct }}; border-radius: 999px; background: #52525B"></div>
+                </div>
+                <span style="font-size: 11px; color: {{ r.metaInk }}">{{ r.meta }}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <span style="font-size: 12px; color: #52525B">This chat</span>
+              <span style="font-size: 12px; font-weight: 600; color: {{ s.ctxInk }}">{{ s.ctxStatus }}</span>
+            </div>
+            <sc-if value="{{ s.hasCtx }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <span style="font-size: 15px; font-weight: 600">{{ s.ctxTokens }} <span style="font-weight: 400; color: #52525B">tokens</span></span>
+                <div style="display: flex; gap: 3px; height: 4px">
+                  <sc-for list="{{ s.ctxSegs }}" as="g" hint-placeholder-count="4">
+                    <span style="flex-grow: {{ g.grow }}; position: relative; border-radius: 999px; background: #E4E4E7; overflow: hidden">
+                      <span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ g.fill }}; background: {{ g.c }}"></span>
+                    </span>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ s.ctxHint }}" hint-placeholder-val="{{ false }}">
+              <span style="font-size: 11px; line-height: 16px; color: #52525B">{{ s.ctxHint }}</span>
+            </sc-if>
+            <sc-if value="{{ s.hasCtx }}" hint-placeholder-val="{{ true }}">
+              <button style="height: 38px; border-radius: 999px; border: {{ s.btnLine }}; background: {{ s.btnBg }}; color: {{ s.btnInk }}; font: 600 13px Inter, sans-serif">Continue in new chat</button>
+            </sc-if>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; padding: 6px 12px 6px; font-size: 11px">
+            <span style="color: #52525B">{{ s.costLabel }} <span style="color: #18181B">{{ s.cost }}</span></span>
+            <span style="color: #71717A">Synced 2m ago</span>
+          </div>
+        </div>
+        <span style="font-size: 12px; line-height: 18px; color: #52525B">{{ s.why }}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = {
+      calm: { bg: '#F5F5F7', line: '#DCDCE1', ink: '#18181B', dot: '#A1A1AA' },
+      warn: { bg: '#FEF3C7', line: '#FDE68A', ink: '#92400E', dot: '#D97706' }
+    };
+    const ctxOf = (lvl, w, primary) => {
+      const c = lvl === 'Heavy' ? '#D97706' : lvl === 'Near limit' ? '#DC2626' : '#52525B';
+      const ink = lvl === 'Heavy' ? '#B45309' : lvl === 'Near limit' ? '#B91C1C' : '#3F3F46';
+      return {
+        ctxInk: ink,
+        ctxSegs: [[0, 50], [50, 75], [75, 90], [90, 100]].map(([a, b]) => ({ grow: b - a, c, fill: Math.max(0, Math.min(100, (w - a) / (b - a) * 100)) + '%' })),
+        btnLine: primary ? '0' : '1px solid #D4D4D8', btnBg: primary ? '#18181B' : '#FFFFFF', btnInk: primary ? '#FFFFFF' : '#18181B'
+      };
+    };
+    const rows = (list) => list.map(([name, pct, meta, runs]) => ({ name, pct, meta, metaInk: runs ? '#B45309' : '#52525B' }));
+    const make = (o) => {
+      const p = P[o.tone];
+      return { pillBg: p.bg, pillLine: p.line, pillInk: p.ink, dot: p.dot, hasAction: !!o.action, costLabel: 'Reply cost', hasCtx: true, ...o };
+    };
+    const states = [
+      make({ caption: 'RUNS OUT BEFORE RESET · NOT HIGH YET', tone: 'warn', head: 'Weekly runs out Sat ~18:00',
+        pct: '62%', heroInk: '#B45309', fill: '#D97706', label: 'Weekly', reset: 'resets Mon 09:00', timeW: '47%',
+        timeNote: '47% of week passed', pace: 'Runs out Sat ~18:00', paceInk: '#B45309',
+        action: 'Switch to Sonnet', actionNote: 'This chat is on Opus.',
+        rows: rows([['Session · 5h', '22%', '~50% at reset · in 2h 49m', false], ['Opus weekly', '40%', '~85% at reset · Mon 09:00', false]]),
+        ctxStatus: 'Growing', ctxTokens: '~118K / 200K', ctxHint: '', ...ctxOf('Growing', 59, false), cost: '~2% · avg ~2%',
+        why: 'Weekly is only 62%, but at this pace it runs out Saturday, two days before it resets. A limit projected to run out before its reset becomes the hero and turns amber, however high it is.' }),
+      make({ caption: 'MODEL LIMIT · OPUS WEEKLY', tone: 'warn', head: 'Opus weekly runs out in ~13h',
+        pct: '86%', heroInk: '#B45309', fill: '#D97706', label: 'Opus weekly', reset: 'resets Mon 09:00', timeW: '47%',
+        timeNote: '47% of week passed', pace: 'Runs out Fri ~06:00', paceInk: '#B45309',
+        action: 'Switch to Sonnet', actionNote: 'Sonnet doesn’t count toward this limit.',
+        rows: rows([['Weekly', '44%', '~94% at reset · Mon 09:00', false], ['Session · 5h', '30%', '~68% at reset · in 2h 49m', false]]),
+        ctxStatus: 'Light', ctxTokens: '~31K / 200K', ctxHint: '', ...ctxOf('Light', 16, false), cost: '~2% · avg ~2%',
+        why: 'A model limit can be the most urgent one. Its own name goes in the head and hero; the shared limits drop to the rows.' }),
+      make({ caption: 'HEAVY CHAT · LIMITS FINE', tone: 'calm', head: 'All limits on track',
+        pct: '31%', heroInk: '#18181B', fill: '#18181B', label: 'Session · 5h', reset: 'resets in 2h 49m', timeW: '44%',
+        timeNote: '44% of window passed', pace: 'On track for ~70%', paceInk: '#18181B', action: '', actionNote: '',
+        rows: rows([['Weekly', '41%', '~87% at reset · Mon 09:00', false], ['Opus weekly', '18%', '~38% at reset · Mon 09:00', false]]),
+        ctxStatus: 'Heavy', ctxTokens: '~162K / 200K', ctxHint: 'Each reply re-reads all ~162K tokens, so replies cost more of your limits.', ...ctxOf('Heavy', 81, true), cost: '~3% · avg ~2%',
+        why: 'No limit needs anything, so the chat gets the one dark button. The head stays calm: it only speaks for limits.' }),
+      make({ caption: 'FIRST HOUR · NOTHING MEASURED YET', tone: 'calm', head: 'All limits on track',
+        pct: '3%', heroInk: '#18181B', fill: '#18181B', label: 'Session · 5h', reset: 'resets in 4h 42m', timeW: '6%',
+        timeNote: '6% of window passed', pace: 'Too early to project', paceInk: '#71717A', action: '', actionNote: '',
+        rows: rows([['Weekly', '12%', '~26% at reset · Mon 09:00', false], ['Opus weekly', '5%', '~11% at reset · Mon 09:00', false]]),
+        ctxStatus: 'New chat', hasCtx: false, ctxHint: 'Its size shows after the first reply.', ...ctxOf('Light', 0, false), costLabel: 'Reply cost', cost: 'after your first reply',
+        why: 'The session window is only 18 minutes old, so its projection is hidden until 10% of the window has passed. Weekly is mid-week and keeps its projection.' })
+    ];
+    return { states };
+  }
+}
+</script>
+</body>
+</html>

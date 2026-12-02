@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU · Popup warning, dialog errors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1760px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 44px; font-feature-settings: 'tnum' 1">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px; flex-shrink: 0">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">CAPSULE · SCREEN</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Popup warnings, dialog errors</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 760px; text-align: right">The popup shows the same head as the panel, but no action: the action belongs where you chat. The dialog keeps your draft whatever goes wrong.</span>
+  </div>
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <div style="width: 340px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">POPUP · WEEKLY NEAR LIMIT</span>
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 24px; padding: 8px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+        <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; border-radius: 999px; background: #FEF3C7; border: 1px solid #FDE68A">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #D97706"></span>
+          <span style="flex-grow: 1; font-size: 13px; font-weight: 500; color: #92400E">Weekly runs out in ~15h</span>
+          <button aria-label="Settings" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: #92400E; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; padding: 0 4px">
+          <div style="flex-grow: 1; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #F5F5F7; font-size: 12px; font-weight: 600">
+            <span style="flex-grow: 1; text-align: center; padding: 7px 0; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(24,24,27,0.08)">History</span>
+            <span style="flex-grow: 1; text-align: center; padding: 7px 0; color: #52525B">Models</span>
+          </div>
+          <div style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: #F5F5F7; font-size: 11px; font-weight: 600; color: #52525B">
+            <span style="padding: 7px 8px">7D</span><span style="padding: 7px 8px; border-radius: 999px; background: #FFFFFF; color: #18181B; box-shadow: 0 1px 2px rgba(24,24,27,0.08)">30D</span><span style="padding: 7px 8px">90D</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600; color: #3F3F46">Peak session per day</span><span style="color: #52525B">last 14 days</span></div>
+          <div style="position: relative; height: 72px; display: flex; align-items: flex-end; gap: 4px">
+            <div style="position: absolute; left: 0; right: 0; top: 0; border-top: 1px dashed #D4D4D8"></div>
+            <div style="flex-grow: 1; height: 24px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 37px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 63px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 44px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 72px; border-radius: 999px; background: #DC2626"></div><div style="flex-grow: 1; height: 32px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 50px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 69px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 27px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 41px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 58px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 72px; border-radius: 999px; background: #DC2626"></div><div style="flex-grow: 1; height: 35px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 60px; border-radius: 999px; background: #D97706"></div>
+          </div>
+        </div>
+        <span style="padding: 2px 12px; font-size: 12px; line-height: 18px; color: #3F3F46">Weekly is at 84% with 47% of the week passed. Open the panel on claude.ai to switch models.</span>
+        <div style="display: flex; justify-content: space-between; padding: 2px 12px 6px; font-size: 11px; color: #71717A"><span>Stored only in this browser</span><span>Open claude.ai ↗</span></div>
+      </div>
+    </div>
+    <div style="width: 340px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">POPUP · SESSION LIMIT REACHED</span>
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 24px; padding: 8px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+        <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; border-radius: 999px; background: #FEE2E2; border: 1px solid #FECACA">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span>
+          <span style="flex-grow: 1; font-size: 13px; font-weight: 500; color: #991B1B">Session limit reached · back in 27m</span>
+          <button aria-label="Settings" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: #991B1B; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; padding: 0 4px">
+          <div style="flex-grow: 1; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #F5F5F7; font-size: 12px; font-weight: 600">
+            <span style="flex-grow: 1; text-align: center; padding: 7px 0; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(24,24,27,0.08)">History</span>
+            <span style="flex-grow: 1; text-align: center; padding: 7px 0; color: #52525B">Models</span>
+          </div>
+          <div style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: #F5F5F7; font-size: 11px; font-weight: 600; color: #52525B">
+            <span style="padding: 7px 8px">7D</span><span style="padding: 7px 8px; border-radius: 999px; background: #FFFFFF; color: #18181B; box-shadow: 0 1px 2px rgba(24,24,27,0.08)">30D</span><span style="padding: 7px 8px">90D</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600; color: #3F3F46">Peak session per day</span><span style="color: #52525B">last 14 days</span></div>
+          <div style="position: relative; height: 72px; display: flex; align-items: flex-end; gap: 4px">
+            <div style="position: absolute; left: 0; right: 0; top: 0; border-top: 1px dashed #D4D4D8"></div>
+            <div style="flex-grow: 1; height: 24px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 37px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 63px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 44px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 72px; border-radius: 999px; background: #DC2626"></div><div style="flex-grow: 1; height: 32px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 50px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 69px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 27px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 41px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 58px; border-radius: 999px; background: #D97706"></div><div style="flex-grow: 1; height: 72px; border-radius: 999px; background: #DC2626"></div><div style="flex-grow: 1; height: 35px; border-radius: 999px; background: #3F3F46"></div><div style="flex-grow: 1; height: 72px; border-radius: 999px; background: #DC2626"></div>
+          </div>
+        </div>
+        <span style="padding: 2px 12px; font-size: 12px; line-height: 18px; color: #3F3F46">Full again at 17:40. Weekly still has 29% left.</span>
+        <div style="display: flex; justify-content: space-between; padding: 2px 12px 6px; font-size: 11px; color: #71717A"><span>Stored only in this browser</span><span>Open claude.ai ↗</span></div>
+      </div>
+    </div>
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 28px">
+      <span style="font-size: 13px; font-weight: 600">Rules</span>
+      <span style="font-size: 12px; line-height: 18px; color: #3F3F46">The popup head uses the panel's words and colours, with no action button. The one action lives in the panel, where you can take it.</span>
+      <span style="font-size: 12px; line-height: 18px; color: #3F3F46">One sentence under the chart says what the number means and where to act. It disappears when the state is calm.</span>
+      <span style="font-size: 12px; line-height: 18px; color: #3F3F46">The badge on the toolbar icon carries the same colour, so the state is visible before the popup opens.</span>
+    </div>
+  </div>
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <div style="width: 680px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">DIALOG · CLAUDE'S REPLY COULDN'T BE READ</span>
+      <div style="padding: 28px 20px; border-radius: 24px; background: rgba(24,24,27,0.28); display: flex; justify-content: center">
+        <div role="dialog" aria-label="Continue in new chat" style="width: 440px; background: #FFFFFF; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 30px 70px rgba(24,24,27,0.30)">
+          <div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 8px 8px 14px">
+            <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Continue in new chat</span>
+              <span style="font-size: 12px; color: #52525B">From “Inventory organization” · 16 messages · ~143.6K tokens</span>
+            </div>
+            <button aria-label="Close" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: #F5F5F7; color: #52525B; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #F5F5F7; height: 150px; overflow: hidden">
+            <span style="align-self: flex-start; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E4E7; font-size: 11px; font-weight: 600; color: #3F3F46"><span style="width: 6px; height: 6px; border-radius: 999px; background: #A1A1AA"></span>Draft built in your browser</span>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600">Objective</span><span style="font-size: 12px; line-height: 18px; color: #3F3F46">Organise a small hardware store’s inventory into a clear category taxonomy for a spreadsheet.</span></div>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600">Rules / constraints</span><span style="font-size: 12px; line-height: 18px; color: #3F3F46">Every item has a SKU, a department and a unit.</span></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: #FFFBEB; border: 1px solid #FDE68A">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>
+            <span style="flex-grow: 1; font-size: 12px; line-height: 17px; color: #27272A">Claude replied, but not in the snapshot format, so your draft is unchanged. You can try once more or start from the draft.</span>
+            <button style="flex-shrink: 0; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #D4D4D8; background: #FFFFFF; color: #18181B; font: 600 12px Inter, sans-serif">Try again</button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 6px">
+            <div style="display: flex; justify-content: space-between; padding: 0 6px; font-size: 12px"><span style="color: #52525B">New chat starts at</span><span><b>~1.4K tokens</b> <span style="color: #52525B">instead of ~143.6K</span></span></div>
+            <div style="display: flex; gap: 8px">
+              <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Copy</button>
+              <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Download .md</button>
+              <button style="flex-grow: 1; height: 42px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Start new chat</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B">Never replace a good draft with a broken reply. The draft stays usable; the primary button still works.</span>
+    </div>
+    <div style="width: 680px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">DIALOG · MESSAGE BOX NOT FOUND</span>
+      <div style="padding: 28px 20px; border-radius: 24px; background: rgba(24,24,27,0.28); display: flex; justify-content: center">
+        <div role="dialog" aria-label="Continue in new chat" style="width: 440px; background: #FFFFFF; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 30px 70px rgba(24,24,27,0.30)">
+          <div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 8px 8px 14px">
+            <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em">Continue in new chat</span>
+              <span style="font-size: 12px; color: #52525B">From “Inventory organization” · 16 messages · ~143.6K tokens</span>
+            </div>
+            <button aria-label="Close" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: #F5F5F7; color: #52525B; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #F5F5F7; height: 150px; overflow: hidden">
+            <span style="align-self: flex-start; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E4E7; font-size: 11px; font-weight: 600; color: #3F3F46"><span style="width: 6px; height: 6px; border-radius: 999px; background: #A1A1AA"></span>Draft built in your browser</span>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600">Objective</span><span style="font-size: 12px; line-height: 18px; color: #3F3F46">Organise a small hardware store’s inventory into a clear category taxonomy for a spreadsheet.</span></div>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600">Rules / constraints</span><span style="font-size: 12px; line-height: 18px; color: #3F3F46">Every item has a SKU, a department and a unit.</span></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: #F5F5F7; border: 1px solid #E4E4E7">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+            <span style="flex-grow: 1; font-size: 12px; line-height: 17px; color: #27272A">Couldn’t find Claude’s message box, so the request was copied instead. Paste it into the chat and press Send.</span>
+            <button style="flex-shrink: 0; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #D4D4D8; background: #FFFFFF; color: #18181B; font: 600 12px Inter, sans-serif">Copy again</button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 6px">
+            <div style="display: flex; justify-content: space-between; padding: 0 6px; font-size: 12px"><span style="color: #52525B">New chat starts at</span><span><b>~1.4K tokens</b> <span style="color: #52525B">instead of ~143.6K</span></span></div>
+            <div style="display: flex; gap: 8px">
+              <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Copy</button>
+              <button style="height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid #E4E4E7; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Download .md</button>
+              <button style="flex-grow: 1; height: 42px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Start new chat</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B">Happens when claude.ai changes its page. XC-CU falls back to the clipboard instead of failing silently, and says so in words.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

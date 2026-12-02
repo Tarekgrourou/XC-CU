@@ -1,0 +1,266 @@
+# XC-CU v2 — Build handoff
+
+**UI frozen:** v2.0 · 2 Dec 2026 · direction **A · Capsule, light first**
+**Code base:** `claude-usage-extension`, refactor in place from tag `v1.2-pre-v2` (not a rewrite)
+**Audience:** Claude Code. Read this file first, then `SPEC.md` only when this file points to it.
+
+---
+
+## 0. How to use this folder
+
+Put the whole folder in the repo at `docs/v2-handoff/` and commit it before step 1.
+
+| File | What it is | Authority |
+|---|---|---|
+| `HANDOFF.md` | This file. Rules, screens, copy, build order, QA. | **Highest.** Wins over everything below. |
+| `SPEC.md` | The v2 spec (features kept/removed, settings v4, migration, logic changes). Plain-text export of the spec doc. | Wins over v1.2 code and docs. Where it conflicts with §2 here, §2 wins. |
+| `design/tokens.json` | Design tokens (light + dark). Source of truth for values. | Values |
+| `design/tokens.css` | The same tokens as CSS custom properties, plus `.t-*` type classes. Generated from tokens.json. | Use as-is |
+| `design/components.css` | Shared `xc-*` component classes. | Use as-is, extend only with tokens |
+| `design/icons/*.svg` | The six icons (pulse, settings, chevron-up, chevron-left, close, clock). 24 px grid, 1.75 stroke, `currentColor`. | Use as-is |
+| `design/boards/*.dc.html` | Source of the frozen design boards. Read them for exact layout, spacing and copy. They need the canvas runtime to render; view them at the links below. | Reference |
+| `XC-CU-DOSSIER.md`, `XC-CU-STRINGS.md` (repo root) | v1.2 extraction. Strings not changed by this file keep their v1.2 text unless their feature is removed. | v1.2 only |
+
+Links (owner view):
+- Frozen boards: https://claude.ai/artifact/BFE5xDqivP7XtThcPzUKRo → page **"A · Capsule · FROZEN v2.0"** (9 boards). Other pages are rejected explorations: ignore.
+- Design system: https://claude.ai/artifact/MLYoccFwJbobBti9DVmeaY
+- Spec doc: https://claude.ai/artifact/Mnqhu4U3x6Y6rG36gcXoTq
+
+**Freeze rule.** No visual changes during the build. If something can't be built as drawn, or a board is wrong, don't improvise: add it to §11 "Build log" and continue with the closest compliant option.
+
+---
+
+## 1. Product in two lines
+
+XC-CU answers two questions, and nothing else ships:
+1. **How much can I still use, and when does it come back?** (limits: session 5h, weekly, model weekly)
+2. **Is this chat getting too heavy, and how do I move on cleanly?** (context + Continue in new chat)
+
+Nothing is ever sent to Claude automatically. XC-CU only places text in the message box; the user presses Send.
+
+---
+
+## 2. The eleven rules (they win on any conflict)
+
+1. **Amber means "runs out before reset".** A limit turns amber when it reaches the near-limit threshold (`nearLimitPct`, default 80) **or** its projection reaches 100% before its reset. Red from 95%. This **replaces** the ±15-point pace bands and the "Near limit" pace chip in SPEC.md. There is no pace chip; only projection text ("On track for ~50%", "Runs out Sat ~18:00").
+2. **Urgency order.** Limits projected to run out before reset come first, soonest run-out first. Otherwise the highest percent. Ties: the one that resets later. The winner is the panel hero, the badge number, the sidebar chip and the corner-pill number. (Replaces SPEC logic change 1.)
+3. **No early projections.** A limit shows no projection until 10% of its own window has passed. Text: "Too early to project". Such a limit can't win urgency by projection.
+4. **Time format.**
+   - Reset within 24 h → relative: `resets in 2h 49m`, `back in 27m`.
+   - Reset beyond 24 h → day + clock: `resets Mon 09:00`.
+   - Run-outs are projections → always clock with `~`: `Runs out ~17:11`, `Runs out Fri ~08:00`. Durations to a run-out also take `~`: `~15h`, `~11m`.
+   - Rounding: under 1 h away → exact minute; 1 h or more → nearest hour (that's why the boards show `Fri ~08:00` and `~15h`).
+   - Day name is added when the clock time is not today.
+5. **One object, three sizes.** Corner pill at rest shows `{number} · {time}`. On hover it becomes the head and shows the status sentence. The panel head shows the same sentence. The head never moves when the panel opens.
+6. **The head reports limits only.** A heavy chat never changes the head. Chat state lives in the "This chat" section.
+7. **One primary action per view.** A limit action beats the chat action. When the limit can only wait (session reached, or no lighter model), show a dashed **wait pill** instead of a button, and "Continue in new chat" becomes primary if a chat is open. **No "Switch model" when the session limit is reached** — the session limit is shared across models.
+8. **Panel position.** Opens at the right of the chat area, 16 px from the edge, just above the message box, wherever it was opened from. Never covers the message box or Claude's model selector. Head has two icon buttons: collapse (chevron) and settings.
+9. **Inside claude.ai, never "Open claude.ai".** The panel says "Sign in" or "Reload this page". Only the toolbar popup says "Open claude.ai".
+10. **Contrast.** Muted text on grey sections (`--surface-sunken`) is `--ink-3` `#52525B`. `--ink-meta` `#71717A` only on white. Placeholder and stale numbers use `#71717A`, never lighter. `#A1A1AA` is for non-text only (neutral fills, dashes).
+11. **Build from the design system.** Use `tokens.css` + `components.css`. No hard-coded colours, radii or font sizes in components. If a value is missing, add a token (log it in §11).
+
+### Colour is meaning, not decoration
+Monochrome by default. Only these take amber/red: the **head pill**, the **hero number**, the **hero bar**, the **run-out text**, the **toolbar badge**, the **sidebar chip**, the **rail dot**. Rows, sections, buttons and backgrounds stay neutral. Dark mode: same rule; surfaces step up in lightness, not shadow.
+
+---
+
+## 3. The numbers (projection maths)
+
+For each limit with `pct` used, window start `t0`, reset `t1`, now `t`:
+
+```
+elapsedFrac   = (t - t0) / (t1 - t0)
+projectable   = elapsedFrac >= 0.10
+projectedAtReset = pct / elapsedFrac            // shown as "~{n}% at reset" / "On track for ~{n}%"
+runsOutBeforeReset = projectable && projectedAtReset >= 100
+runOutTime    = t0 + (t - t0) * (100 / pct)      // only when runsOutBeforeReset
+```
+
+- Clamp shown projections to 100. Hide when `pct == 0`.
+- **Reply cost** (replaces replies-left): per tracked reply, `cost = sessionPct_after − sessionPct_before` using v1.2's pairing/validity rules. Show `~{last}% · avg ~{median of last 10}%`. A 0 reads `<1%`, never `0%`. Hidden until one valid reply.
+- **Context:** `~{tokens} / {window}`. Bands: Fresh < 50%, Growing 50–75%, Heavy 75–90%, Near limit ≥ 90%. Window per model from the table in code; unknown models fall back to 200K marked "assumed" (SPEC open question).
+
+### Reference scenario (Thursday 17:00) — use for fixtures and tests
+| State | Session | Weekly | Opus weekly | Chat |
+|---|---|---|---|---|
+| Calm | 22%, 44% of window, resets in 2h 49m, ~50% at reset | 41%, ~87% at reset · Mon 09:00 | 18%, ~38% at reset | ~46.8K / 200K |
+| Weekly near limit | ~50% at reset · in 1h 12m | **84%**, 47% of week, **Runs out Fri ~08:00 (~15h)** | Runs out Sat ~18:00 | Heavy ~152K / 200K, cost ~3% · avg ~2% |
+| Session critical | **96%**, 87% of window, **Runs out ~17:11 (~11m)**, resets in 40m | Runs out Sat ~02:00 | Runs out Sun ~03:00 | Near limit ~184K / 200K, cost ~4% · avg ~2% |
+
+The boards computed these from the rounded "% of window passed" figures, so exact-time maths can differ by 1 (e.g. weekly 41% at 80h/168h gives ~86%, the board says ~87%; session critical resets in 39m, the board says 40m). In step 3 tests: assert string **formats** exactly, and values within ±1% / ±1 min. Always compute from exact times, never from the rounded display values.
+
+---
+
+## 4. Surfaces
+
+| Surface | Job | When shown |
+|---|---|---|
+| **Toolbar badge** | % of the most urgent limit, coloured by level. Grey `!` when limits can't be read (a stale number never looks current). | `showBadge` |
+| **Sidebar row** | "XC-CU" + chip (the corner pill shrunk). Collapsed sidebar → rail icon with a dot **only** when something needs attention. Click opens the panel. No selected-item background. | `showSidebarItem` and anchor found |
+| **Composer line** | Quiet line under the message box. Calm: `Session 22% · resets in 2h 49m`. Warning: `Weekly 84% · runs out in ~15h`. Adds `Heavy chat · Continue in new chat` once the chat is Heavy. Loss order when space runs out: chat link → time → label. Hides below ~300 px free. Never covers Claude's model selector. | `composerLine` and anchor found |
+| **Corner pill** | Only when no sidebar row and no composer line can show. Bottom-right, 16 px. Rest: `22% · 2h 49m`. Hover (150 ms, grows left): head with status sentence. | Automatic, not a setting |
+| **Panel** | "What's happening now and what do I do?" | Opened from any entry point |
+| **Toolbar popup** | "How has it gone over time?" Head pill (same words and colours as the panel, **no action button**) + History / Models. | Toolbar click |
+| **Options page** | All 12 settings, one centred 600 px column. | Popup "All settings ↗", panel settings button |
+
+---
+
+## 5. Panel anatomy (order is fixed, content changes with urgency)
+
+Width 340, radius 26, padding 8, section gap 6. Sections radius 18 on `--surface-sunken`.
+
+1. **Head pill** (`.xc-head`, `.is-warn` / `.is-crit` / `.is-hollow`) — status sentence + collapse + settings.
+   - Calm: `All limits on track`
+   - Warning: `Weekly runs out in ~15h` / `Weekly runs out Sat ~18:00` / `Opus weekly runs out in ~13h`
+   - Critical: `Session runs out in ~11m`
+   - Reached: `Session limit reached · back in 27m`
+   - Just reset: `Session reset · updating…`
+2. **Hero** (most urgent limit): label (`Session · 5h` / `Weekly` / `Opus weekly`) · `resets …`, number 56/600, 8 px usage bar over 2 px time-passed line, under it `{n}% of window passed` (left) and projection text (right): `On track for ~50%` / `Runs out Fri ~08:00` / `Too early to project`.
+3. **Action** (only when one exists): one dark primary pill, e.g. `Switch to Sonnet` + one-line note (`This chat is on Opus, the heaviest on your weekly limit.` / `Sonnet doesn't count toward this limit.`). Or the dashed **wait pill** (`Back in 27m`, note `Nothing to do but wait`).
+4. **Other limits** — compact rows: name, %, thin bar, `~{n}% at reset · {reset}` or `Runs out …` (amber text only).
+5. **This chat** — status chip (Fresh/Growing/Heavy/Near limit), `~152K / 200K tokens`, bar, one line (`Each reply re-reads the whole chat.` / `Claude may start losing early details.`), `Continue in new chat` (primary only when no limit action exists; otherwise secondary).
+6. **Reply cost** — `Reply cost  ~3% · avg ~2%`.
+7. **Footer** — `Stored locally` · `Synced 2m ago` (or `Offline · showing last known values`).
+
+Motion: pill hover 150 ms; panel open 220 ms ease-out, grows up from the head; Esc or outside click folds it. No pulsing, no glow. `prefers-reduced-motion` → instant.
+
+---
+
+## 6. Every screen and state (board → what to build)
+
+### 6.1 Panel states — boards *Light (main)* + *More panel states*
+| State | Head | Hero | Primary | Notes |
+|---|---|---|---|---|
+| Calm | All limits on track | Session 22% | none (chat button secondary) | |
+| Weekly near limit | Weekly runs out in ~15h (amber) | Weekly 84%, Runs out Fri ~08:00 | Switch to Sonnet | Chat Heavy → its button secondary |
+| Session critical | Session runs out in ~11m (red) | Session 96% | Continue in new chat | Session can only wait → wait pill; no Switch model |
+| Runs out before reset, not high | Weekly runs out Sat ~18:00 (amber) | Weekly 62% | Switch to Sonnet | Amber by projection, not by threshold |
+| Model limit | Opus weekly runs out in ~13h | Opus weekly | Switch to Sonnet | Shared limits drop to rows |
+| Heavy chat, limits fine | All limits on track (calm) | Session | Continue in new chat | Head stays calm (rule 6) |
+| First hour | All limits on track | Session, Too early to project | none | Chat: `New chat. Its size shows after the first reply.` Reply cost: `after your first reply` |
+| First run | `Waiting for claude.ai` (hollow) | none | none | Three numbered lines; `Unofficial · not affiliated with Anthropic` |
+
+### 6.2 Edge states — board *Edge states and notifications*
+| State | Head | Body | Way out |
+|---|---|---|---|
+| Limit reached | Session limit reached · back in 27m | `4h 33m of 5h passed`, wait pill `Back in 27m` / `Nothing to do but wait` | Note: `Weekly still has 29% left. You can write your next message now and send it after 17:40.` |
+| Just reset, no reading | Session reset · updating… | Hero shows a dash (never a false 0%) for up to 5 s; force a read | none |
+| Signed out | Signed out of claude.ai | last values marked stale | `Sign in` |
+| Limits unreadable (3 fails) | Couldn't read your limits | Numbers in `#71717A`, `Last known, 18m ago`, dashed bars | `Reload this page` |
+| Part of the page changed | All limits on track | Note: `Composer line is hidden` / `Claude changed the area under the message box, so XC-CU hides it instead of drawing it in the wrong place. Everything else works; an update brings it back.` | none |
+| New chat, no context | — | `New chat. Its size shows after the first reply.` | none |
+
+**Desktop notifications** (once per limit window; click focuses the claude.ai tab):
+- `Weekly limit at 80%` — `At this pace it runs out Friday, before the Monday reset. Sonnet stretches it further.`
+- `Session limit reached` — `Back at 17:40, in 40m.`
+- `Session limit reset` — `You're back to a full 5-hour window.`
+Thresholds follow `nearLimitPct`, then 95%, then 100%.
+
+### 6.3 Toolbar popup — boards *Toolbar popup* + *Popup warning, dialog errors*
+340 px wide, height fits content. Head pill (no button) → tabs **History | Models** → range `7D | 30D | 90D`.
+- **History:** Peak session per day (dashed line = 100%, dotted = 80%; caption e.g. `5 days hit 100%`), Messages per day by model, Time of day (`busiest 01:00`).
+- **Models:** share bar (`Share of messages · last 30 days`), one table `Model | Msgs | ~In | ~Out`, note `Tokens are estimates from text length. Files, images and project knowledge are not counted.`
+- **Footer:** `Stored only in this browser` · `Open claude.ai ↗`.
+- **Calm head:** `Session 22% · Weekly 41%` + `2m ago`.
+- **Warning:** head `Weekly runs out in ~15h`; one sentence under the chart: `Weekly is at 84% with 47% of the week passed. Open the panel on claude.ai to switch models.` (sentence disappears when calm).
+- **Reached:** head `Session limit reached · back in 27m`; sentence `Full again at 17:40. Weekly still has 29% left.`
+- **Needs attention:** `Couldn't read your limits` / `Showing last known values` / `claude.ai answered with an error three times in a row. Reloading the tab usually fixes it.` → `Reload claude.ai`; `last known · 16:42`; second note `Still working` / `Reply tracking, context size and History keep updating.`
+- **First run:** `Waiting for claude.ai` / `History starts with your first reply.` / `Open claude.ai and send a message. Limits show in seconds; charts fill in as you use Claude.` → `Open claude.ai`.
+- Badge carries the same colour as the head.
+
+### 6.4 Continue in new chat — boards *Continue in new chat* + *Popup warning, dialog errors*
+Replaces Summary, Compress and Checkpoint. No include checklist.
+- Header: `Continue in new chat` / `From "{chat title}" · {n} messages · ~{tokens} tokens`.
+- **1 · Draft (instant):** `Draft built in your browser`, sections Objective / Rules / constraints / Important context / Pending tasks. Secondary `Improve · 1 reply` with `Claude can rewrite this with its decisions and open tasks. Nothing is sent until you press Send.` Size line `New chat starts at ~1.4K tokens instead of ~143.6K`. Buttons `Copy`, `Download .md`, primary `Start new chat` (`Opens a new chat with the snapshot in the message box. You press Send.`).
+- **2 · Waiting:** `Request placed in the message box. Press Send; the snapshot updates here when Claude replies.` → `Place again`. Modal stays open; closing keeps the request.
+- **3 · Improved:** `Improved by Claude` (adds Decisions made), `Ask again to rewrite it from the chat as it is now.` → `Improve again`. Replaces the draft.
+- **Error · reply unreadable:** `Claude replied, but not in the snapshot format, so your draft is unchanged. You can try once more or start from the draft.` → `Try again`. Never replace a good draft with a broken reply.
+- **Error · message box not found:** `Couldn't find Claude's message box, so the request was copied instead. Paste it into the chat and press Send.` → `Copy again`.
+
+### 6.5 Settings — board *Settings*
+Options page: title `XC-CU settings`, sub `Changes apply instantly to every open claude.ai tab.` Four groups, 12 keys (= SPEC "Settings v2", `settingsVersion: 4`):
+
+| Group | Label | Key | Helper |
+|---|---|---|---|
+| Show usage | Toolbar badge | `showBadge` | Percent of the most urgent limit on the extension icon. |
+| | Sidebar row | `showSidebarItem` | XC-CU and its pill under Claude's navigation. Click to open the panel. |
+| | Composer line | `composerLine` | A quiet line under the message box. Adds this chat's size once it gets heavy. |
+| | Near limit | `nearLimitPct` (50–95, step 5) | Amber from here on every surface and notification; red from 95%. |
+| Panel | Theme Auto / Light / Dark | `theme` | Auto follows Claude's theme on claude.ai. |
+| | This chat | `features.contextMeter` | Context size and status for the open chat. |
+| | Pace and projection | `features.paceIndicator` | Time-passed line under each bar, and where each limit is heading. |
+| | Reply cost | `features.replyCost` | How much of the session your last replies used. |
+| Notifications | Limit alerts | `notifyLimits` | At your near-limit point (80%), at 95%, and when a limit is reached. |
+| | Reset alerts | `notifyReset` | When a limit you ran high on resets. + `Send a test` |
+| Data and privacy | Track messages | `trackingEnabled` | Turn off to pause recording new replies. Limits still sync. |
+| | Show debug info | `showDebug` | Lists where each surface stands on the page. For bug reports. |
+
+Plus: Your data (`Export JSON`, `Export CSV`, `Clear…`), Recent activity list, privacy paragraph (exact text on the board / SPEC "Privacy text"), footer `XC-CU · Unofficial · not affiliated with Anthropic`.
+**Clear** is two steps in place, no modal: `This deletes reply history, limit history and saved snapshots in this browser. Settings are kept. It can't be undone.` → `Keep my data` / `Delete everything` (red fill only on that final button).
+Popup settings view: the two most-changed groups + `All settings ↗`.
+
+### 6.6 In context — board *On claude.ai*
+Placement of sidebar row, composer line, panel (bottom-right of chat area, above message box, width 340) and badge at real 16 px. Test against this board in QA.
+
+---
+
+## 7. Design system usage
+
+- Load `tokens.css` then `components.css` in every surface (content-script shadow root, popup, options).
+- Theme: set `data-theme="light|dark|auto"` on the surface root from `theme`. On claude.ai, `auto` follows Claude's theme class, not only the OS.
+- Font: Inter with `font-variant-numeric: tabular-nums` on every number. Fallback to system UI if Inter isn't bundled — **do not load from a CDN** (privacy text says nothing leaves except to claude.ai). Bundle the font or use the fallback; log the choice.
+- Main classes: `.xc-panel`, `.xc-head(.is-warn|.is-crit|.is-hollow)`, `.xc-pill`, `.xc-chip`, `.xc-hero`, `.xc-num`, `.xc-meter` (`.xc-bar` + `.xc-time`), `.xc-row`, `.xc-section`, `.xc-btn(.is-primary|.is-small|.is-wide|.is-danger)`, `.xc-wait`, `.xc-icon-btn`, `.xc-segs`, `.xc-toggle`, `.xc-seg`, `.xc-setting`, `.xc-popup`, `.xc-foot`, `.xc-dot`.
+- Key sizes: panel 340 / radius 26 / padding 8 / gap 6; section radius 18; pills 999; hero 56/52/600 −0.04em; figure 15/600; body 13; label 12; meta 11.
+
+---
+
+## 8. Removed — must not exist in v2
+
+Chat index, auto tagging, categories, Collections, backfill, Organize with Claude, token waste detector, focus mode, include checklist, display presets, live preview, Simulate, context hint banner (merged into composer line), replies-left calibration, pace chip and ±15 bands, `pillMode` setting, composer-line item settings, and every removed key listed in SPEC "Settings v2". The privacy text must no longer mention titles or snippets.
+
+---
+
+## 9. Build order (one Claude Code session and one commit per step)
+
+Run each step in plan mode first; build and all tests must pass before the commit.
+
+1. **Remove** — everything in §8 plus v1.2 dead code (dossier §10.6). Remove their settings, messages, storage keys, UI and tests. Keep `snapshots`. No UI redesign yet.
+2. **Migrate** — settings v3 → v4 and the IndexedDB changes (SPEC "Migration v3 to v4"), incl. the `events` store. Tests for the migration.
+3. **Logic** — SPEC logic changes, **as amended by §2–3 here**: urgency order (rule 2), amber-by-projection (rule 1, no pace bands), projection gating (rule 3), time format (rule 4), reply cost, reset handling ("updating…", forced read in 5 s), notification thresholds, model-switch rule (never on session-reached). Pure functions in one module with tests reproducing §3's scenario strings.
+4. **Consolidate** — one toast, one modal shell, shared helpers (dossier §10.5), health notices in popup, privacy text.
+5. **Build UI** — add `tokens.css`/`components.css`/icons, then surfaces in this order: panel → corner pill → sidebar row → composer line → popup → Continue dialog → options page. Each surface uses the same state object from step 3; no surface computes its own urgency or colour.
+6. **QA** — §10 on live claude.ai.
+
+(SPEC step "UI directions" is done; it's this handoff.)
+
+---
+
+## 10. Acceptance checklist (step 6)
+
+Every state in §6 reproduced with a fixture (a debug-only state injector behind `showDebug` is allowed) and checked against its board:
+- [ ] Calm / weekly near limit / session critical / runs-out-before-reset / model limit / heavy chat / first hour / first run
+- [ ] Reached / just reset / signed out / unreadable / page changed / new chat / offline
+- [ ] Popup: calm, warning, reached, needs attention, first run; History + Models with 7D/30D/90D
+- [ ] Continue: draft, waiting, improved, reply unreadable, box not found
+- [ ] Settings: all 12 keys apply live to open tabs; two-step clear; test notification
+- [ ] Only one primary button visible in any view
+- [ ] Head text identical on hover and in panel; head never changes for chat state
+- [ ] Panel never covers the message box or model selector: wide window, narrow window (≤ 1024 px), collapsed sidebar, Claude's side panel open
+- [ ] Composer line drop order and hide below ~300 px
+- [ ] Light and dark (and `auto` following Claude's theme)
+- [ ] Contrast: no `#71717A` text on `#F5F5F7`; no `#A1A1AA` text anywhere
+- [ ] No "Open claude.ai" inside claude.ai; no "0%" reply cost; no projection before 10% of a window
+- [ ] Badge shows grey `!` when limits unreadable
+- [ ] Reduced motion → no animation
+- [ ] Notifications fire once per window at threshold / 95 / 100 and on reset
+- [ ] Nothing removed in §8 is reachable (search code for old keys and strings)
+
+---
+
+## 11. Build log (Claude Code appends here)
+
+Record every deviation from the boards, missing token, open question resolved, or bug in the design. Format: `date · step · what · why · decision`.
+
+Open questions carried from the spec:
+- Real context windows for current models (SPEC logic change 7).
+- Whether claude.ai's model selector can be opened reliably for "Switch to {model}"; if not, the button becomes instruction text.
