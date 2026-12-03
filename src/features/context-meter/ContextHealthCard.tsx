@@ -23,11 +23,11 @@ const TONE_CHIP: Record<StatusTone, string> = {
 
 /** Status is never color alone: each level has its own icon and label. */
 export function PressureIcon({ level, size = 16, className }: { level: PressureLevel; size?: number; className?: string }) {
-  const Icon = { light: CircleIcon, growing: EyeIcon, heavy: CompressIcon, 'near-limit': AlertIcon }[level];
+  const Icon = { fresh: CircleIcon, growing: EyeIcon, heavy: CompressIcon, 'near-limit': AlertIcon }[level];
   return <Icon size={size} className={className} />;
 }
 
-/** "Light", "Growing", "Heavy" or "Near limit", with its icon. */
+/** "Fresh", "Growing", "Heavy" or "Near limit", with its icon. */
 export function StatusChip({ pressure }: { pressure: Pressure }) {
   return (
     <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium', TONE_CHIP[pressure.tone])}>

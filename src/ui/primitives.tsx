@@ -24,7 +24,7 @@ export function pctTextTone(pct: number): string {
 
 /** One primary action per view: clay fill. Everything else is `buttonSecondary`. */
 export const buttonPrimary =
-  'flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90';
+  'flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-on-primary transition-colors hover:bg-accent/90';
 export const buttonSecondary =
   'flex items-center justify-center gap-1.5 rounded-lg border border-line/15 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-line/5';
 

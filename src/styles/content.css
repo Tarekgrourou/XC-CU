@@ -1,4 +1,6 @@
-@import './tokens.css';
+@import './design/tokens.css';
+@import './design/components.css';
+@import './base.css';
 
 @tailwind base;
 @tailwind components;

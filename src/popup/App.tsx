@@ -67,7 +67,7 @@ export function App() {
     <div className="flex max-h-[600px] flex-col">
       <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-on-primary">
             <GaugeIcon size={16} strokeWidth={1.7} />
           </span>
           <div>
@@ -266,7 +266,7 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
             {
               key: 'tokens',
               label: 'Tokens',
-              color: 'rgb(var(--cu-meter))',
+              color: 'var(--fill-other)',
               points: series.map((d) => ({ x: d.ts, y: d.tokens })),
             },
           ]}
@@ -291,13 +291,13 @@ function History({ state, stats, now }: { state: StoreState; stats: Stats; now: 
                 {
                   key: 'session',
                   label: 'Session',
-                  color: 'rgb(var(--cu-meter))',
+                  color: 'var(--fill-other)',
                   points: samples.map((s) => ({ x: s.ts, y: s.session })),
                 },
                 {
                   key: 'weekly',
                   label: 'Weekly',
-                  color: 'rgb(var(--cu-ink-3))',
+                  color: 'var(--ink-3)',
                   points: samples.map((s) => ({ x: s.ts, y: s.weekly })),
                 },
               ]}

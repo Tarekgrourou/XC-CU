@@ -9,8 +9,8 @@ import { familiesIn, type DayBucket } from '../shared/stats';
 import type { ModelFamily } from '../shared/types';
 import { Swatch, Tooltip } from './primitives';
 
-const AXIS = 'rgb(var(--cu-ink-3))';
-const GRID = 'rgb(var(--cu-line) / 0.08)';
+const AXIS = 'var(--ink-3)';
+const GRID = 'color-mix(in srgb, var(--ink) 8%, transparent)';
 
 function niceMax(v: number): number {
   if (v <= 0) return 4;
@@ -77,7 +77,7 @@ export function StackedBars({ data, width, height = 150 }: { data: DayBucket[]; 
             </g>
           );
         })}
-        <line x1={pad.l} x2={width - pad.r} y1={y(0)} y2={y(0)} stroke="rgb(var(--cu-line) / 0.2)" />
+        <line x1={pad.l} x2={width - pad.r} y1={y(0)} y2={y(0)} stroke="color-mix(in srgb, var(--ink) 20%, transparent)" />
         {data.map((d, i) =>
           labelIdx.has(i) ? (
             <text
@@ -225,11 +225,11 @@ export function LineChart({
         ))}
         {hoverX !== null && (
           <g>
-            <line x1={sx(hoverX)} x2={sx(hoverX)} y1={pad.t} y2={pad.t + innerH} stroke="rgb(var(--cu-line) / 0.25)" />
+            <line x1={sx(hoverX)} x2={sx(hoverX)} y1={pad.t} y2={pad.t + innerH} stroke="color-mix(in srgb, var(--ink) 25%, transparent)" />
             {series.map((s) => {
               const v = valueAt(s, hoverX);
               return v === null ? null : (
-                <circle key={s.key} cx={sx(hoverX)} cy={sy(v)} r={4} fill={s.color} stroke="rgb(var(--cu-surface))" strokeWidth={2} />
+                <circle key={s.key} cx={sx(hoverX)} cy={sy(v)} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
               );
             })}
           </g>
@@ -287,7 +287,7 @@ export function Donut({
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Model share: ${centerLabel} messages, ${period}`} onMouseLeave={() => setHover(null)}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--cu-line) / 0.08)" strokeWidth={thickness} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="color-mix(in srgb, var(--ink) 8%, transparent)" strokeWidth={thickness} />
       {total > 0 &&
         items.map((it) => {
           const len = (it.value / total) * c;
@@ -312,7 +312,7 @@ export function Donut({
           offset += len;
           return el;
         })}
-      <text x="50%" y="43%" textAnchor="middle" fontSize="17" fontWeight={600} fill="rgb(var(--cu-ink))">
+      <text x="50%" y="43%" textAnchor="middle" fontSize="17" fontWeight={600} fill="var(--ink)">
         {active ? `${Math.round((active.value / total) * 100)}%` : centerLabel}
       </text>
       <text x="50%" y="56%" textAnchor="middle" fontSize="10" fill={AXIS}>

@@ -189,7 +189,8 @@ export function useDocumentTheme(pref: ThemePref | undefined) {
     return () => mq.removeEventListener('change', on);
   }, []);
   const dark = pref === 'dark' || (pref !== 'light' && osDark);
+  // design/tokens.css and base.css switch on data-theme (Auto is resolved here, from the OS).
   useEffect(() => {
-    document.body.classList.toggle('cu-dark', dark);
+    document.body.setAttribute('data-theme', dark ? 'dark' : 'light');
   }, [dark]);
 }

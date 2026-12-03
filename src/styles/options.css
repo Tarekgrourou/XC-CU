@@ -1,4 +1,6 @@
-@import './tokens.css';
+@import './design/tokens.css';
+@import './design/components.css';
+@import './base.css';
 
 @tailwind base;
 @tailwind components;
@@ -12,5 +14,5 @@ body {
 
 body {
   min-height: 100vh;
-  background: rgb(var(--cu-surface-2));
+  background: var(--page);
 }

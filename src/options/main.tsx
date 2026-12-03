@@ -15,7 +15,7 @@ function Options() {
   return (
     <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
       <header className="mb-6 flex items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-on-primary">
           <GaugeIcon size={20} strokeWidth={1.7} />
         </span>
         <div>

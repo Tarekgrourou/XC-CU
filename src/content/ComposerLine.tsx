@@ -119,7 +119,7 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
   const label = `${BRAND.name}: ${texts.join(' · ') || 'no usage synced yet'}. Open the panel`;
 
   return (
-    <div className={cx('cu-root', dark && 'cu-dark')} style={{ height: '100%' }}>
+    <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={{ height: '100%' }}>
       {/* Off-screen measuring: same type as the line. */}
       <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap text-xs">
         {texts.map((t) => (

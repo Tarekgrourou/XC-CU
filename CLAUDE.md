@@ -4,7 +4,7 @@ Read this before any change. `AUDIT.md` has the full architecture map, known iss
 
 ## Architecture (short)
 
-A Chrome MV3 extension that adds usage and conversation tools to claude.ai. React 18 + TypeScript, Vite (`scripts/build.mjs`, five builds), Tailwind 3 with CSS-variable tokens.
+A Chrome MV3 extension that adds usage and conversation tools to claude.ai. React 18 + TypeScript, Vite (`scripts/build.mjs`, five builds), Tailwind 3 with CSS-variable tokens. The v2 design system (`docs/v2-handoff/design`, frozen) is copied into `src/styles/design/` and `src/ui/icons/`.
 
 | Concern | Lives in |
 |---|---|
@@ -25,7 +25,7 @@ A Chrome MV3 extension that adds usage and conversation tools to claude.ai. Reac
 | Popup, options, shared settings | `src/popup/`, `src/options/`, `src/ui/SettingsView.tsx` |
 | One toast, one modal shell (use these; don't add another) | `src/ui/Toast.tsx` (`useToast`, `<Toast placement>`), `src/ui/Modal.tsx` |
 | Health notices: each has a next action, worded per place (panel never says "Open claude.ai"); popup shows every notice, incl. surface failures reported per tab in `cu.surfaceHealth` | `src/shared/health.ts` (`healthActionLabel`, `orderIssues`), `src/shared/surfaces.ts` (`surfaceIssueFor`, `nextSurfaceHealth`, `failingSurfaces`); report `content/surfaceStore.ts`; store `background/index.ts` |
-| Design tokens (colours, radii, type) | `src/styles/tokens.css` → `tailwind.config.js` |
+| Design system: tokens (colours, radii, type) and `xc-*` component classes, loaded in every surface (shadow roots, popup, options) and switched by `data-theme` on the surface root / base reset, utilities, v1.2 model palette / icons | `src/styles/design/tokens.css` + `components.css` (copies of the frozen handoff files; edits only as logged in HANDOFF §11) → `tailwind.config.js` / `src/styles/base.css` / `src/ui/XcIcon.tsx` + `src/ui/icons/*.svg` |
 | Limit logic (pure, tested): per-limit level, projection (gated at 10% of the window), urgency order and hero, head sentence, badge, limit action, notification thresholds, forced read after a reset / reply cost (v1.2 pairing, last + median of 10, `cu.replyCosts`) | `src/shared/limits-state.ts` / `src/shared/replyCost.ts`; UI hook `ui/hooks.ts useLimitsState`. `effectiveWindow` (`shared/limits.ts`) is null after a reset — never 0% |
 | Token estimation (chars → tokens, by script) | `src/shared/estimate.ts` — the only place; ratios in `CHARS_PER_TOKEN` |
 | Model parsing, family colours, context windows | `src/shared/models.ts` (`parseModel`, `CONTEXT_WINDOWS`, `DEFAULT_CONTEXT_WINDOW`) |
@@ -41,7 +41,7 @@ New claude.ai endpoints or selectors go **only** in the adapter location for tha
 - **Product name:** "XC-CU" (the same in tight spaces). Both live only in `src/shared/brand.json`; UI code reads them from `src/shared/brand.ts` (`BRAND`, `STRINGS`), and the build injects them into the manifest and HTML titles (`scripts/brand.mjs`). Never hard-code a product name, never use any other name, and never put "Claude" in front of the product name — nothing may look like an official Anthropic product. Surfaces that identify the product (popup, settings, options, manifest description) also show `BRAND.disclaimer`.
 - **Project** means only a real Claude Project (from claude.ai). Never call anything the extension creates a "Project" in UI, code identifiers for new work, or docs.
 - The snapshot flow is **"Continue in new chat"** — the only action for it (`features/compression/ContinueDialog.tsx`, opened from the panel's context card). Don't add separate "summary", "compress" or "checkpoint" actions.
-- Context status names are **Light** (<50%), **Growing** (50–75%), **Heavy** (75–90%), **Near limit** (≥90%), from `features/context-meter/pressure.ts` (`PRESSURE_COPY`). Never use "Monitor", "Compress soon", "Critical" or "Context getting large".
+- Context status names are **Fresh** (<50%), **Growing** (50–75%), **Heavy** (75–90%), **Near limit** (≥90%), from `features/context-meter/pressure.ts` (`PRESSURE_COPY`). Never use "Light", "Monitor", "Compress soon", "Critical" or "Context getting large".
 
 ## Rules
 
@@ -50,14 +50,14 @@ New claude.ai endpoints or selectors go **only** in the adapter location for tha
 2. **Never send a message to Claude automatically.** The extension may only place text in the composer; the user presses Send.
 3. **All data stays in the browser.** No network requests to anything except claude.ai itself: no analytics, no remote fonts or scripts at runtime, no third-party APIs.
 4. **User edits win.** Settings and anything else the user chose are never overwritten by automatic analysis, sync or migrations (settings migrate in `shared/storage.ts normalizeSettings`, `SETTINGS_VERSION`).
-5. **One primary action per view.** At most one primary (filled clay) button may be visible in any view at a time; other actions use secondary or ghost styles (`buttonPrimary` / `buttonSecondary` in `ui/primitives.tsx`).
-5a. **Colour meanings.** Neutral for progress (all usage and pace bars, charts, heatmap), mustard (`caution`) for warnings only, red (`danger`) for critical only, clay (`accent`) for primary buttons and the brand mark only. Meters use `meterTone` (mustard from the user's "Near limit" threshold, default 80%, red ≥ 95%); never compare against `WARN_AT` directly — use `usageLevel`/`nearLimit()` from `shared/display.ts`. Model colours are the only categorical palette.
+5. **One primary action per view.** At most one primary (filled ink, `--primary`; `.xc-btn.is-primary`) button may be visible in any view at a time; other actions use secondary or ghost styles (`buttonPrimary` / `buttonSecondary` in `ui/primitives.tsx`).
+5a. **Colour meanings.** Monochrome by default (HANDOFF §2 "Colour is meaning"). Neutral for progress (all usage and pace bars, charts), amber (`--warn`; Tailwind `warn`, v1.2 name `caution`) for warnings only, red (`--crit`; `crit`, v1.2 `danger`) for critical only. There is no clay/brand colour: primary buttons and the brand mark use `--primary` (ink). Only the head pill, hero number, hero bar, run-out text, toolbar badge, sidebar chip and rail dot take amber/red. Meters use `meterTone` (amber from the user's "Near limit" threshold, default 80%, or a projected run-out, red ≥ 95%); never compare against `WARN_AT` directly — use `usageLevel`/`nearLimit()` from `shared/display.ts`. Model colours are the only categorical palette.
 5b. **Nothing shown twice by default.** Each surface has one job (see the Surfaces row above); don't add a figure to a surface that already lives on another one.
 6. **Before finishing any task:** run `npm run build` (typecheck + tests + bundle), fix every error and warning, then list the manual checks the user should do in Chrome (reload the extension at `chrome://extensions`, reload claude.ai, and the specific screens or flows the change affects).
 
 ## Working conventions
 
 - Injected UI renders only inside the extension's shadow roots; never style or restructure Claude's own DOM.
-- Use design tokens (`tokens.css`/Tailwind theme) instead of literal colours, radii or font sizes.
+- Use design tokens (`src/styles/design/tokens.css`, the `xc-*` classes, or the Tailwind theme mapped to them) instead of literal colours, radii or font sizes. No web fonts: the `--font-sans` stack falls back to the system UI font (HANDOFF §7, §11).
 - Pure logic goes in `src/features/*/*.ts` or `src/shared/`, with unit tests in Vitest. UI components stay thin.
 - Verify UI changes in the preview harness (`npm run preview`, port 5178). Remember that harness-only success doesn't prove the live claude.ai DOM still matches.

@@ -102,7 +102,7 @@ export const BellIcon = (p: P) => (
   </Base>
 );
 
-/** A quarter-filled ring: "Light" context use. */
+/** A quarter-filled ring: "Fresh" context use. */
 export const CircleIcon = (p: P) => (
   <Base {...p}>
     <circle cx="8" cy="8" r="5.8" />

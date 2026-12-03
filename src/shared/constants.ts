@@ -95,7 +95,9 @@ export const WARN_AT = 80;
 export const DANGER_AT = 95;
 
 /** Toolbar badge colours, matching --cu-meter / --cu-caution / --cu-danger (light). */
-export const BADGE_COLORS = { neutral: '#3D3D3A', caution: '#A87F12', danger: '#B0243A' } as const;
+/** Toolbar badge colours: the light-theme --ink-3 / --warn / --crit from design/tokens.css (the
+ * service worker can't read CSS; keep in step with tokens.json). */
+export const BADGE_COLORS = { neutral: '#52525B', caution: '#D97706', danger: '#DC2626' } as const;
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;

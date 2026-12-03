@@ -276,7 +276,7 @@ export function Widget() {
   const rootStyle = { '--cu-font': font || undefined } as CSSProperties;
 
   return (
-    <div className={cx('cu-root', dark && 'cu-dark')} style={rootStyle}>
+    <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={rootStyle}>
       {showBox && box && (
         <div ref={boxRef} className="fixed z-[2147483000]" style={{ right: shown.right, bottom: shown.bottom }}>
           {box}
@@ -299,6 +299,9 @@ export function Widget() {
 
 // ---- collapsed pill ---------------------------------------------------------------
 
+/** meterTone's fill class → the token it draws with. */
+const TONE_VAR: Record<string, string> = { meter: '--fill-other', caution: '--warn', danger: '--crit' };
+
 function Ring({ value, size = 16 }: { value: number | null; size?: number }) {
   const r = (size - 3) / 2;
   const c = 2 * Math.PI * r;
@@ -306,13 +309,13 @@ function Ring({ value, size = 16 }: { value: number | null; size?: number }) {
   const tone = meterTone(pct).replace('bg-', '');
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--cu-line) / 0.15)" strokeWidth={2.5} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="color-mix(in srgb, var(--ink) 15%, transparent)" strokeWidth={2.5} />
       <circle
         cx={size / 2}
         cy={size / 2}
         r={r}
         fill="none"
-        stroke={`rgb(var(--cu-${tone}))`}
+        stroke={`var(${TONE_VAR[tone] ?? '--fill-other'})`}
         strokeWidth={2.5}
         strokeLinecap="round"
         strokeDasharray={`${(pct / 100) * c} ${c}`}

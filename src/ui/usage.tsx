@@ -378,11 +378,11 @@ export function StatGrid({ stats, limitHits, columns = 3 }: { stats: Stats; limi
 
 /** Sequential single-hue scale: neutral ink at rising opacity over an empty-day track (activity is progress, not a warning). */
 const HEAT_FILL = [
-  'rgb(var(--cu-line) / 0.08)',
-  'rgb(var(--cu-meter) / 0.25)',
-  'rgb(var(--cu-meter) / 0.45)',
-  'rgb(var(--cu-meter) / 0.7)',
-  'rgb(var(--cu-meter) / 0.95)',
+  'color-mix(in srgb, var(--ink) 8%, transparent)',
+  'color-mix(in srgb, var(--fill-other) 25%, transparent)',
+  'color-mix(in srgb, var(--fill-other) 45%, transparent)',
+  'color-mix(in srgb, var(--fill-other) 70%, transparent)',
+  'color-mix(in srgb, var(--fill-other) 95%, transparent)',
 ];
 
 export function Heatmap({
@@ -430,12 +430,12 @@ export function Heatmap({
         onMouseLeave={() => setHover(null)}
       >
         {months.map((m) => (
-          <text key={m.x} x={left + m.x} y={9} fontSize="9.5" fill="rgb(var(--cu-ink-3))">
+          <text key={m.x} x={left + m.x} y={9} fontSize="9.5" fill="var(--ink-3)">
             {m.label}
           </text>
         ))}
         {[1, 3, 5].map((d) => (
-          <text key={d} x={0} y={top + d * step + cell - 2} fontSize="9.5" fill="rgb(var(--cu-ink-3))">
+          <text key={d} x={0} y={top + d * step + cell - 2} fontSize="9.5" fill="var(--ink-3)">
             {new Date(2023, 0, 1 + d).toLocaleDateString(undefined, { weekday: 'narrow' })}
           </text>
         ))}

@@ -1,0 +1,96 @@
+/* Base for every surface: the v1.2 model colours (categorical palette, until the popup moves to
+ * --data-1/--data-2 in step 5), a reset scoped to .cu-root, and shared utility classes.
+ * Colours, radii and type come from design/tokens.css (HANDOFF §7). */
+
+.cu-root {
+  --cu-opus: 201 100 66;
+  --cu-sonnet: 63 127 191;
+  --cu-haiku: 122 143 58;
+  --cu-other: 145 143 135;
+  --cu-fam-1: 154 91 181;
+  --cu-fam-2: 19 144 127;
+  --cu-fam-3: 176 128 42;
+  --cu-shadow-a: 0.08;
+  color-scheme: light;
+}
+
+.cu-root[data-theme='dark'] {
+  --cu-opus: 212 112 79;
+  --cu-sonnet: 92 143 207;
+  --cu-haiku: 134 154 71;
+  --cu-other: 125 123 116;
+  --cu-fam-1: 176 122 208;
+  --cu-fam-2: 31 160 140;
+  --cu-fam-3: 184 137 47;
+  --cu-shadow-a: 0.35;
+  color-scheme: dark;
+}
+
+/* Scoped reset (Tailwind preflight is disabled — see tailwind.config.js). */
+/* :where() keeps the reset at zero specificity so Tailwind utilities always win. */
+:where(.cu-root, .cu-root *, .cu-root *::before, .cu-root *::after) {
+  box-sizing: border-box;
+  border: 0 solid;
+  margin: 0;
+  padding: 0;
+}
+
+.cu-root {
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+  text-align: left;
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(.cu-root) :where(button, select, input) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  line-height: inherit;
+}
+
+:where(.cu-root) :where(ul, ol) {
+  list-style: none;
+}
+
+:where(.cu-root) :where(button) {
+  cursor: pointer;
+}
+
+:where(.cu-root) :where(svg) {
+  display: block;
+  flex-shrink: 0;
+}
+
+:where(.cu-root) :focus {
+  outline: none;
+}
+
+.cu-root :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+.cu-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cu-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-control) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cu-root *,
+  .cu-root *::before,
+  .cu-root *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

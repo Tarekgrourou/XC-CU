@@ -44,7 +44,7 @@ const rowStyle: CSSProperties = {
   lineHeight: '20px',
   fontWeight: 400,
   fontFamily: 'var(--cu-font, ui-sans-serif, system-ui, sans-serif)',
-  color: 'var(--cu-sb-color, rgb(var(--cu-ink-2)))',
+  color: 'var(--cu-sb-color, var(--ink-2))',
 };
 
 const iconBox: CSSProperties = {
@@ -98,7 +98,7 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
   const title = `${STRINGS.sidebarRowTitle(status)} — open the panel`;
 
   return (
-    <div className={cx('cu-root', dark && 'cu-dark')} style={{ height: '100%' }}>
+    <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={{ height: '100%' }}>
       {/* One flex row: icon | product name | spacer | chip. Our own layout, none of Claude's classes. */}
       <button
         type="button"

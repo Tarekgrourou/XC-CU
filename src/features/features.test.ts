@@ -16,21 +16,21 @@ import { conversationJson, inventoryTranscript } from './fixtures';
 
 
 describe('context pressure', () => {
-  it('maps percentages to Light / Growing / Heavy / Near limit at the spec boundaries', () => {
+  it('maps percentages to Fresh / Growing / Heavy / Near limit at the spec boundaries', () => {
     expect([0, 49.9, 50, 74.9, 75, 89.9, 90, 100].map(levelFor)).toEqual([
-      'light', 'light', 'growing', 'growing', 'heavy', 'heavy', 'near-limit', 'near-limit',
+      'fresh', 'fresh', 'growing', 'growing', 'heavy', 'heavy', 'near-limit', 'near-limit',
     ]);
-    expect([10, 60, 80, 95].map((pct) => contextPressure(pct * 2_000, 200_000).label)).toEqual(['Light', 'Growing', 'Heavy', 'Near limit']);
+    expect([10, 60, 80, 95].map((pct) => contextPressure(pct * 2_000, 200_000).label)).toEqual(['Fresh', 'Growing', 'Heavy', 'Near limit']);
   });
   it('uses neutral for progress, mustard for warning, red for critical', () => {
     expect([10, 60, 80, 95].map((pct) => contextPressure(pct * 2_000, 200_000).tone)).toEqual(['neutral', 'neutral', 'caution', 'danger']);
   });
   it('makes "Continue in new chat" primary only from Heavy upward', () => {
-    expect((['light', 'growing', 'heavy', 'near-limit'] as const).map(continueIsPrimary)).toEqual([false, false, true, true]);
+    expect((['fresh', 'growing', 'heavy', 'near-limit'] as const).map(continueIsPrimary)).toEqual([false, false, true, true]);
   });
   it('reports tokens, max and advice', () => {
     const p = contextPressure(22_600);
-    expect(p.level).toBe('light');
+    expect(p.level).toBe('fresh');
     expect(p.recommendation).toBeNull();
     expect(Math.round(p.pct)).toBe(11);
     expect(contextPressure(160_000).recommendation).toMatch(/Continue in a new chat/);
