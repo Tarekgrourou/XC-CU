@@ -110,10 +110,3 @@ export const SparkIcon = (p: P) => (
   </Base>
 );
 
-/** Heartbeat line — the product row in the sidebar. */
-export const PulseIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M1.8 8.2h2.6l1.6-3.6 2.5 7 1.9-4.6.9 1.2h2.9" />
-  </Base>
-);
-

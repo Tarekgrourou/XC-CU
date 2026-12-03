@@ -10,7 +10,7 @@ import { updateUi } from '../shared/storage';
 import { limitsDebugLine } from '../shared/limits-state';
 import { storageDebugLines } from '../shared/migration';
 import type { EventsInfo, FeatureId, MigrationMarker, UiState } from '../shared/types';
-import { useLimitsState, useNow, useStore } from '../ui/hooks';
+import { useLimitsState, useNow, useOnline, useStore } from '../ui/hooks';
 import { Toast, useToast } from '../ui/Toast';
 import { cx } from '../ui/primitives';
 import { bus } from './bus';
@@ -73,21 +73,6 @@ function useComposerTop(active: boolean): number | null {
     };
   }, [active]);
   return top;
-}
-
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
 }
 
 /** A notice's way out, inside claude.ai (HANDOFF §2 rule 9: never "Open claude.ai"). */

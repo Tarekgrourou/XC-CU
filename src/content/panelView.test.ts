@@ -241,3 +241,22 @@ describe('corner pill glance (one object, three sizes)', () => {
     expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).glance).toBe('Updating…');
   });
 });
+
+describe('sidebar chip (the pill shrunk)', () => {
+  it("hero number, short name when not the session; tone is the head's", () => {
+    expect(view(CALM).chip).toBe('22%');
+    const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
+    expect([weekly.chip, weekly.head.tone]).toEqual(['Wk 84%', 'warn']);
+    const opus = view(snap({ session: [30, sessionResetAt(0.44)], weekly: 44, models: { opus: 86 } }));
+    expect([opus.chip, opus.head.tone]).toEqual(['Opus 86%', 'warn']);
+    const crit = view(snap({ session: [96, sessionResetAt(0.87)], weekly: 71 }));
+    expect([crit.chip, crit.head.tone]).toEqual(['96%', 'crit']);
+  });
+  it('no number that looks current in edge states', () => {
+    expect(view(null).chip).toBeNull();
+    expect(view(CALM, { health: unreadable('signed-out') }).chip).toBeNull();
+    expect(view(CALM, { health: unreadable('http') }).chip).toBe('!');
+    expect(view(CALM, { online: false }).chip).toBe('—');
+    expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).chip).toBe('—');
+  });
+});

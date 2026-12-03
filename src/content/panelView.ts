@@ -9,6 +9,7 @@
  *   rows      the other limits, urgency order
  *   chat      "This chat" (context status, size, one line, Continue in new chat)
  *   foot      reply cost or "Stored locally" · sync status
+ *   chip      the sidebar row's chip (the pill shrunk: "22%", "Wk 84%"); null = no chip
  *   glance    the corner pill at rest: "22% · 2h 49m" (one object, three sizes: HANDOFF §2 rule 5;
  *             on hover the pill shows `head`, the panel's own words)
  *
@@ -88,6 +89,8 @@ export interface PanelView {
   head: { text: string; tone: Tone | 'hollow' };
   /** the corner pill at rest */
   glance: string;
+  /** the sidebar row's chip text; null = no chip (first run, signed out). Tone is the head's. */
+  chip: string | null;
   /** nothing read yet: the welcome body instead of hero, rows and chat */
   firstRun: boolean;
   hero: HeroView | null;
@@ -201,6 +204,14 @@ export function glanceOf(l: LimitState): string {
   return `${name}${pctText(l.pct)}${time ? ` · ${time}` : ''}`;
 }
 
+/** The sidebar chip: the hero's number, with a short name when it isn't the session (board Light: "Wk 84%"). */
+export function chipOf(l: LimitState): string {
+  const pct = pctText(l.pct);
+  if (l.key === 'session') return pct;
+  if (l.key === 'weekly') return `Wk ${pct}`;
+  return `${l.name.replace(/ weekly$/, '')} ${pct}`;
+}
+
 // ---- rows -------------------------------------------------------------------------------
 
 function rowOf(l: LimitState, pace: boolean): RowView {
@@ -294,6 +305,7 @@ export function panelView(input: PanelInput): PanelView {
 
   let head: PanelView['head'];
   let glance = BRAND.shortName;
+  let chip: string | null = null;
   let heroView: HeroView | null = null;
   let action: ActionView | null = null;
   let notice: NoticeView | null = null;
@@ -320,6 +332,7 @@ export function panelView(input: PanelInput): PanelView {
     head = { text: "Couldn't read your limits", tone: 'warn' };
     // A stale number never looks current (the badge shows "!").
     glance = 'Limits unreadable';
+    chip = '!';
     heroView = staleHero(hero, fetchedAt, now, fetchedAt ? `last known ${formatClock(fetchedAt, now)}` : null);
     rows = (ls?.limits ?? []).filter((l) => l !== hero).map((l) => rowOf(l, pace));
     notice = {
@@ -332,6 +345,7 @@ export function panelView(input: PanelInput): PanelView {
   } else if (!input.online && hero) {
     head = { text: 'Offline', tone: 'hollow' };
     glance = 'Offline';
+    chip = '—';
     heroView = staleHero(hero, fetchedAt, now, null);
     rows = (ls?.limits ?? []).filter((l) => l !== hero).map((l) => rowOf(l, pace));
     notice = { title: 'Picks up when you’re back', body: 'Countdowns keep running from the last reading. No action needed.', dashed: true, button: null };
@@ -345,6 +359,7 @@ export function panelView(input: PanelInput): PanelView {
     const started = storedReset(limits, reset.key);
     head = { text: ls.head.text, tone: 'calm' };
     glance = 'Updating…';
+    chip = '—';
     heroView = {
       value: '—',
       tone: 'muted',
@@ -364,6 +379,7 @@ export function panelView(input: PanelInput): PanelView {
     head = { text: ls.head.text, tone: toneOf(ls.head.level as Level) };
     heroView = liveHero(hero, now, pace);
     glance = glanceOf(hero);
+    chip = chipOf(hero);
     rows = ls.limits.filter((l) => l !== hero).map((l) => rowOf(l, pace));
     const a = ls.action;
     if (a.kind === 'switch') {
@@ -393,7 +409,7 @@ export function panelView(input: PanelInput): PanelView {
   const cost = features.replyCost && !firstRun ? (ls?.replyCost ? ls.replyCost.text.replace(/^Reply cost /, '') : 'after your first reply') : null;
   const left = input.trackingEnabled ? 'Stored locally' : 'Tracking paused';
 
-  return { head, glance, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
+  return { head, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
 }
 
 /** The dashed wait pill: "Full again at 17:40 · in 40m" (board) / "Full again Mon 09:00". */

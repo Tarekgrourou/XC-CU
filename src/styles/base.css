@@ -159,3 +159,16 @@
   from { clip-path: inset(0 0 0 35% round var(--radius-pill)); }
   to { clip-path: inset(0 0 0 0 round var(--radius-pill)); }
 }
+
+/* ---- sidebar row (v2 step 5.4) -----------------------------------------------------------
+ * Board Light "Sidebar row · expanded and rail". A hover tint like Claude's own rows, never a
+ * selected-item background. The rail dot only when something needs attention. */
+.cu-sb-row { transition: background-color 150ms ease-out; }
+.cu-sb-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.cu-sb-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: -2px; }
+.cu-sb-row .xc-chip { flex-shrink: 0; }
+/* On the rail the chip goes at once — before React re-renders — so the placement check measures the rail row. */
+:host([data-compact]) [data-cu-chip] { display: none; }
+.cu-rail-dot { position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; box-sizing: border-box; border-radius: var(--radius-pill); border: 1.5px solid var(--page); background: var(--neutral); }
+.cu-rail-dot.is-warn { background: var(--warn); }
+.cu-rail-dot.is-crit { background: var(--crit); }
