@@ -36,12 +36,6 @@ export const RefreshIcon = (p: P) => (
   </Base>
 );
 
-export const ChevronDownIcon = (p: P) => (
-  <Base {...p}>
-    <path d="m4 6 4 4 4-4" />
-  </Base>
-);
-
 export const ChevronLeftIcon = (p: P) => (
   <Base {...p}>
     <path d="m10 4-4 4 4 4" />
@@ -103,26 +97,6 @@ export const BellIcon = (p: P) => (
 );
 
 /** A quarter-filled ring: "Fresh" context use. */
-export const CircleIcon = (p: P) => (
-  <Base {...p}>
-    <circle cx="8" cy="8" r="5.8" />
-    <path d="M8 2.2A5.8 5.8 0 0 1 13.8 8H8V2.2Z" fill="currentColor" stroke="none" />
-  </Base>
-);
-
-export const EyeIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8Z" />
-    <circle cx="8" cy="8" r="1.8" />
-  </Base>
-);
-
-export const CompressIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M8 1.8v4.4M5.8 4 8 6.2 10.2 4M8 14.2V9.8M5.8 12 8 9.8l2.2 2.2M2.5 8h11" />
-  </Base>
-);
-
 export const CopyIcon = (p: P) => (
   <Base {...p}>
     <rect x="5.2" y="5.2" width="8" height="8" rx="1.5" />
@@ -143,10 +117,3 @@ export const PulseIcon = (p: P) => (
   </Base>
 );
 
-export const InfoIcon = (p: P) => (
-  <Base {...p}>
-    <circle cx="8" cy="8" r="5.8" />
-    <path d="M8 7.3v3.6" />
-    <circle cx="8" cy="5.1" r="0.6" fill="currentColor" stroke="none" />
-  </Base>
-);

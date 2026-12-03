@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import css from '../styles/content.css?inline';
 import { largestGap } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
-import { composerRowOccupied, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type SidebarAnchorFound } from './claudeDom';
+import { composerRowOccupied, OWN_HOST_ATTR, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type SidebarAnchorFound } from './claudeDom';
 import { ComposerLine } from './ComposerLine';
 import { extensionAlive } from '../shared/messaging';
 import { SidebarRows } from './SidebarRows';
@@ -34,6 +34,8 @@ function applyStyles(shadow: ShadowRoot) {
 /** A shadow host with a React root rendering `render(host)`; created once per surface. */
 function shadowHost(render: (host: HTMLElement) => JSX.Element): HTMLElement {
   const el = document.createElement('div');
+  // Marks every host of ours (panel, row, composer line), so a click in one doesn't fold the panel.
+  el.setAttribute(OWN_HOST_ATTR, '');
   const shadow = el.attachShadow({ mode: 'open' });
   applyStyles(shadow);
   const mount = document.createElement('div');

@@ -46,6 +46,7 @@ export interface BarMarker {
   label: string;
 }
 
+
 /** Usage bar with an optional "today" marker. Neutral fill, mustard ≥ 80%, red ≥ 95%. */
 export function MarkedMeter({ value, marker }: { value: number | null; marker?: BarMarker }) {
   return (
@@ -64,53 +65,6 @@ export function MarkedMeter({ value, marker }: { value: number | null; marker?: 
   );
 }
 
-export function LimitRow({
-  title,
-  win,
-  now,
-  detail,
-  marker,
-  status,
-  compact = false,
-}: {
-  title: string;
-  win: LimitWindow | null;
-  now: number;
-  detail?: { text: string; title: string };
-  /** pace: where "today" falls in the window */
-  marker?: BarMarker;
-  /** pace label, shown in place of the reset line's right side */
-  status?: ReactNode;
-  /** smaller type, for the panel's secondary rows */
-  compact?: boolean;
-}) {
-  const eff = effectiveWindow(win, now);
-  const pct = eff?.utilization ?? null;
-  const waiting = awaitingReset(win, now);
-  return (
-    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className={cx('font-medium text-ink', compact ? 'text-xs' : 'text-sm')}>{title}</span>
-        <span className={cx('cu-num', compact ? 'text-xs' : 'text-sm', pct === null ? 'text-ink-3' : pctTextTone(pct))}>
-          {formatPct(pct)}
-        </span>
-      </div>
-      <MarkedMeter value={pct} marker={marker} />
-      <div className="flex items-baseline justify-between gap-2 text-2xs text-ink-3">
-        <span className="shrink-0" title={eff?.resetsAt ? formatResetAt(eff.resetsAt) : undefined}>
-          {eff ? formatResetIn(eff.resetsAt, now) : waiting ? RESET_UPDATING : 'Waiting for data'}
-        </span>
-        {status ??
-          (detail && (
-            <span className="cu-num cursor-help truncate underline decoration-line/30 decoration-dotted underline-offset-2" title={detail.title}>
-              {detail.text}
-            </span>
-          ))}
-      </div>
-    </div>
-  );
-}
-
 
 const TRACKED_TITLE =
   "Replies counted since the extension saw them — replies on other devices or browsers, or from before it was installed, aren't included.";
@@ -124,7 +78,6 @@ export function trackedInWindow(events: UsageEvent[], win: LimitWindow | null, l
 }
 
 const SESSION_MS = 5 * 3_600_000;
-const WEEK_MS = 7 * 86_400_000;
 /** A passed reset with no fresh reading yet: never a false 0% (SPEC "Hero: Reset · updating…"). */
 export const RESET_UPDATING = 'Reset · updating…';
 
@@ -164,38 +117,6 @@ export function SessionHero({
       <Meter value={pct} className="h-2" />
       {footer}
     </section>
-  );
-}
-
-/** Weekly (with the time-passed marker and the projection, when on) and model-specific weekly limits. */
-export function WeeklyRows({
-  limits,
-  events,
-  now,
-  pace,
-  compact = false,
-}: {
-  limits: LimitsSnapshot | null;
-  events: UsageEvent[];
-  now: number;
-  pace?: WeeklyPace | null;
-  compact?: boolean;
-}) {
-  return (
-    <>
-      <LimitRow
-        title="Weekly"
-        win={limits?.weekly ?? null}
-        now={now}
-        compact={compact}
-        marker={pace?.marker}
-        status={pace?.chip}
-        detail={trackedInWindow(events, limits?.weekly ?? null, WEEK_MS, now)}
-      />
-      {limits?.modelWeekly.map((m) => (
-        <LimitRow key={m.key} title={`${m.label} · weekly`} win={m} now={now} compact={compact} />
-      ))}
-    </>
   );
 }
 

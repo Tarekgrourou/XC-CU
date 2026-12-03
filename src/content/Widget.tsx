@@ -1,54 +1,33 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ContinueDialog } from '../features/compression/ContinueDialog';
-import { ContextHealthCard, NoChatContextCard } from '../features/context-meter/ContextHealthCard';
-import { useChatCost, useRoute, type ChatCost } from '../features/context-meter/useChatCost';
+import { contextInfoText } from '../features/context-meter/pressure';
+import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
-import { BRAND, STRINGS } from '../shared/brand';
-import { DEFAULT_POSITION, DEFAULT_UI } from '../shared/constants';
-import { formatAgo, formatDuration } from '../shared/format';
+import { STRINGS } from '../shared/brand';
+import { DEFAULT_UI } from '../shared/constants';
+import { formatDuration } from '../shared/format';
 import { CLAUDE_LOGIN, CLAUDE_USAGE_PAGE } from '../claude/urls';
-import { healthActionLabel, healthIssue, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
-import type { Route } from '../shared/scope';
+import { type HealthAction } from '../shared/health';
 import { updateUi } from '../shared/storage';
-import { limitsDebugLine, type LimitsState } from '../shared/limits-state';
+import { limitsDebugLine } from '../shared/limits-state';
 import { storageDebugLines } from '../shared/migration';
-import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
-import type { EventsInfo, FeatureId, MigrationMarker, StoreState, UiState, WidgetPosition } from '../shared/types';
+import type { EventsInfo, FeatureId, MigrationMarker, UiState } from '../shared/types';
 import { useLimitsState, useNow, useStore } from '../ui/hooks';
 import { Toast, useToast } from '../ui/Toast';
-import { ChevronDownIcon, CompressIcon, GaugeIcon, LockIcon, RefreshIcon } from '../ui/Icons';
-import { buttonSecondary, cx, IconButton, meterTone } from '../ui/primitives';
-import { HealthBanner, SessionHero, WeeklyRows, weeklyRowFrom } from '../ui/usage';
+import { GaugeIcon } from '../ui/Icons';
+import { cx, meterTone } from '../ui/primitives';
 import { bus } from './bus';
-import { claudeFont, watchRightPanel, watchSidebarState, type SidebarInfo } from './claudeDom';
+import { claudeFont, findComposer, OWN_HOST_ATTR, watchRightPanel, watchSidebarState, type SidebarInfo } from './claudeDom';
 import { debugSessionPct } from './debug';
-import { pillMode } from './placement';
+import { Panel } from './Panel';
+import { panelView } from './panelView';
+import { PANEL_EDGE_PX, panelSpot, pillMode } from './placement';
 import { useClaudeDark } from './useClaudeDark';
 import { useTranscript } from './transcriptCache';
 import { refreshLimits } from './usageSync';
 import { sendToBackground } from '../shared/messaging';
 import { surfaces, useSurfaceStatuses } from './surfaceStore';
 import { SURFACES, surfaceIssue, type SurfaceStatus } from '../shared/surfaces';
-
-const EDGE = 8;
-
-function clampPosition(pos: WidgetPosition, w: number, h: number): WidgetPosition {
-  const maxRight = Math.max(EDGE, window.innerWidth - w - EDGE);
-  const maxBottom = Math.max(EDGE, window.innerHeight - h - EDGE);
-  return {
-    right: Math.min(Math.max(EDGE, pos.right), maxRight),
-    bottom: Math.min(Math.max(EDGE, pos.bottom), maxBottom),
-  };
-}
 
 /** Claude's sidebar: pinned open or rail (from the nav's rendered width), whether our row is in it, and its debug line. */
 function useSidebarInfo(): SidebarInfo {
@@ -65,15 +44,55 @@ function useRightPanelOffset(): number {
 }
 
 function useViewport() {
-  const [, force] = useState(0);
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
-    const onResize = () => force((n) => n + 1);
+    const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  return size;
 }
 
-/** A health notice's next action, inside claude.ai (HANDOFF §2 rule 9: never "Open claude.ai"). */
+/**
+ * The top of Claude's message box, while `active` (the panel is open). The box grows as the user
+ * types and moves with the window, so it is re-read on resize and every half second; reading one
+ * rect is cheap and nothing observes Claude's DOM for this.
+ */
+function useComposerTop(active: boolean): number | null {
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const read = () => {
+      const next = findComposer()?.getBoundingClientRect().top ?? null;
+      setTop((prev) => (prev === next || (prev !== null && next !== null && Math.abs(prev - next) < 1) ? prev : next));
+    };
+    read();
+    const timer = window.setInterval(read, 500);
+    window.addEventListener('resize', read);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('resize', read);
+    };
+  }, [active]);
+  return top;
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
+
+/** A notice's way out, inside claude.ai (HANDOFF §2 rule 9: never "Open claude.ai"). */
 function runPanelAction(action: HealthAction) {
   if (action === 'sign-in') window.location.assign(CLAUDE_LOGIN);
   else if (action === 'reload') window.location.reload();
@@ -81,12 +100,9 @@ function runPanelAction(action: HealthAction) {
   else window.open(CLAUDE_USAGE_PAGE, '_blank', 'noopener');
 }
 
-/** Everything the panel knows about the open chat. */
-interface ChatContext {
-  /** which page is open; per-chat data only exists on 'chat' */
-  route: Route;
-  id: string | null;
-  cost: ChatCost | null;
+/** A pointer event that started inside one of the extension's own hosts (row, line, panel, dialog). */
+function insideOwnUi(e: Event): boolean {
+  return e.composedPath().some((n) => n instanceof Element && n.hasAttribute(OWN_HOST_ATTR));
 }
 
 export function Widget() {
@@ -97,35 +113,27 @@ export function Widget() {
   const now = useNow(15_000);
   const dark = useClaudeDark(state?.settings.theme);
   const [font] = useState(claudeFont);
-  useViewport();
+  const viewport = useViewport();
+  const online = useOnline();
 
   const settings = state?.settings;
   const on = (id: FeatureId) => Boolean(settings) && isOn(settings, id);
   // "Continue in new chat" is always available on a chat (settings v4 has no toggle for it).
   const transcript = useTranscript(conversationId, true);
   const chatCost = useChatCost(state, conversationId, transcript?.model ?? null);
-  // The most urgent limit (limits-state): the pill's number, time and near-limit mode follow it.
+  // The hero limit (limits-state): the pill's number and time, the panel's head and hero.
   const activeModel = conversationId ? (transcript?.model ?? state?.conversations[conversationId]?.model ?? null) : null;
   const limitsState = useLimitsState(state, now, { sessionOverride: debugSessionPct(), activeModel });
 
   // UI state is local while interacting and persisted on change.
   const [ui, setUi] = useState<UiState | null>(null);
-  const [dragPos, setDragPos] = useState<WidgetPosition | null>(null);
   const [forcedOpen, setForcedOpen] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
   const [toast, showToast, hideToast] = useToast();
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const dragged = useRef(false);
 
   const sidebar = useSidebarInfo();
-  const panelOffset = useRightPanelOffset();
+  const sidePanel = useRightPanelOffset();
   const surfaceStatuses = useSurfaceStatuses();
-  /** what the pill shows, reported to the surface registry after each render (debug view) */
-  const pillNote = useRef('');
-  useEffect(() => {
-    if (pillNote.current) surfaces.report('pill', 'mounted', pillNote.current);
-  });
 
   useEffect(() => {
     if (state && !ui) setUi(state.ui ?? DEFAULT_UI);
@@ -136,9 +144,15 @@ export function Widget() {
     void updateUi(patch).catch(() => undefined);
   }, []);
 
-  const pos = clampPosition(dragPos ?? ui?.position ?? DEFAULT_POSITION, size.w, size.h);
-  /** read by the sidebar row's toggle, which is subscribed once */
+  const collapse = useCallback(() => {
+    setForcedOpen(false);
+    patchUi({ collapsed: true });
+  }, [patchUi]);
+
+  const panelOpen = Boolean(ui && !ui.collapsed);
+  /** whether the panel is on screen; read by the sidebar row's toggle, which is subscribed once */
   const panelOpenRef = useRef(false);
+  const composerTop = useComposerTop(panelOpen);
 
   useEffect(() => {
     const offs = [
@@ -159,128 +173,97 @@ export function Widget() {
     return () => offs.forEach((off) => off());
   }, [patchUi, conversationId, showToast]);
 
-  useLayoutEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: el.offsetWidth, h: el.offsetHeight }));
-    ro.observe(el);
-    return () => ro.disconnect();
+  // A click anywhere outside the extension's own UI folds the panel (HANDOFF §5 motion).
+  useEffect(() => {
+    if (!panelOpen || continueOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!insideOwnUi(e)) collapse();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [panelOpen, continueOpen, collapse]);
+
+  const hero = limitsState?.hero ?? null;
+  const heroPct = hero?.pct ?? null;
+  const rowAttached = Boolean(settings?.showSidebarItem) && sidebar.rowAttached;
+  // Floating pill: rebuilt as the automatic corner pill in v2 step 5.3.
+  const mode = settings
+    ? pillMode({ mode: settings.pillMode, sessionPct: heroPct, alert: hero !== null && hero.level !== 'calm', nearLimitPct: settings.nearLimitPct, sidebar: sidebar.state, rowAttached })
+    : 'hidden';
+  // A side panel that leaves no room to its left hides the pill rather than covering the panel.
+  const pillOn = mode !== 'hidden' && sidePanel <= viewport.w - 120;
+
+  useEffect(() => {
+    surfaces.report('pill', 'mounted', pillOn && !panelOpen ? mode : 'hidden');
   });
 
   if (!state || !ui || !settings) return null;
-  const hero = limitsState?.hero ?? null;
-  const heroPct = hero?.pct ?? null;
-  const rowAttached = settings.showSidebarItem && sidebar.rowAttached;
-  // Display → Floating pill: Always / Only near the limit / On hover / Off (content/placement.ts).
-  const mode = pillMode({
-    mode: settings.pillMode,
-    sessionPct: heroPct,
-    alert: hero !== null && hero.level !== 'calm',
-    nearLimitPct: settings.nearLimitPct,
-    sidebar: sidebar.state,
-    rowAttached,
-  });
-  // A side panel that leaves no room to its left hides the pill rather than covering the panel.
-  const noRoom = panelOffset > window.innerWidth - 120;
-  const pillOn = mode !== 'hidden' && !noRoom;
-  // Never over Claude's side panel (artifacts, files): sit at its left edge instead.
-  const shown: WidgetPosition = { ...pos, right: Math.max(pos.right, panelOffset) };
-  const panelOpen = !ui.collapsed && (pillOn || forcedOpen);
-  panelOpenRef.current = panelOpen;
-  const showBox = pillOn || forcedOpen;
-  pillNote.current = pillOn ? mode : 'hidden';
-  // A surface whose anchor broke shows up here by name; everything else keeps working.
-  const issue = orderIssues([healthIssue(state.health), surfaceIssue(surfaceStatuses), modelLimitIssue(state.limits)])[0] ?? null;
-  /** The one entry to "Continue in new chat" — used by the context card. */
+  const spot = panelSpot({ viewport, rightOffset: sidePanel, composerTop });
+  const showPanel = panelOpen && (pillOn || forcedOpen || rowAttached);
+  panelOpenRef.current = showPanel;
+  /** The one entry to "Continue in new chat". */
   const openContinue = conversationId ? () => setContinueOpen(true) : undefined;
 
-  const startDrag = (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
-    if (!ui.collapsed && (e.target as Element).closest('button')) return;
-    const el = boxRef.current;
-    if (!el) return;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origin = pos;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    let moved = false;
-    let latest = origin;
-    dragged.current = false;
-
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
-      if (!moved) document.documentElement.style.userSelect = 'none';
-      moved = true;
-      dragged.current = true;
-      latest = clampPosition({ right: origin.right - dx, bottom: origin.bottom - dy }, w, h);
-      setDragPos(latest);
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      document.documentElement.style.userSelect = '';
-      if (moved) {
-        patchUi({ position: latest });
-        setDragPos(null);
-      }
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-  };
-
-  const chat: ChatContext = { route, id: conversationId, cost: chatCost };
-  const panel = (
-    <Panel
-      state={state}
-      now={now}
-      issue={issue}
-      surfaceStatuses={surfaceStatuses}
-      sidebarDebug={sidebar.debug}
-      limitsState={limitsState}
-      chat={chat}
-      on={on}
-      onCollapse={() => {
-        setForcedOpen(false);
-        patchUi({ collapsed: true });
-      }}
-      onDragStart={startDrag}
-      onContinue={openContinue}
-      onToast={showToast}
-      maxHeight={window.innerHeight - shown.bottom - EDGE}
-    />
-  );
-
-  const box: ReactNode = !panelOpen ? (
-      pillOn ? (
-        <Pill
-          now={now}
-          sessionPct={heroPct}
-          resetsAt={hero?.resetsAt ?? null}
-          variant={mode === 'ring' ? 'ring' : 'pill'}
-          warn={issue?.level === 'warn'}
-          onPointerDown={startDrag}
-          onClick={() => {
-            if (dragged.current) return;
-            patchUi({ collapsed: false });
-          }}
-        />
-      ) : null
-    ) : (
-      panel
-    );
+  const view = panelView({
+    ls: limitsState,
+    limits: state.limits,
+    health: state.health,
+    failingSurfaces: surfaceStatuses.filter((s) => s.failing).map((s) => s.id),
+    online,
+    now,
+    features: { contextMeter: on('contextMeter'), paceIndicator: on('paceIndicator'), replyCost: on('replyCost') },
+    trackingEnabled: settings.trackingEnabled,
+    chat: {
+      page: route.kind,
+      tokens: chatCost?.contextTokens ?? null,
+      window: chatCost?.window.tokens ?? 200_000,
+    },
+  });
+  const issue = surfaceIssue(surfaceStatuses);
 
   const rootStyle = { '--cu-font': font || undefined } as CSSProperties;
 
   return (
     <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={rootStyle}>
-      {showBox && box && (
-        <div ref={boxRef} className="fixed z-[2147483000]" style={{ right: shown.right, bottom: shown.bottom }}>
-          {box}
+      {showPanel ? (
+        <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: spot.bottom }}>
+          <Panel
+            view={view}
+            onCollapse={collapse}
+            onSettings={() => void sendToBackground({ type: 'cu/open-options' })}
+            onNoticeAction={runPanelAction}
+            onContinue={openContinue}
+            contextInfo={chatCost ? contextInfoText(chatCost.window, chatCost.unmeasuredFiles) : ''}
+            style={{ maxHeight: spot.maxHeight }}
+            debug={
+              settings.showDebug && (
+                <SurfaceDebug
+                  statuses={surfaceStatuses}
+                  sidebarDebug={sidebar.debug}
+                  limitsLine={limitsState ? limitsDebugLine(limitsState) : 'Limits state: no limits synced yet'}
+                  migration={state.migration}
+                  eventsInfo={state.eventsInfo}
+                />
+              )
+            }
+          />
         </div>
+      ) : (
+        pillOn && (
+          <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: PANEL_EDGE_PX }}>
+            <Pill
+              now={now}
+              sessionPct={heroPct}
+              resetsAt={hero?.resetsAt ?? null}
+              variant={mode === 'ring' ? 'ring' : 'pill'}
+              warn={issue?.level === 'warn'}
+              onClick={() => {
+                setForcedOpen(true);
+                patchUi({ collapsed: false });
+              }}
+            />
+          </div>
+        )
       )}
       {continueOpen && openContinue && conversationId && (
         <ContinueDialog
@@ -342,7 +325,6 @@ function Pill({
   resetsAt,
   variant,
   warn,
-  onPointerDown,
   onClick,
 }: {
   now: number;
@@ -351,7 +333,6 @@ function Pill({
   resetsAt: number | null;
   variant: 'ring' | 'pill';
   warn: boolean;
-  onPointerDown: (e: ReactPointerEvent) => void;
   onClick: () => void;
 }) {
   const [revealed, setRevealed] = useState(variant === 'pill');
@@ -378,7 +359,6 @@ function Pill({
   return (
     <button
       type="button"
-      onPointerDown={onPointerDown}
       onClick={onClick}
       onPointerEnter={() => {
         hovered.current = true;
@@ -423,149 +403,6 @@ function Pill({
       </span>
     </button>
   );
-}
-
-// ---- expanded panel ---------------------------------------------------------------
-//
-// One view, no tabs, ordered by importance so the top answers "can I keep going?" without
-// scrolling: 1) session % and reset, 2) the open chat's context with its one action,
-// 3) weekly / model limits with pace on the weekly bar. Per-chat tools follow, collapsed.
-// History, models and activity live in the toolbar popup, so nothing is shown twice.
-
-interface PanelProps {
-  state: StoreState;
-  now: number;
-  issue: HealthIssue | null;
-  /** every surface's state, for the debug view */
-  surfaceStatuses: SurfaceStatus[];
-  /** how the sidebar row was placed (anchor lookup, nav width, expanded/rail, row vs anchor rect) */
-  sidebarDebug: string;
-  /** the computed limits state (the same one the pill and badge follow) */
-  limitsState: LimitsState | null;
-  chat: ChatContext;
-  on: (id: FeatureId) => boolean;
-  onCollapse: () => void;
-  onDragStart: (e: ReactPointerEvent) => void;
-  /** "Continue in new chat" (the snapshot flow); omitted when no chat is open */
-  onContinue?: () => void;
-  onToast: (msg: string) => void;
-  maxHeight: number;
-}
-
-function Panel(props: PanelProps) {
-  const { state, now, issue, on, onCollapse, onDragStart, maxHeight, limitsState } = props;
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    await Promise.all([refreshLimits(true), new Promise((r) => setTimeout(r, 500))]);
-    setRefreshing(false);
-  };
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCollapse();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCollapse]);
-
-  const pace = weeklyRowFrom(limitsState?.limits.find((l) => l.key === 'weekly'), on('paceIndicator'));
-  const replyCost = on('replyCost') ? limitsState?.replyCost : null;
-
-  return (
-    <div
-      role="dialog"
-      aria-label={STRINGS.panelTitle}
-      className="flex w-[340px] max-w-[calc(100vw-16px)] origin-bottom-right animate-cu-in flex-col overflow-hidden rounded-2xl border border-line/10 bg-surface shadow-panel"
-      style={{ maxHeight: Math.max(240, maxHeight) }}
-    >
-      <header
-        onPointerDown={onDragStart}
-        className="flex cursor-grab items-center justify-between gap-2 px-4 pb-1 pt-3 active:cursor-grabbing"
-      >
-        <h2 className="text-sm font-semibold text-ink" title={BRAND.disclaimer}>
-          {STRINGS.panelTitle}
-        </h2>
-        <div className="-mr-1.5 flex items-center">
-          <IconButton label="Refresh" onClick={refresh}>
-            <RefreshIcon className={cx(refreshing && 'animate-spin')} />
-          </IconButton>
-          <IconButton label="Close" onClick={onCollapse}>
-            <ChevronDownIcon />
-          </IconButton>
-        </div>
-      </header>
-
-      <div className="cu-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 pt-2">
-        {issue && <HealthBanner issue={issue} action={{ label: healthActionLabel(issue.action, 'panel'), run: () => runPanelAction(issue.action) }} />}
-
-        {/* 1 — session */}
-        <SessionHero
-          limits={state.limits}
-          events={state.events}
-          now={now}
-          footer={
-            replyCost && (
-              <p className="cu-num cursor-help text-2xs text-ink-3" title={REPLY_COST_TOOLTIP}>
-                {replyCost.text}
-              </p>
-            )
-          }
-        />
-
-        {/* 2 — this chat's context and its one action */}
-        <ContextSection {...props} />
-
-        {/* 3 — weekly, model limits, pace */}
-        <section aria-label="Weekly limits" className="space-y-3">
-          <WeeklyRows limits={state.limits} events={state.events} now={now} pace={pace} compact />
-        </section>
-
-        {state.settings.showDebug && (
-          <SurfaceDebug
-            statuses={props.surfaceStatuses}
-            sidebarDebug={props.sidebarDebug}
-            limitsLine={limitsState ? limitsDebugLine(limitsState) : 'Limits state: no limits synced yet'}
-            migration={state.migration}
-            eventsInfo={state.eventsInfo}
-          />
-        )}
-      </div>
-
-      <footer className="flex items-center justify-between gap-2 border-t border-line/10 bg-surface-2 px-4 py-2 text-2xs text-ink-3">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <LockIcon size={12} className="shrink-0" />
-          <span className="truncate">{state.settings.trackingEnabled ? 'Stored locally' : 'Tracking paused'}</span>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => void sendToBackground({ type: 'cu/open-options' })}
-            title="Settings → Display: which surfaces show usage"
-            className="shrink-0 font-medium text-ink-2 underline-offset-2 hover:text-ink hover:underline"
-          >
-            Customize display
-          </button>
-        </span>
-        {issue?.level === 'warn' ? (
-          <span className="font-medium text-caution">Needs attention</span>
-        ) : (
-          <span className="cu-num">Synced {formatAgo(state.limits?.fetchedAt, now)}</span>
-        )}
-      </footer>
-    </div>
-  );
-}
-
-function ContextSection({ chat, on, onContinue }: PanelProps) {
-  if (!on('contextMeter')) {
-    // Without the meter, the snapshot flow still has its (secondary) button.
-    return onContinue ? (
-      <button type="button" onClick={onContinue} className={cx('w-full', buttonSecondary)}>
-        <CompressIcon size={14} /> Continue in new chat
-      </button>
-    ) : null;
-  }
-  if (!chat.id) return <NoChatContextCard kind={chat.route.kind === 'chat' ? 'other' : chat.route.kind} />;
-  if (!chat.cost) return null;
-  return <ContextHealthCard cost={chat.cost} onContinue={onContinue} />;
 }
 
 // ---- debug ------------------------------------------------------------------------

@@ -72,11 +72,8 @@ export const STREAM_FAILURES_TO_WARN = 2;
 /* Context windows per model live in shared/models.ts (CONTEXT_WINDOWS / DEFAULT_CONTEXT_WINDOW). */
 
 export const DEFAULT_UI: UiState = {
-  position: null,
   collapsed: true,
 };
-
-export const DEFAULT_POSITION = { right: 20, bottom: 20 };
 
 export const RETENTION_DAYS = 400;
 export const MAX_EVENTS = 25_000;

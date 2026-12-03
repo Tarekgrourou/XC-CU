@@ -3,6 +3,7 @@ import {
   closestNavItem,
   lastNavItem,
   MIN_ROW_PX,
+  panelSpot,
   pillMode,
   resolveSidebarAnchor,
   rightPanelOffset,
@@ -212,5 +213,24 @@ describe("Claude's side panel", () => {
     const shell = { left: 0, right: 1600, top: 0, bottom: 900, holdsMain: true };
     expect(rightPanelOffset([wide, shell], viewport)).toBe(1100 + 12);
     expect(rightPanelOffset([{ left: 900, right: 1600, top: 0, bottom: 900, holdsMain: true }], viewport)).toBe(0); // narrow window, chat column
+  });
+});
+
+describe('panel place (HANDOFF §2 rule 8)', () => {
+  const viewport = { w: 1440, h: 900 };
+  it('right of the chat area, 16 px in, just above the message box', () => {
+    expect(panelSpot({ viewport, rightOffset: 0, composerTop: 760 })).toEqual({ right: 16, bottom: 152, maxHeight: 732 });
+  });
+  it("left of Claude's side panel when one is open", () => {
+    // rightPanelOffset = panel width 480 + its 12 px margin
+    expect(panelSpot({ viewport, rightOffset: 492, composerTop: 760 }).right).toBe(496);
+  });
+  it('without a message box on screen: 16 px from the bottom', () => {
+    expect(panelSpot({ viewport, rightOffset: 0, composerTop: null })).toEqual({ right: 16, bottom: 16, maxHeight: 868 });
+    expect(panelSpot({ viewport, rightOffset: 0, composerTop: 1200 }).bottom).toBe(16);
+  });
+  it('stays on screen when the side panel leaves no room; short windows scroll the body', () => {
+    expect(panelSpot({ viewport: { w: 900, h: 900 }, rightOffset: 700, composerTop: 760 }).right).toBe(900 - 340 - 16);
+    expect(panelSpot({ viewport: { w: 1440, h: 300 }, rightOffset: 0, composerTop: 150 }).maxHeight).toBe(160);
   });
 });

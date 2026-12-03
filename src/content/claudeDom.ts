@@ -77,6 +77,8 @@ export function claudeFont(): string {
  * the mount throws, the registry removes it and reports it, and the pill takes over. */
 
 const MARK = 'data-cu-sidebar';
+/** On every shadow host the extension adds to claude.ai (panel, sidebar row, composer line). */
+export const OWN_HOST_ATTR = 'data-cu-host';
 
 export type SidebarAnchorFound = SidebarAnchor<HTMLElement>;
 

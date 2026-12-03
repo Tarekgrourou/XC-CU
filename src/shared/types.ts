@@ -139,14 +139,8 @@ export interface MigrationMarker {
   at: number;
 }
 
-export interface WidgetPosition {
-  /** distance of the widget's bottom-right corner from the viewport's right edge */
-  right: number;
-  bottom: number;
-}
-
+/** The panel's place is fixed (HANDOFF §2 rule 8): only whether it is folded is kept. */
 export interface UiState {
-  position: WidgetPosition | null;
   collapsed: boolean;
 }
 

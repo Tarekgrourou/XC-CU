@@ -144,6 +144,9 @@ export function pillMode(o: {
 
 // ---- right-side panel ---------------------------------------------------------------
 
+/** rightPanelOffset's gap between Claude's side panel and our floating UI. */
+export const RIGHT_PANEL_MARGIN = 12;
+
 export interface Box {
   left: number;
   right: number;
@@ -159,7 +162,7 @@ export interface Box {
  * still counts. Without a known chat column, it must start past the middle. Returns how far from
  * the right edge our floating UI must stay to sit left of it (panel width + margin), or 0.
  */
-export function rightPanelOffset(candidates: Box[], viewport: { w: number; h: number }, margin = 12): number {
+export function rightPanelOffset(candidates: Box[], viewport: { w: number; h: number }, margin = RIGHT_PANEL_MARGIN): number {
   let offset = 0;
   for (const b of candidates) {
     const touchesRight = viewport.w - b.right <= 2;
@@ -168,4 +171,35 @@ export function rightPanelOffset(candidates: Box[], viewport: { w: number; h: nu
     if (touchesRight && tall && beside) offset = Math.max(offset, viewport.w - b.left + margin);
   }
   return offset;
+}
+
+// ---- the panel's place (HANDOFF §2 rule 8) ---------------------------------------------------
+
+/** The panel sits this far from the chat area's right edge and from the viewport's edges. */
+export const PANEL_EDGE_PX = 16;
+/** Gap between the panel and the top of Claude's message box. */
+export const PANEL_ABOVE_COMPOSER_PX = 12;
+/** Below this much height the body scrolls under the head rather than shrinking further. */
+export const PANEL_MIN_HEIGHT_PX = 160;
+
+export interface PanelSpot {
+  right: number;
+  bottom: number;
+  maxHeight: number;
+}
+
+/**
+ * Right of the chat area, 16 px from its edge (left of Claude's side panel when one is open), just
+ * above the message box — the same place wherever it was opened from. It never reaches down over
+ * the message box or the model selector under it; without a message box on screen it sits 16 px
+ * from the bottom. `rightOffset` is rightPanelOffset's result (0 = no side panel).
+ */
+export function panelSpot(o: { viewport: { w: number; h: number }; rightOffset: number; composerTop: number | null }): PanelSpot {
+  const { w, h } = o.viewport;
+  const sidePanel = o.rightOffset > 0 ? o.rightOffset - RIGHT_PANEL_MARGIN : 0;
+  const right = Math.min(PANEL_EDGE_PX + sidePanel, Math.max(PANEL_EDGE_PX, w - 340 - PANEL_EDGE_PX));
+  const composer = o.composerTop !== null && o.composerTop > 0 && o.composerTop < h ? o.composerTop : null;
+  const bottom = composer === null ? PANEL_EDGE_PX : h - composer + PANEL_ABOVE_COMPOSER_PX;
+  const maxHeight = Math.max(PANEL_MIN_HEIGHT_PX, h - bottom - PANEL_EDGE_PX);
+  return { right, bottom, maxHeight };
 }

@@ -59,9 +59,10 @@ export function normalizeSettings(v: unknown): Settings {
   return settings;
 }
 
+/** v2 step 5.2: a dragged position (v1 `position`) is no longer read, and dropped on the next write. */
 export function normalizeUi(v: unknown): UiState {
-  const { position, collapsed } = { ...DEFAULT_UI, ...((v as Partial<UiState>) ?? {}) };
-  return { position, collapsed };
+  const { collapsed } = { ...DEFAULT_UI, ...((v as Partial<UiState>) ?? {}) };
+  return { collapsed: collapsed !== false };
 }
 
 /** Tracked replies come from the background (IndexedDB is the extension's, not claude.ai's). */
@@ -135,10 +136,10 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 
 export async function updateUi(patch: Partial<UiState>): Promise<void> {
   const raw = await chrome.storage.local.get(KEYS.ui);
-  await chrome.storage.local.set({ [KEYS.ui]: { ...DEFAULT_UI, ...(raw[KEYS.ui] ?? {}), ...patch } });
+  await chrome.storage.local.set({ [KEYS.ui]: normalizeUi({ ...(raw[KEYS.ui] ?? {}), ...patch }) });
 }
 
-/** Wipes tracked data in chrome.storage; keeps settings and widget position. The background
+/** Wipes tracked data in chrome.storage; keeps settings and whether the panel is folded. The background
  * also empties the IndexedDB stores (chatDb.clearAll). `cu.events` is only there while the v4
  * migration is pending. */
 export async function clearUsageData(): Promise<void> {

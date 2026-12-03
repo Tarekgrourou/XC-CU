@@ -94,3 +94,53 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* ---- panel (v2 step 5.2) ----------------------------------------------------------------
+ * Only what components.css doesn't cover, with the board's values (CapsuleLight, MoreStates,
+ * Notices). Colours, radii and spacing come from the tokens. */
+
+/* Head stays put; everything under it scrolls when the window is short. */
+.cu-panel { max-width: calc(100vw - 32px); overflow: hidden; transform-origin: bottom right; }
+.cu-panel-body { display: flex; flex-direction: column; gap: var(--space-1\.5); min-height: 0; overflow-y: auto; }
+.cu-panel .xc-head > .xc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-panel .xc-icon-btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.cu-panel .xc-icon-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--radius-pill); }
+
+/* Open: 220 ms ease-out, growing up from the head's corner (HANDOFF §5 motion). Reduced motion → instant (above). */
+@keyframes cu-panel-open {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.cu-panel-open { animation: cu-panel-open 220ms ease-out both; }
+
+/* Hero: the dash (no reading) is drawn smaller than a number. */
+.xc-num.cu-dash { font-size: 48px; letter-spacing: -0.03em; }
+.xc-bar > i, .xc-time > i { transition: width 400ms ease-out; }
+
+/* Action: instruction text when Claude's model menu can't be opened for the user. */
+.cu-instruction { margin: 0; padding: 10px 12px; border-radius: var(--radius-pill); background: var(--surface-sunken); font-size: 13px; line-height: 18px; font-weight: 600; text-align: center; color: var(--ink); }
+.cu-wait { margin: 2px 4px 4px; }
+
+/* Notice: one note, at most one way out. Dashed = nothing to do. */
+.cu-notice { gap: var(--space-2); }
+.cu-notice.is-dashed { background: var(--surface); border: 1px dashed var(--line-control); }
+.cu-notice b { font-size: 13px; line-height: 18px; font-weight: 600; }
+.cu-notice p { margin: 0; font-size: 12px; line-height: 18px; color: var(--ink-2); }
+.cu-btn-38 { height: 38px; }
+
+/* This chat */
+.cu-chat { gap: 10px; }
+.cu-ctx-size { font-size: 15px; line-height: 20px; font-weight: 600; }
+.cu-ctx-size > span { font-weight: 400; color: var(--ink-3); }
+.cu-ctx-hint { margin: 0; font-size: 11px; line-height: 16px; color: var(--ink-3); }
+
+/* Footer: reply cost label on the left */
+.cu-foot-label { color: var(--ink-3); }
+.cu-foot-label > span { color: var(--ink); }
+
+/* First run */
+.cu-welcome { margin: 0; font-size: 20px; line-height: 27px; font-weight: 600; letter-spacing: -0.01em; }
+.cu-steps { font-size: 13px; line-height: 19px; color: var(--ink-2); }
+.cu-steps > div { display: flex; gap: var(--space-3); }
+.cu-steps > div > span:first-child { color: var(--ink-3); } /* board #71717A; rule 10: muted text on grey is --ink-3 */
+.cu-disclaimer { padding: 2px var(--space-3) 6px; font-size: 11px; line-height: 15px; color: var(--ink-meta); }

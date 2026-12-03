@@ -109,6 +109,11 @@ const clock = (t: number) => {
 const dayName = (t: number) => DAYS[new Date(t).getDay()];
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
+/** An exact clock time: "17:40" today, else "Mon 09:00". */
+export function formatClock(t: number, now: number): string {
+  return sameDay(t, now) ? clock(t) : `${dayName(t)} ${clock(t)}`;
+}
+
 /** Exact, minutes rounded down: "2h 49m", "27m", "3h", "<1m". Under 24 h only. */
 export function formatExactDuration(ms: number): string {
   if (ms < MIN) return '<1m';
