@@ -29,34 +29,6 @@ export const GaugeIcon = (p: P) => (
   </Base>
 );
 
-export const RefreshIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M13 8a5 5 0 1 1-1.46-3.54" />
-    <path d="M13 2.8v2.7h-2.7" />
-  </Base>
-);
-
-export const ChevronLeftIcon = (p: P) => (
-  <Base {...p}>
-    <path d="m10 4-4 4 4 4" />
-  </Base>
-);
-
-export const LockIcon = (p: P) => (
-  <Base {...p}>
-    <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-    <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
-  </Base>
-);
-
-export const SettingsIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
-    <circle cx="10" cy="4.5" r="1.5" />
-    <circle cx="6" cy="11.5" r="1.5" />
-  </Base>
-);
-
 export const DownloadIcon = (p: P) => (
   <Base {...p}>
     <path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10" />
@@ -66,12 +38,6 @@ export const DownloadIcon = (p: P) => (
 export const TrashIcon = (p: P) => (
   <Base {...p}>
     <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .8h3.8a1 1 0 0 0 1-.8l.6-8.2" />
-  </Base>
-);
-
-export const ExternalIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M9.5 2.5h4v4M13.5 2.5 8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" />
   </Base>
 );
 

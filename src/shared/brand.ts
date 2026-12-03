@@ -21,7 +21,6 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export const STRINGS = {
   panelTitle: BRAND.name,
-  popupTitle: BRAND.name,
   settingsTitle: `${BRAND.name} settings`,
   sidebarRow: BRAND.shortName,
   sidebarRowTitle: (status: string) => `${BRAND.shortName} — ${status}`,

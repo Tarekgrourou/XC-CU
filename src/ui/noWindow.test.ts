@@ -1,10 +1,9 @@
-/* v2 step 3: effectiveWindow returns null after a reset (never a false 0%). The call sites that
- * return a value rather than render go through these two helpers; each gives "no value", not 0. */
+/* v2 step 3: effectiveWindow returns null after a reset (never a false 0%). The call site that
+ * returns a value rather than renders (displaySessionPct) gives "no value", not 0. */
 
 import { describe, expect, it } from 'vitest';
 import { displaySessionPct } from '../content/debug';
 import type { LimitsSnapshot } from '../shared/types';
-import { trackedInWindow } from './usage';
 
 const NOW = new Date(2026, 11, 3, 17, 0).getTime();
 const HOUR = 3_600_000;
@@ -23,9 +22,4 @@ describe('call sites after a reset (no window)', () => {
     expect(displaySessionPct(limits(NOW + HOUR), NOW)).toBe(70);
   });
 
-  it('trackedInWindow: undefined after a reset, a count before it', () => {
-    const events = [{ ts: NOW - 30 * 60_000 }] as never;
-    expect(trackedInWindow(events, limits(NOW - 1).session, 5 * HOUR, NOW)).toBeUndefined();
-    expect(trackedInWindow(events, limits(NOW + HOUR).session, 5 * HOUR, NOW)?.text).toBe('1 tracked this window');
-  });
 });

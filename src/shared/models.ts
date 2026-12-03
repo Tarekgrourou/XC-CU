@@ -63,22 +63,20 @@ export function prettyModel(model: string): string {
   return parseModel(model).label;
 }
 
-// ---- colors (validated for CVD separation and contrast in both themes; see tokens.css) ----
+// ---- colours: the only categorical palette (CLAUDE.md rule 5a) ----
+// Monochrome by weight (HANDOFF §11, v2 step 5.6): Opus ink (--data-1) and Sonnet grey (--data-2)
+// as on the boards; Haiku a lighter grey continuing the ramp (--cu-data-3, base.css); every other
+// family and unknown share --fill-other. Labels, not colours, tell those apart.
 
 const KNOWN_COLOR: Record<string, string> = {
-  opus: 'rgb(var(--cu-opus))',
-  sonnet: 'rgb(var(--cu-sonnet))',
-  haiku: 'rgb(var(--cu-haiku))',
-  [UNKNOWN_FAMILY]: 'rgb(var(--cu-other))',
+  opus: 'var(--data-1)',
+  sonnet: 'var(--data-2)',
+  haiku: 'var(--cu-data-3)',
 };
-const EXTRA_COLORS = ['rgb(var(--cu-fam-1))', 'rgb(var(--cu-fam-2))', 'rgb(var(--cu-fam-3))'];
+export const OTHER_FAMILY_COLOR = 'var(--fill-other)';
 
-/** Stable color per family: fixed for known families, a hash-chosen extra slot for new ones. */
 export function familyColor(family: ModelFamily): string {
-  if (KNOWN_COLOR[family]) return KNOWN_COLOR[family];
-  let h = 0;
-  for (const c of family) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return EXTRA_COLORS[h % EXTRA_COLORS.length];
+  return KNOWN_COLOR[family] ?? OTHER_FAMILY_COLOR;
 }
 
 /** Display order: the three long-standing families first, then others alphabetically, unknown last. */

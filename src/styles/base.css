@@ -1,27 +1,15 @@
-/* Base for every surface: the v1.2 model colours (categorical palette, until the popup moves to
- * --data-1/--data-2 in step 5), a reset scoped to .cu-root, and shared utility classes.
+/* Base for every surface: the third model grey (Haiku; Opus and Sonnet are --data-1 / --data-2 in
+ * tokens.css), a reset scoped to .cu-root, and shared utility classes.
  * Colours, radii and type come from design/tokens.css (HANDOFF §7). */
 
 .cu-root {
-  --cu-opus: 201 100 66;
-  --cu-sonnet: 63 127 191;
-  --cu-haiku: 122 143 58;
-  --cu-other: 145 143 135;
-  --cu-fam-1: 154 91 181;
-  --cu-fam-2: 19 144 127;
-  --cu-fam-3: 176 128 42;
+  --cu-data-3: #D4D4D8;
   --cu-shadow-a: 0.08;
   color-scheme: light;
 }
 
 .cu-root[data-theme='dark'] {
-  --cu-opus: 212 112 79;
-  --cu-sonnet: 92 143 207;
-  --cu-haiku: 134 154 71;
-  --cu-other: 125 123 116;
-  --cu-fam-1: 176 122 208;
-  --cu-fam-2: 31 160 140;
-  --cu-fam-3: 184 137 47;
+  --cu-data-3: #3F3F46;
   --cu-shadow-a: 0.35;
   color-scheme: dark;
 }

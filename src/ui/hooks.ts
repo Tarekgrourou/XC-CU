@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { computeStats, type Stats } from '../shared/stats';
 import { DAY, PANEL_EVENT_DAYS } from '../shared/constants';
 import { fetchEvents, FIELD_BY_KEY, normalizeHealth, normalizeSettings, normalizeUi, readStore } from '../shared/storage';
 import { limitsUnreadable } from '../shared/health';
@@ -168,15 +167,6 @@ export function useNow(intervalMs = 15_000): number {
     };
   }, [intervalMs]);
   return now;
-}
-
-/** Stats recompute when data changes, and at most once a minute otherwise. */
-export function useStats(state: StoreState | null, now: number): Stats | null {
-  const minute = Math.floor(now / 60_000);
-  return useMemo(
-    () => (state ? computeStats(state.events, state.conversations, minute * 60_000 + 59_999) : null),
-    [state?.events, state?.conversations, minute],
-  );
 }
 
 /** Extension pages (popup, options): follow the setting, else the OS theme. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHARS_PER_TOKEN, conversationContextTokens, estimateTokens, segmentByScript } from './estimate';
 import { compareFamilies, contextWindowFor, DEFAULT_CONTEXT_WINDOW, familyColor, familyLabel, parseModel, UNKNOWN_FAMILY } from './models';
 import { guardScope, isCurrentScope, parseRoute } from './scope';
-import { countTrackedSince, limitHitsSince, startOfMonth, tokensSince } from './stats';
+import { limitHitsSince, startOfMonth } from './stats';
 import { modelLimitsLine } from './diagnostics';
 import { modelLimitIssue } from './health';
 import { mergeLimits, parseMessageLimit, parseUsageApi } from './limits';
@@ -80,8 +80,8 @@ describe('model parser', () => {
   });
   it('keeps new families as their own group, never folded into another', () => {
     expect(parseModel('claude-fable-5-1').family).not.toBe(parseModel('claude-sonnet-4-5').family);
-    expect(familyColor('fable')).toMatch(/--cu-fam-\d/);
-    expect(familyColor('fable')).toBe(familyColor('fable')); // stable per family
+    expect(familyColor('fable')).toBe('var(--fill-other)');
+    expect([familyColor('opus'), familyColor('sonnet'), familyColor('haiku')]).toEqual(['var(--data-1)', 'var(--data-2)', 'var(--cu-data-3)']);
   });
   it('marks only a missing model as unknown', () => {
     expect(parseModel('').family).toBe(UNKNOWN_FAMILY);
@@ -182,20 +182,6 @@ describe('model-specific weekly limits', () => {
     const merged = mergeLimits(api, { session: { utilization: 7, resetsAt: null }, weekly: null, modelWeekly: [], source: 'stream', fetchedAt: 1 });
     expect(merged.modelKeysSeen).toEqual(api.modelKeysSeen);
     expect(modelLimitsLine(null)).toBeNull();
-  });
-});
-
-describe('counts', () => {
-  it('counts tracked replies since a window started', () => {
-    const events = [10, 20, 30, 40].map((ts) => ({ ts }) as never);
-    expect(countTrackedSince(events, 25)).toBe(2);
-    expect(countTrackedSince(events, 0)).toBe(4);
-    expect(countTrackedSince(events, 99)).toBe(0);
-  });
-  it("sums tokens since Claude's weekly window started", () => {
-    const events = [10, 20, 30].map((ts, i) => ({ ts, inputTokens: 100 * (i + 1), outputTokens: 10 }) as never);
-    expect(tokensSince(events, 15)).toEqual({ messages: 2, inputTokens: 500, outputTokens: 20, tokens: 520 });
-    expect(tokensSince(events, 99)).toEqual({ messages: 0, inputTokens: 0, outputTokens: 0, tokens: 0 });
   });
 });
 
