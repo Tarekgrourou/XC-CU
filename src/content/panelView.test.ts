@@ -223,3 +223,21 @@ describe('settings', () => {
     expect(v.foot).toMatchObject({ cost: null, left: 'Stored locally' });
   });
 });
+
+describe('corner pill glance (one object, three sizes)', () => {
+  it('rest shows the hero number and its time; hover shows the panel head', () => {
+    expect(view(CALM).glance).toMatch(/^22% · 2h (48|49|50)m$/);
+    const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
+    expect(weekly.glance).toBe('Weekly 84% · ~15h left');
+    expect(weekly.head.text).toBe('Weekly runs out in ~15h');
+    expect(view(snap({ session: [96, sessionResetAt(0.87)], weekly: 71 })).glance).toMatch(/^96% · back in (38|39|40)m$/);
+    expect(view(snap({ session: [100, NOW + 27 * MIN], weekly: 71 })).glance).toBe('100% · back in 27m');
+  });
+  it('edge states never show a number that looks current', () => {
+    expect(view(null).glance).toBe('XC-CU');
+    expect(view(CALM, { health: unreadable('signed-out') }).glance).toBe('Signed out');
+    expect(view(CALM, { health: unreadable('http') }).glance).toBe('Limits unreadable');
+    expect(view(CALM, { online: false }).glance).toBe('Offline');
+    expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).glance).toBe('Updating…');
+  });
+});

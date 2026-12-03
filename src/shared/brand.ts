@@ -26,10 +26,7 @@ export const STRINGS = {
   sidebarRow: BRAND.shortName,
   sidebarRowTitle: (status: string) => `${BRAND.shortName} — ${status}`,
   sidebarToggle: `${BRAND.shortName} in sidebar`,
-  pillLabel: (sessionPct: number | null) =>
-    sessionPct === null
-      ? `Open ${BRAND.shortName}`
-      : `${BRAND.shortName}: session ${sessionPct}% used. Open panel`,
+  pillLabel: (status: string) => `${BRAND.shortName}: ${status}. Open panel`,
   testNotificationTitle: `${BRAND.name} notifications are on`,
   exportFormat: `${BRAND.fileSlug}-export`,
   exportFileName: (ext: 'json' | 'csv') => `${BRAND.fileSlug}-${today()}.${ext}`,

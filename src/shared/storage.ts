@@ -4,7 +4,6 @@ import { sendToBackground } from './messaging';
 import { migrateComposerLine } from './migration';
 import type { EventsQuery, Settings, StoreState, ThemePref, UiState, UsageEvent } from './types';
 
-const PILL_MODES: Settings['pillMode'][] = ['always', 'near', 'hover', 'off'];
 const THEMES: ThemePref[] = ['auto', 'light', 'dark'];
 
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
@@ -12,8 +11,8 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fa
 /**
  * Builds settings v4 from whatever is stored, so no choice the user made is lost and no
  * surface disappears. Only the v4 keys are kept; every removed key is dropped.
- *   v1 → v2  `showWidget` (floating pill/panel) became `showPill`, keeping its value.
- *   v2 → v3  `showPill` becomes `pillMode`: on → Always; off → On hover.
+ *   v1–v3    `showWidget` / `showPill` / `pillMode` (the floating pill) are dropped: since v2 step
+ *            5.3 the corner pill is automatic (SPEC "Fallback pill rule"), not a setting.
  *   v3 → v4  `features.replyCost` takes `features.replyForecast`; `composerLine` (default on in v4)
  *            keeps a stored value the user chose (shared/migration.ts migrateComposerLine).
  * Only a fresh install gets the defaults. Idempotent: a v4 result maps to itself.
@@ -24,10 +23,6 @@ export function normalizeSettings(v: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const version = typeof raw.settingsVersion === 'number' ? raw.settingsVersion : 1;
   const f = (raw.features ?? {}) as Record<string, unknown>;
-
-  let pillMode = d.pillMode;
-  if (PILL_MODES.includes(raw.pillMode as Settings['pillMode'])) pillMode = raw.pillMode as Settings['pillMode'];
-  else if (stored) pillMode = (raw.showPill ?? raw.showWidget) ? 'always' : 'hover';
 
   const composerLineStyle: Settings['composerLineStyle'] = raw.composerLineStyle === 'bar' ? 'bar' : 'text';
   const composerLineItems = { ...d.composerLineItems, ...((raw.composerLineItems as object | undefined) ?? {}) } as Settings['composerLineItems'];
@@ -50,7 +45,6 @@ export function normalizeSettings(v: unknown): Settings {
     notifyReset: bool(raw.notifyReset, d.notifyReset),
     trackingEnabled: bool(raw.trackingEnabled, d.trackingEnabled),
     showDebug: bool(raw.showDebug, d.showDebug),
-    pillMode,
     composerLineStyle,
     composerLineItems,
   };

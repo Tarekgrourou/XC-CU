@@ -39,10 +39,10 @@ export interface SurfaceMeta {
 
 export const SURFACES: SurfaceMeta[] = [
   { id: 'badge', label: 'Toolbar badge', enabled: (s) => s.showBadge, fallback: 'Chrome always has the toolbar icon' },
-  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the panel still opens from the floating pill if it is on' },
-  { id: 'pill', label: 'Floating pill', enabled: () => true, fallback: 'Always on the page body; hidden while the sidebar row shows' },
+  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the corner pill takes over when the composer line is not showing either' },
+  { id: 'pill', label: 'Corner pill', enabled: () => true, fallback: 'On the page body; only when neither the sidebar row nor the composer line shows' },
   { id: 'panel', label: 'Panel', enabled: () => true, fallback: 'Always on the page body' },
-  { id: 'composerLine', label: 'Composer line', enabled: (s) => s.composerLine, fallback: 'Nothing' },
+  { id: 'composerLine', label: 'Composer line', enabled: (s) => s.composerLine, fallback: 'Nothing; the corner pill takes over when the sidebar row is not showing either' },
 ];
 
 export const surfaceLabel = (id: SurfaceId) => SURFACES.find((s) => s.id === id)?.label ?? id;

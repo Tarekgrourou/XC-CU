@@ -4,7 +4,7 @@ import {
   lastNavItem,
   MIN_ROW_PX,
   panelSpot,
-  pillMode,
+  cornerPillShown,
   resolveSidebarAnchor,
   rightPanelOffset,
   sidebarPlacementProblem,
@@ -171,29 +171,15 @@ describe('sidebar state', () => {
   });
 });
 
-describe('floating pill', () => {
-  const base = { sessionPct: 6, rowAttached: true, nearLimitPct: 80, mode: 'hover' as const };
-  it('On hover: hides while the open sidebar shows the row, and shows a ring otherwise', () => {
-    expect(pillMode({ ...base, sidebar: 'expanded' })).toBe('hidden');
-    expect(pillMode({ ...base, sidebar: 'collapsed' })).toBe('ring');
-    expect(pillMode({ ...base, sidebar: 'expanded', rowAttached: false })).toBe('ring'); // no row to open the panel from
-    expect(pillMode({ ...base, sidebar: 'none' })).toBe('ring');
+describe('corner pill (SPEC fallback pill rule, not a setting)', () => {
+  it('shows only when neither the sidebar row nor the composer line shows', () => {
+    expect(cornerPillShown({ sidebarRow: false, composerLine: false, room: true })).toBe(true);
+    expect(cornerPillShown({ sidebarRow: true, composerLine: false, room: true })).toBe(false);
+    expect(cornerPillShown({ sidebarRow: false, composerLine: true, room: true })).toBe(false);
+    expect(cornerPillShown({ sidebarRow: true, composerLine: true, room: true })).toBe(false);
   });
-  it('On hover: shows the full pill from the near-limit threshold, whatever the sidebar does', () => {
-    for (const sidebar of ['expanded', 'collapsed', 'none'] as const) {
-      expect(pillMode({ ...base, sessionPct: 80, sidebar })).toBe('pill');
-      expect(pillMode({ ...base, sessionPct: 79.9, sidebar })).not.toBe('pill');
-    }
-  });
-  it('Always, Off and Only near the limit', () => {
-    expect(pillMode({ ...base, mode: 'always', sidebar: 'expanded' })).toBe('pill');
-    expect(pillMode({ ...base, mode: 'off', sessionPct: 99, sidebar: 'none' })).toBe('hidden');
-    expect(pillMode({ ...base, mode: 'near', sidebar: 'none' })).toBe('hidden');
-    expect(pillMode({ ...base, mode: 'near', sessionPct: 80, sidebar: 'expanded' })).toBe('pill');
-  });
-  it('follows the threshold setting', () => {
-    expect(pillMode({ ...base, mode: 'near', sessionPct: 62, nearLimitPct: 60, sidebar: 'none' })).toBe('pill');
-    expect(pillMode({ ...base, mode: 'near', sessionPct: 88, nearLimitPct: 90, sidebar: 'none' })).toBe('hidden');
+  it("hides when Claude's side panel leaves no room", () => {
+    expect(cornerPillShown({ sidebarRow: false, composerLine: false, room: false })).toBe(false);
   });
 });
 

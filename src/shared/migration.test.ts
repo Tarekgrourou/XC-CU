@@ -48,8 +48,7 @@ const V4_KEYS = [
   'notifyReset',
   'trackingEnabled',
   'showDebug',
-  // deprecated, kept until v2 step 5
-  'pillMode',
+  // deprecated, kept until v2 step 5.5
   'composerLineStyle',
   'composerLineItems',
 ].sort();
@@ -73,9 +72,9 @@ describe('settings v4 migration', () => {
     expect(SETTINGS_VERSION).toBe(4);
   });
 
-  it('v3 → v4: pillMode, composerLineStyle and composerLineItems stay as stored (deprecated, still used)', () => {
+  it('v3 → v4: pillMode is dropped (the corner pill is automatic); composerLineStyle and composerLineItems stay as stored (deprecated, still used)', () => {
     const s = normalizeSettings({ ...v3, pillMode: 'always', composerLine: true, composerLineStyle: 'bar', composerLineItems: { ...v3.composerLineItems, weekly: true } });
-    expect(s.pillMode).toBe('always');
+    expect('pillMode' in s).toBe(false);
     expect(s.composerLineStyle).toBe('bar');
     expect(s.composerLineItems).toEqual({ session: true, context: true, repliesLeft: false, weekly: true });
   });
@@ -119,11 +118,11 @@ describe('settings v4 migration', () => {
   it('v1 → v4 and v2 → v4: removed keys dropped, kept ones carried', () => {
     const v1 = normalizeSettings({ theme: 'dark', showWidget: true, showBadge: false, focusAutoHideMs: 3000, features: { focusMode: false, compression: false } });
     expect(Object.keys(v1).sort()).toEqual(V4_KEYS);
-    expect(v1).toMatchObject({ theme: 'dark', pillMode: 'always', showBadge: false });
+    expect(v1).toMatchObject({ theme: 'dark', showBadge: false });
     expect(v1.features).toEqual({ contextMeter: true, paceIndicator: true, replyCost: true });
     const v2 = normalizeSettings({ settingsVersion: 2, showPill: true, showChatHint: false, notifyLimits: false });
     expect(Object.keys(v2).sort()).toEqual(V4_KEYS);
-    expect(v2).toMatchObject({ pillMode: 'always', notifyLimits: false });
+    expect(v2).toMatchObject({ notifyLimits: false });
   });
 
   it('is idempotent from every version', () => {

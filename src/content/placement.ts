@@ -1,7 +1,6 @@
-/* Pure layout decisions for the sidebar row and the floating pill (unit-tested; the DOM
+/* Pure layout decisions for the sidebar row, the corner pill and the panel (unit-tested; the DOM
  * reading lives in claudeDom.ts, the rendering in SidebarRows.tsx / Widget.tsx). */
 
-import type { PillDisplay } from '../shared/types';
 
 // ---- sidebar row placement ---------------------------------------------------------
 
@@ -105,41 +104,15 @@ export function sidebarPlacementProblem(p: SidebarPlacement): string | null {
   return null;
 }
 
-// ---- floating pill ----------------------------------------------------------------
-
-export type PillMode = 'hidden' | 'ring' | 'pill';
+// ---- corner pill ------------------------------------------------------------------
 
 /**
- * What the floating pill shows, by its Display setting:
- *  - Always: the full pill.
- *  - Only near the limit: the full pill from the near-limit threshold, otherwise nothing.
- *  - On hover: a faint ring that expands on hover/focus — nothing while the pinned sidebar
- *    shows our row (it already shows the %); from the threshold the full pill, which opens by
- *    itself for a moment and then waits for a hover.
- *  - Off: nothing.
+ * SPEC "Fallback pill rule" (HANDOFF §4): the corner pill is not a setting. It shows only when no
+ * on-page entry point is showing — the sidebar row is off or failing, and the composer line is
+ * off, failing or out of room — and Claude's side panel leaves room for it.
  */
-export function pillMode(o: {
-  mode: PillDisplay;
-  /** the most urgent limit's % (limits-state hero) */
-  sessionPct: number | null;
-  nearLimitPct: number;
-  sidebar: SidebarState;
-  rowAttached: boolean;
-  /** the most urgent limit needs attention (amber by % or by projection); default: % ≥ threshold */
-  alert?: boolean;
-}): PillMode {
-  const near = o.alert ?? (o.sessionPct ?? 0) >= o.nearLimitPct;
-  switch (o.mode) {
-    case 'off':
-      return 'hidden';
-    case 'always':
-      return 'pill';
-    case 'near':
-      return near ? 'pill' : 'hidden';
-    case 'hover':
-      if (near) return 'pill';
-      return o.sidebar === 'expanded' && o.rowAttached ? 'hidden' : 'ring';
-  }
+export function cornerPillShown(o: { sidebarRow: boolean; composerLine: boolean; room: boolean }): boolean {
+  return !o.sidebarRow && !o.composerLine && o.room;
 }
 
 // ---- right-side panel ---------------------------------------------------------------

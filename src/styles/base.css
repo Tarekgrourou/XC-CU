@@ -144,3 +144,18 @@
 .cu-steps > div { display: flex; gap: var(--space-3); }
 .cu-steps > div > span:first-child { color: var(--ink-3); } /* board #71717A; rule 10: muted text on grey is --ink-3 */
 .cu-disclaimer { padding: 2px var(--space-3) 6px; font-size: 11px; line-height: 15px; color: var(--ink-meta); }
+
+/* ---- corner pill (v2 step 5.3) ----------------------------------------------------------
+ * Rest = .xc-pill; hover = .xc-head with the open button (board System, "One object, three
+ * sizes"). Anchored bottom-right, so growing widens it to the left. */
+.cu-pill, .cu-pill-head { font-family: var(--font-sans); cursor: pointer; white-space: nowrap; }
+.cu-pill-head { padding: 0 6px 0 var(--space-4); box-shadow: var(--shadow-pill); max-width: calc(100vw - 32px); animation: cu-pill-grow 150ms ease-out both; }
+.cu-pill-head > .xc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.xc-pill.is-hollow { background: var(--surface); border-color: var(--line); color: var(--ink-3); }
+.cu-pill-open { width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.cu-pill:focus-visible, .cu-pill-head:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Reveals from the right edge leftwards; no scaling, so the text never stretches. */
+@keyframes cu-pill-grow {
+  from { clip-path: inset(0 0 0 35% round var(--radius-pill)); }
+  to { clip-path: inset(0 0 0 0 round var(--radius-pill)); }
+}

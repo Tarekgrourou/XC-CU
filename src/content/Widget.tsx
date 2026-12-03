@@ -3,9 +3,7 @@ import { ContinueDialog } from '../features/compression/ContinueDialog';
 import { contextInfoText } from '../features/context-meter/pressure';
 import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
-import { STRINGS } from '../shared/brand';
 import { DEFAULT_UI } from '../shared/constants';
-import { formatDuration } from '../shared/format';
 import { CLAUDE_LOGIN, CLAUDE_USAGE_PAGE } from '../claude/urls';
 import { type HealthAction } from '../shared/health';
 import { updateUi } from '../shared/storage';
@@ -14,20 +12,20 @@ import { storageDebugLines } from '../shared/migration';
 import type { EventsInfo, FeatureId, MigrationMarker, UiState } from '../shared/types';
 import { useLimitsState, useNow, useStore } from '../ui/hooks';
 import { Toast, useToast } from '../ui/Toast';
-import { GaugeIcon } from '../ui/Icons';
-import { cx, meterTone } from '../ui/primitives';
+import { cx } from '../ui/primitives';
 import { bus } from './bus';
 import { claudeFont, findComposer, OWN_HOST_ATTR, watchRightPanel, watchSidebarState, type SidebarInfo } from './claudeDom';
 import { debugSessionPct } from './debug';
 import { Panel } from './Panel';
 import { panelView } from './panelView';
-import { PANEL_EDGE_PX, panelSpot, pillMode } from './placement';
+import { CornerPill } from './CornerPill';
+import { cornerPillShown, PANEL_EDGE_PX, panelSpot } from './placement';
 import { useClaudeDark } from './useClaudeDark';
 import { useTranscript } from './transcriptCache';
 import { refreshLimits } from './usageSync';
 import { sendToBackground } from '../shared/messaging';
 import { surfaces, useSurfaceStatuses } from './surfaceStore';
-import { SURFACES, surfaceIssue, type SurfaceStatus } from '../shared/surfaces';
+import { SURFACES, type SurfaceStatus } from '../shared/surfaces';
 
 /** Claude's sidebar: pinned open or rail (from the nav's rendered width), whether our row is in it, and its debug line. */
 function useSidebarInfo(): SidebarInfo {
@@ -127,7 +125,6 @@ export function Widget() {
 
   // UI state is local while interacting and persisted on change.
   const [ui, setUi] = useState<UiState | null>(null);
-  const [forcedOpen, setForcedOpen] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
   const [toast, showToast, hideToast] = useToast();
 
@@ -145,7 +142,6 @@ export function Widget() {
   }, []);
 
   const collapse = useCallback(() => {
-    setForcedOpen(false);
     patchUi({ collapsed: true });
   }, [patchUi]);
 
@@ -156,15 +152,8 @@ export function Widget() {
 
   useEffect(() => {
     const offs = [
-      bus.on('open-panel', () => {
-        setForcedOpen(true);
-        patchUi({ collapsed: false });
-      }),
-      bus.on('toggle-panel', () => {
-        const open = panelOpenRef.current;
-        setForcedOpen(!open);
-        patchUi({ collapsed: open });
-      }),
+      bus.on('open-panel', () => patchUi({ collapsed: false })),
+      bus.on('toggle-panel', () => patchUi({ collapsed: panelOpenRef.current })),
       bus.on('snapshot', ({ chatId }) => {
         showToast("Claude's snapshot is ready");
         if (chatId === conversationId) setContinueOpen(true);
@@ -183,23 +172,19 @@ export function Widget() {
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [panelOpen, continueOpen, collapse]);
 
-  const hero = limitsState?.hero ?? null;
-  const heroPct = hero?.pct ?? null;
-  const rowAttached = Boolean(settings?.showSidebarItem) && sidebar.rowAttached;
-  // Floating pill: rebuilt as the automatic corner pill in v2 step 5.3.
-  const mode = settings
-    ? pillMode({ mode: settings.pillMode, sessionPct: heroPct, alert: hero !== null && hero.level !== 'calm', nearLimitPct: settings.nearLimitPct, sidebar: sidebar.state, rowAttached })
-    : 'hidden';
-  // A side panel that leaves no room to its left hides the pill rather than covering the panel.
-  const pillOn = mode !== 'hidden' && sidePanel <= viewport.w - 120;
+  // The corner pill is automatic: only when neither the sidebar row nor the composer line shows,
+  // and Claude's side panel leaves room for it (SPEC "Fallback pill rule").
+  const rowShowing = Boolean(settings?.showSidebarItem) && sidebar.rowAttached;
+  const lineShowing = surfaceStatuses.some((s) => s.id === 'composerLine' && s.state === 'mounted');
+  const pillOn = cornerPillShown({ sidebarRow: rowShowing, composerLine: lineShowing, room: sidePanel <= viewport.w - 120 });
 
   useEffect(() => {
-    surfaces.report('pill', 'mounted', pillOn && !panelOpen ? mode : 'hidden');
+    surfaces.report('pill', 'mounted', pillOn ? (panelOpen ? 'shown (panel open)' : 'shown') : rowShowing || lineShowing ? 'hidden: another entry point shows' : 'hidden: no room');
   });
 
   if (!state || !ui || !settings) return null;
   const spot = panelSpot({ viewport, rightOffset: sidePanel, composerTop });
-  const showPanel = panelOpen && (pillOn || forcedOpen || rowAttached);
+  const showPanel = panelOpen;
   panelOpenRef.current = showPanel;
   /** The one entry to "Continue in new chat". */
   const openContinue = conversationId ? () => setContinueOpen(true) : undefined;
@@ -219,7 +204,6 @@ export function Widget() {
       window: chatCost?.window.tokens ?? 200_000,
     },
   });
-  const issue = surfaceIssue(surfaceStatuses);
 
   const rootStyle = { '--cu-font': font || undefined } as CSSProperties;
 
@@ -251,17 +235,7 @@ export function Widget() {
       ) : (
         pillOn && (
           <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: PANEL_EDGE_PX }}>
-            <Pill
-              now={now}
-              sessionPct={heroPct}
-              resetsAt={hero?.resetsAt ?? null}
-              variant={mode === 'ring' ? 'ring' : 'pill'}
-              warn={issue?.level === 'warn'}
-              onClick={() => {
-                setForcedOpen(true);
-                patchUi({ collapsed: false });
-              }}
-            />
+            <CornerPill view={view} onOpen={() => patchUi({ collapsed: false })} />
           </div>
         )
       )}
@@ -277,131 +251,6 @@ export function Widget() {
 
       <Toast toast={toast} onHide={hideToast} placement="page" />
     </div>
-  );
-}
-
-// ---- collapsed pill ---------------------------------------------------------------
-
-/** meterTone's fill class → the token it draws with. */
-const TONE_VAR: Record<string, string> = { meter: '--fill-other', caution: '--warn', danger: '--crit' };
-
-function Ring({ value, size = 16 }: { value: number | null; size?: number }) {
-  const r = (size - 3) / 2;
-  const c = 2 * Math.PI * r;
-  const pct = value === null ? 0 : Math.min(100, Math.max(0, value));
-  const tone = meterTone(pct).replace('bg-', '');
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="color-mix(in srgb, var(--ink) 15%, transparent)" strokeWidth={2.5} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={`var(${TONE_VAR[tone] ?? '--fill-other'})`}
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        strokeDasharray={`${(pct / 100) * c} ${c}`}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        className="transition-[stroke-dasharray] duration-700 ease-out"
-      />
-    </svg>
-  );
-}
-
-/** How long the full pill stays open on its own, or after the pointer/focus leaves it. */
-const PILL_AUTO_HIDE_MS = 3_000;
-
-/**
- * The floating pill. Normally a small progress ring; it expands into the full pill
- * ("89% · 1h 27m") on hover or keyboard focus and shrinks back 3 s after the pointer/focus leaves.
- * As `pill` (the most urgent limit needs attention — near-limit threshold or a projected run-out —
- * or "Always") it also opens by itself for 3 s when it appears,
- * then shrinks to a more visible ring. Transitions run only when motion is allowed (`motion-safe:`).
- */
-function Pill({
-  now,
-  sessionPct,
-  resetsAt,
-  variant,
-  warn,
-  onClick,
-}: {
-  now: number;
-  /** the most urgent limit's % and reset (limits-state hero) */
-  sessionPct: number | null;
-  resetsAt: number | null;
-  variant: 'ring' | 'pill';
-  warn: boolean;
-  onClick: () => void;
-}) {
-  const [revealed, setRevealed] = useState(variant === 'pill');
-  const timer = useRef(0);
-  const hovered = useRef(false);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const show = () => {
-    window.clearTimeout(timer.current);
-    setRevealed(true);
-  };
-  const hideLater = () => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => !hovered.current && setRevealed(false), PILL_AUTO_HIDE_MS);
-  };
-  // Becoming important (e.g. crossing 80%) opens it once, briefly; then it waits for a hover.
-  useEffect(() => {
-    if (variant !== 'pill') return;
-    show();
-    hideLater();
-  }, [variant]);
-  const open = revealed;
-  const left = resetsAt ? resetsAt - now : null;
-  const pct = sessionPct === null ? null : Math.round(sessionPct);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onPointerEnter={() => {
-        hovered.current = true;
-        show();
-      }}
-      onPointerLeave={() => {
-        hovered.current = false;
-        hideLater();
-      }}
-      onFocus={show}
-      onBlur={hideLater}
-      aria-label={STRINGS.pillLabel(pct)}
-      title={!open ? STRINGS.pillLabel(pct) : undefined}
-      className={cx(
-        'relative flex h-9 select-none items-center rounded-full text-sm text-ink',
-        'motion-safe:transition-[opacity,background-color,box-shadow,padding] motion-safe:duration-150 motion-safe:ease-out',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line/30',
-        open
-          ? 'gap-2 border border-line/10 bg-surface pl-2.5 pr-3.5 opacity-100 shadow-pill'
-          : cx('w-9 justify-center border border-transparent bg-transparent', variant === 'pill' ? 'opacity-70' : 'opacity-40'),
-      )}
-    >
-      {warn && (
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-caution" aria-label="Needs attention" />
-      )}
-      {pct !== null ? <Ring value={pct} size={open ? 16 : 18} /> : <GaugeIcon className="text-ink-2" />}
-      <span
-        className={cx(
-          'flex items-center gap-2 overflow-hidden whitespace-nowrap motion-safe:transition-[max-width,opacity] motion-safe:duration-150 motion-safe:ease-out',
-          open ? 'max-w-[12rem] opacity-100' : 'max-w-0 opacity-0',
-        )}
-        aria-hidden={!open}
-      >
-        {pct !== null ? (
-          <>
-            <span className="cu-num font-medium">{pct}%</span>
-            {left !== null && left > 0 && <span className="cu-num text-xs text-ink-3">· {formatDuration(left)}</span>}
-          </>
-        ) : (
-          <span className="font-medium">Usage</span>
-        )}
-      </span>
-    </button>
   );
 }
 

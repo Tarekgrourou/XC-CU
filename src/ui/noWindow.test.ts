@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { displaySessionPct } from '../content/debug';
-import { pillMode } from '../content/placement';
 import type { LimitsSnapshot } from '../shared/types';
 import { trackedInWindow } from './usage';
 
@@ -28,17 +27,5 @@ describe('call sites after a reset (no window)', () => {
     const events = [{ ts: NOW - 30 * 60_000 }] as never;
     expect(trackedInWindow(events, limits(NOW - 1).session, 5 * HOUR, NOW)).toBeUndefined();
     expect(trackedInWindow(events, limits(NOW + HOUR).session, 5 * HOUR, NOW)?.text).toBe('1 tracked this window');
-  });
-});
-
-describe('pill near-limit mode follows the urgent limit', () => {
-  const base = { mode: 'near' as const, nearLimitPct: 80, sidebar: 'expanded' as const, rowAttached: true };
-  it('alert (amber by projection) shows the pill below the threshold', () => {
-    expect(pillMode({ ...base, sessionPct: 60, alert: true })).toBe('pill');
-    expect(pillMode({ ...base, sessionPct: 85, alert: false })).toBe('hidden');
-  });
-  it('without alert it falls back to % ≥ threshold', () => {
-    expect(pillMode({ ...base, sessionPct: 80 })).toBe('pill');
-    expect(pillMode({ ...base, sessionPct: 79 })).toBe('hidden');
   });
 });

@@ -6,17 +6,10 @@
 import { BRAND } from '../shared/brand';
 import { NEAR_LIMIT_MAX, NEAR_LIMIT_MIN, NEAR_LIMIT_STEP } from '../shared/display';
 import { updateSettings } from '../shared/storage';
-import type { PillDisplay, Settings } from '../shared/types';
+import type { Settings } from '../shared/types';
 import { Card, cx, SectionLabel, Segmented, Toggle } from './primitives';
 
 type Items = Settings['composerLineItems'];
-
-const PILL_OPTIONS: Array<{ value: PillDisplay; label: string; hint: string }> = [
-  { value: 'always', label: 'Always', hint: 'Always in the corner; opens briefly, then shows a ring' },
-  { value: 'near', label: 'Near limit', hint: 'Only from the near-limit threshold' },
-  { value: 'hover', label: 'On hover', hint: 'A faint ring that expands on hover (hidden while the sidebar row shows)' },
-  { value: 'off', label: 'Off', hint: 'Never shown' },
-];
 
 const ITEM_LABELS: Array<{ id: keyof Items; label: string }> = [
   { id: 'session', label: 'Session % + reset' },
@@ -42,7 +35,6 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
 export function DisplaySettings({ settings: s }: { settings: Settings }) {
   const set = (patch: Partial<Settings>) => void updateSettings(patch);
   const setItem = (id: keyof Items, on: boolean) => set({ composerLineItems: { ...s.composerLineItems, [id]: on } });
-  const pillHint = PILL_OPTIONS.find((o) => o.value === s.pillMode)?.hint ?? '';
 
   return (
     <Card className="py-2" >
@@ -57,16 +49,6 @@ export function DisplaySettings({ settings: s }: { settings: Settings }) {
           checked={s.showSidebarItem}
           onChange={(v) => set({ showSidebarItem: v })}
         />
-        <div className="py-2">
-          <span className="block text-sm text-ink">Floating pill</span>
-          <span className="block text-2xs text-ink-3">{pillHint}</span>
-          <Segmented
-            value={s.pillMode}
-            onChange={(pillMode) => set({ pillMode })}
-            options={PILL_OPTIONS.map(({ value, label }) => ({ value, label }))}
-            className="mt-1.5 w-full [&>button]:flex-1"
-          />
-        </div>
         <Toggle
           label="Composer line"
           hint="A quiet line in the row under Claude's message box"
@@ -107,7 +89,7 @@ export function DisplaySettings({ settings: s }: { settings: Settings }) {
             <span className="text-sm text-ink">Near limit</span>
             <span className="cu-num text-xs font-medium text-ink">{s.nearLimitPct}%</span>
           </div>
-          <span className="block text-2xs text-ink-3">Warning colour on every surface from here (red from 95%), and when the pill's "Near limit" mode shows</span>
+          <span className="block text-2xs text-ink-3">Warning colour on every surface from here (red from 95%)</span>
           <input
             type="range"
             min={NEAR_LIMIT_MIN}

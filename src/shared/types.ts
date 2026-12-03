@@ -75,9 +75,7 @@ export type ThemePref = 'auto' | 'light' | 'dark';
 /** Independently toggleable modules under src/features (settings v4). */
 export type FeatureId = 'contextMeter' | 'paceIndicator' | 'replyCost';
 
-export type PillDisplay = 'always' | 'near' | 'hover' | 'off';
-
-/** Settings v4 (SPEC "Settings v2"): 12 keys, plus three deprecated ones kept until v2 step 5. */
+/** Settings v4 (SPEC "Settings v2"): 12 keys, plus two deprecated composer-line ones kept until v2 step 5.5. The corner pill is automatic (no setting since step 5.3). */
 export interface Settings {
   /** 4; older shapes are migrated by normalizeSettings */
   settingsVersion: number;
@@ -101,8 +99,6 @@ export interface Settings {
   trackingEnabled: boolean;
   /** Show debug info (surface states, migration, event count) in the panel. */
   showDebug: boolean;
-  /** @deprecated removed from SPEC "Settings v2"; still drives the floating pill until v2 step 5 builds the automatic corner pill. (v1–2: `showWidget`, `showPill`) */
-  pillMode: PillDisplay;
   /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5. 'text', or a thin session bar with the text. */
   composerLineStyle: 'text' | 'bar';
   /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5.

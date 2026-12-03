@@ -9,6 +9,8 @@
  *   rows      the other limits, urgency order
  *   chat      "This chat" (context status, size, one line, Continue in new chat)
  *   foot      reply cost or "Stored locally" · sync status
+ *   glance    the corner pill at rest: "22% · 2h 49m" (one object, three sizes: HANDOFF §2 rule 5;
+ *             on hover the pill shows `head`, the panel's own words)
  *
  * Exactly one primary button at most (rule 5): limit action > notice button > Continue. */
 
@@ -84,6 +86,8 @@ export interface ChatView {
 
 export interface PanelView {
   head: { text: string; tone: Tone | 'hollow' };
+  /** the corner pill at rest */
+  glance: string;
   /** nothing read yet: the welcome body instead of hero, rows and chat */
   firstRun: boolean;
   hero: HeroView | null;
@@ -183,6 +187,20 @@ function staleHero(l: LimitState | null, fetchedAt: number | null, now: number, 
   };
 }
 
+/**
+ * The pill at rest: the hero's number and its time (boards Light, System). Session: reset time,
+ * "back in …" once it needs attention. Other limits carry their name, and their run-out when
+ * they run out before reset ("Weekly 84% · ~15h left").
+ */
+export function glanceOf(l: LimitState): string {
+  const name = l.key === 'session' ? '' : `${l.name} `;
+  let time: string;
+  if (l.level === 'reached' || (l.key === 'session' && l.level !== 'calm')) time = l.text.back;
+  else if (l.key !== 'session' && l.text.runOutIn) time = `${l.text.runOutIn} left`;
+  else time = l.text.reset.replace(/^resets (in )?/, '');
+  return `${name}${pctText(l.pct)}${time ? ` · ${time}` : ''}`;
+}
+
 // ---- rows -------------------------------------------------------------------------------
 
 function rowOf(l: LimitState, pace: boolean): RowView {
@@ -275,6 +293,7 @@ export function panelView(input: PanelInput): PanelView {
   const hero = ls?.hero ?? null;
 
   let head: PanelView['head'];
+  let glance = BRAND.shortName;
   let heroView: HeroView | null = null;
   let action: ActionView | null = null;
   let notice: NoticeView | null = null;
@@ -288,6 +307,7 @@ export function panelView(input: PanelInput): PanelView {
 
   if (signedOut) {
     head = { text: 'Signed out of claude.ai', tone: 'hollow' };
+    glance = 'Signed out';
     heroView = { ...staleHero(null, null, now, 'not available'), left: fetchedAt ? `Last synced ${formatAgo(fetchedAt, now)}` : '' };
     notice = {
       title: 'Sign in to see your limits',
@@ -298,6 +318,8 @@ export function panelView(input: PanelInput): PanelView {
     syncRight = 'Paused';
   } else if (down) {
     head = { text: "Couldn't read your limits", tone: 'warn' };
+    // A stale number never looks current (the badge shows "!").
+    glance = 'Limits unreadable';
     heroView = staleHero(hero, fetchedAt, now, fetchedAt ? `last known ${formatClock(fetchedAt, now)}` : null);
     rows = (ls?.limits ?? []).filter((l) => l !== hero).map((l) => rowOf(l, pace));
     notice = {
@@ -309,6 +331,7 @@ export function panelView(input: PanelInput): PanelView {
     syncRight = 'Needs attention';
   } else if (!input.online && hero) {
     head = { text: 'Offline', tone: 'hollow' };
+    glance = 'Offline';
     heroView = staleHero(hero, fetchedAt, now, null);
     rows = (ls?.limits ?? []).filter((l) => l !== hero).map((l) => rowOf(l, pace));
     notice = { title: 'Picks up when you’re back', body: 'Countdowns keep running from the last reading. No action needed.', dashed: true, button: null };
@@ -321,6 +344,7 @@ export function panelView(input: PanelInput): PanelView {
     const reset = ls.limits.find((l) => l.justReset) ?? hero;
     const started = storedReset(limits, reset.key);
     head = { text: ls.head.text, tone: 'calm' };
+    glance = 'Updating…';
     heroView = {
       value: '—',
       tone: 'muted',
@@ -339,6 +363,7 @@ export function panelView(input: PanelInput): PanelView {
   } else {
     head = { text: ls.head.text, tone: toneOf(ls.head.level as Level) };
     heroView = liveHero(hero, now, pace);
+    glance = glanceOf(hero);
     rows = ls.limits.filter((l) => l !== hero).map((l) => rowOf(l, pace));
     const a = ls.action;
     if (a.kind === 'switch') {
@@ -368,7 +393,7 @@ export function panelView(input: PanelInput): PanelView {
   const cost = features.replyCost && !firstRun ? (ls?.replyCost ? ls.replyCost.text.replace(/^Reply cost /, '') : 'after your first reply') : null;
   const left = input.trackingEnabled ? 'Stored locally' : 'Tracking paused';
 
-  return { head, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
+  return { head, glance, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
 }
 
 /** The dashed wait pill: "Full again at 17:40 · in 40m" (board) / "Full again Mon 09:00". */

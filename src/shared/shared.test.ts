@@ -216,32 +216,29 @@ describe('limit hits', () => {
 describe('settings migration', () => {
   it('gives a fresh install the v4 defaults: badge, sidebar row and composer line', () => {
     const s = normalizeSettings(undefined);
-    expect(s).toMatchObject({ showSidebarItem: true, showBadge: true, pillMode: 'off', composerLine: true, nearLimitPct: 80 });
+    expect(s).toMatchObject({ showSidebarItem: true, showBadge: true, composerLine: true, nearLimitPct: 80 });
     expect(s.settingsVersion).toBe(SETTINGS_VERSION);
   });
-  it('keeps every v1 choice, carrying showWidget over to the pill', () => {
+  it('keeps every v1 choice; the old pill keys are dropped (the corner pill is automatic)', () => {
     const v1 = { theme: 'dark', showWidget: true, showSidebarItem: false, showBadge: false, notifyReset: false, focusAutoHideMs: 10000, features: { focusMode: false } };
     const s = normalizeSettings(v1);
-    expect(s).toMatchObject({ theme: 'dark', pillMode: 'always', showSidebarItem: false, showBadge: false, notifyReset: false });
+    expect(s).toMatchObject({ theme: 'dark', showSidebarItem: false, showBadge: false, notifyReset: false });
     expect(s.features).toEqual({ contextMeter: true, paceIndicator: true, replyCost: true }); // removed flags dropped
     expect('focusAutoHideMs' in s).toBe(false);
     expect('showWidget' in s).toBe(false);
-    expect(normalizeSettings({ showWidget: false }).pillMode).toBe('hover');
+    expect('pillMode' in normalizeSettings({ showWidget: false })).toBe(false);
   });
-  it('v2 → v3: the pill stays visible exactly where it was', () => {
-    // "Always show the floating pill" on → Always.
-    expect(normalizeSettings({ settingsVersion: 2, showPill: true }).pillMode).toBe('always');
-    // Off → On hover: the ring it already showed whenever the sidebar row wasn't visible.
+  it('v2: the old pill key is dropped; other choices are kept', () => {
     const old = normalizeSettings({ settingsVersion: 2, showPill: false, showBadge: true, showSidebarItem: true });
-    expect(old.pillMode).toBe('hover');
     expect('showPill' in old).toBe(false);
+    expect('pillMode' in old).toBe(false);
     // A v2 user who had turned the sidebar row off keeps it off.
     expect(normalizeSettings({ settingsVersion: 2, showPill: false, showSidebarItem: false }).showSidebarItem).toBe(false);
   });
   it('is idempotent and never overrides a v3 choice', () => {
     const once = normalizeSettings({ showWidget: true });
     expect(normalizeSettings(once)).toEqual(once);
-    expect(normalizeSettings({ ...DEFAULT_SETTINGS, pillMode: 'near', showPill: true }).pillMode).toBe('near');
+    expect('pillMode' in normalizeSettings({ ...DEFAULT_SETTINGS, pillMode: 'near', showPill: true })).toBe(false);
   });
   it('keeps the near-limit threshold within 50–95 in steps of 5', () => {
     expect(normalizeSettings({ nearLimitPct: 72 }).nearLimitPct).toBe(70);
