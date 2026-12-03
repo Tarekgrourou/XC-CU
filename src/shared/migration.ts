@@ -2,7 +2,7 @@
  * The IndexedDB and chrome.storage side lives in background/eventStore.ts and background/chatDb.ts;
  * everything that decides something is here so it can be unit-tested. */
 
-import type { EventsInfo, MigrationMarker, Settings, UsageEvent } from './types';
+import type { EventsInfo, MigrationMarker, UsageEvent } from './types';
 
 /** IndexedDB version that has the `events` store and no chats / meta / calibration stores. */
 export const EVENTS_DB_VERSION = 5;
@@ -16,22 +16,22 @@ export const EVENTS_DB_VERSION = 5;
  * - stored v3 and on: on (v3's default was off, so the user turned it on);
  * - stored v3 and off: off only if the line's style or items differ from the defaults — those
  *   controls only work while the line is on, so the user had it on and turned it off. Otherwise on.
- * `style` and `items` are the stored values already merged over today's defaults (`defaults`).
+ * `style` and `items` are the raw stored v3 values (`composerLineStyle`, `composerLineItems`), merged
+ * over v3's defaults here; the keys themselves are dropped from settings.
  */
-export function migrateComposerLine(o: {
-  version: number;
-  stored: unknown;
-  style: Settings['composerLineStyle'];
-  items: Settings['composerLineItems'];
-  defaults: Pick<Settings, 'composerLineStyle' | 'composerLineItems'>;
-}): boolean {
+export function migrateComposerLine(o: { version: number; stored: unknown; style: unknown; items: unknown }): boolean {
   if (typeof o.stored !== 'boolean') return true;
   if (o.version >= 4 || o.stored) return o.stored;
   if (o.version < 3) return true;
-  const keys = Object.keys(o.defaults.composerLineItems) as (keyof Settings['composerLineItems'])[];
-  const touched = o.style !== o.defaults.composerLineStyle || keys.some((k) => o.items[k] !== o.defaults.composerLineItems[k]);
+  const d = V3_LINE_DEFAULTS;
+  const items = { ...d.items, ...(o.items !== null && typeof o.items === 'object' ? (o.items as object) : {}) } as Record<string, unknown>;
+  const style = o.style === 'bar' ? 'bar' : 'text';
+  const touched = style !== d.style || Object.entries(d.items).some(([k, v]) => items[k] !== v);
   return !touched;
 }
+
+/** v3's composer-line options (removed in v2 step 5.5): only read to tell whether a v3 user touched the line. */
+const V3_LINE_DEFAULTS = { style: 'text', items: { session: true, context: true, repliesLeft: false, weekly: false } } as const;
 
 // ---- events copy ---------------------------------------------------------------
 

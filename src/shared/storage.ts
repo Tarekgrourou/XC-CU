@@ -11,6 +11,8 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fa
 /**
  * Builds settings v4 from whatever is stored, so no choice the user made is lost and no
  * surface disappears. Only the v4 keys are kept; every removed key is dropped.
+ *   v1–v4    `composerLineStyle` / `composerLineItems` are dropped (v2 step 5.5: the line's content
+ *            is fixed by the SPEC); v3's values still decide `composerLine` below.
  *   v1–v3    `showWidget` / `showPill` / `pillMode` (the floating pill) are dropped: since v2 step
  *            5.3 the corner pill is automatic (SPEC "Fallback pill rule"), not a setting.
  *   v3 → v4  `features.replyCost` takes `features.replyForecast`; `composerLine` (default on in v4)
@@ -24,15 +26,12 @@ export function normalizeSettings(v: unknown): Settings {
   const version = typeof raw.settingsVersion === 'number' ? raw.settingsVersion : 1;
   const f = (raw.features ?? {}) as Record<string, unknown>;
 
-  const composerLineStyle: Settings['composerLineStyle'] = raw.composerLineStyle === 'bar' ? 'bar' : 'text';
-  const composerLineItems = { ...d.composerLineItems, ...((raw.composerLineItems as object | undefined) ?? {}) } as Settings['composerLineItems'];
-
   const settings: Settings = {
     settingsVersion: SETTINGS_VERSION,
     showBadge: bool(raw.showBadge, d.showBadge),
     showSidebarItem: bool(raw.showSidebarItem, d.showSidebarItem),
     composerLine: stored
-      ? migrateComposerLine({ version, stored: raw.composerLine, style: composerLineStyle, items: composerLineItems, defaults: d })
+      ? migrateComposerLine({ version, stored: raw.composerLine, style: raw.composerLineStyle, items: raw.composerLineItems })
       : d.composerLine,
     nearLimitPct: clampNearLimit(raw.nearLimitPct ?? d.nearLimitPct),
     theme: THEMES.includes(raw.theme as ThemePref) ? (raw.theme as ThemePref) : d.theme,
@@ -45,8 +44,6 @@ export function normalizeSettings(v: unknown): Settings {
     notifyReset: bool(raw.notifyReset, d.notifyReset),
     trackingEnabled: bool(raw.trackingEnabled, d.trackingEnabled),
     showDebug: bool(raw.showDebug, d.showDebug),
-    composerLineStyle,
-    composerLineItems,
   };
   // Every settings read goes through here, so colours everywhere follow the threshold.
   setNearLimit(settings.nearLimitPct);

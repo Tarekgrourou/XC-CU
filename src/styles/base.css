@@ -172,3 +172,13 @@
 .cu-rail-dot { position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; box-sizing: border-box; border-radius: var(--radius-pill); border: 1.5px solid var(--page); background: var(--neutral); }
 .cu-rail-dot.is-warn { background: var(--warn); }
 .cu-rail-dot.is-crit { background: var(--crit); }
+
+/* ---- composer line (v2 step 5.5) ---------------------------------------------------------
+ * Board Light "Composer line": the .xc-chip.is-line chip (tone from the panel head), then
+ * "{Heavy chat} · Continue in new chat" in --ink-2 with the link in ink, 600. */
+.cu-line { display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: 12px; }
+.cu-line-open { display: inline-flex; border-radius: var(--radius-pill); cursor: pointer; }
+.cu-line-open:focus-visible, .cu-line-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
+.cu-line-chat { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.cu-line-link { color: var(--ink); font-weight: 600; cursor: pointer; }
+.cu-line-link:hover { text-decoration: underline; text-underline-offset: 2px; }

@@ -139,6 +139,9 @@ export function Widget() {
     const offs = [
       bus.on('open-panel', () => patchUi({ collapsed: false })),
       bus.on('toggle-panel', () => patchUi({ collapsed: panelOpenRef.current })),
+      bus.on('continue', () => {
+        if (conversationId) setContinueOpen(true);
+      }),
       bus.on('snapshot', ({ chatId }) => {
         showToast("Claude's snapshot is ready");
         if (chatId === conversationId) setContinueOpen(true);

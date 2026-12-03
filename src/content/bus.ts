@@ -5,6 +5,8 @@ export interface BusEvents {
   'open-panel': void;
   /** the sidebar row: open the panel, or close it if it's already open */
   'toggle-panel': void;
+  /** the composer line's link: open "Continue in new chat" for the open chat */
+  continue: void;
   /** Claude started/finished streaming a reply */
   stream: { state: 'start' | 'end'; conversationId: string };
   /** a completion finished and was reported */

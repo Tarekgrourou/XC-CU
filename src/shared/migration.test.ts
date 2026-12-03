@@ -48,9 +48,6 @@ const V4_KEYS = [
   'notifyReset',
   'trackingEnabled',
   'showDebug',
-  // deprecated, kept until v2 step 5.5
-  'composerLineStyle',
-  'composerLineItems',
 ].sort();
 
 describe('settings v4 migration', () => {
@@ -72,11 +69,16 @@ describe('settings v4 migration', () => {
     expect(SETTINGS_VERSION).toBe(4);
   });
 
-  it('v3 → v4: pillMode is dropped (the corner pill is automatic); composerLineStyle and composerLineItems stay as stored (deprecated, still used)', () => {
+  it('v3 → v4: pillMode, composerLineStyle and composerLineItems are dropped (the pill is automatic, the line fixed)', () => {
     const s = normalizeSettings({ ...v3, pillMode: 'always', composerLine: true, composerLineStyle: 'bar', composerLineItems: { ...v3.composerLineItems, weekly: true } });
-    expect('pillMode' in s).toBe(false);
-    expect(s.composerLineStyle).toBe('bar');
-    expect(s.composerLineItems).toEqual({ session: true, context: true, repliesLeft: false, weekly: true });
+    for (const k of ['pillMode', 'composerLineStyle', 'composerLineItems']) expect(k in s).toBe(false);
+    expect(Object.keys(s).sort()).toEqual(V4_KEYS);
+  });
+
+  it('a v4 store still holding the old composer-line keys: dropped, the line as stored', () => {
+    const s = normalizeSettings({ ...DEFAULT_SETTINGS, composerLine: false, composerLineStyle: 'bar', composerLineItems: { weekly: true } });
+    expect(Object.keys(s).sort()).toEqual(V4_KEYS);
+    expect(s.composerLine).toBe(false);
   });
 
   it('v3 → v4: features.replyCost takes features.replyForecast', () => {

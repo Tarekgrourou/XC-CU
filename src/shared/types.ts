@@ -99,11 +99,6 @@ export interface Settings {
   trackingEnabled: boolean;
   /** Show debug info (surface states, migration, event count) in the panel. */
   showDebug: boolean;
-  /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5. 'text', or a thin session bar with the text. */
-  composerLineStyle: 'text' | 'bar';
-  /** @deprecated removed from SPEC "Settings v2"; still drives the composer line until v2 step 5.
-   * Which items the composer line shows, in this order; `repliesLeft` is no longer read. */
-  composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
 }
 
 /** Which tracked replies a view needs (the background owns the IndexedDB `events` store). */

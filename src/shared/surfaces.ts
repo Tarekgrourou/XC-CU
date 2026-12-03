@@ -106,39 +106,34 @@ export function failingSurfaces(health: SurfaceHealth, openTabIds: number[]): Su
 
 // ---- composer line: what fits --------------------------------------------------------
 
-export type ComposerItemId = 'session' | 'context' | 'weekly';
-export const COMPOSER_ITEMS: ComposerItemId[] = ['session', 'context', 'weekly'];
+/** Under a message box narrower than this the composer line hides (HANDOFF §4 "Hides below
+ * ~300 px free"). Measured on the whole row: the free gap beside Claude's centred disclaimer is
+ * only ~150–170 px at any window width, so a gap floor would hide the line everywhere (HANDOFF §11). */
+export const COMPOSER_MIN_PX = 300;
 
-export interface MeasuredItem {
-  id: ComposerItemId;
-  /** full text, and its rendered width in px */
-  width: number;
-  /** shorter forms of the session item, used when nothing else fits: "Session 6%", then "6%" */
-  shortWidth?: number;
-  tinyWidth?: number;
+/** Rendered widths of the line's three forms, in px. */
+export interface LineWidths {
+  /** the chip with its time, plus the chat link when there is one */
+  full: number;
+  /** the chip with its time */
+  noLink: number;
+  /** the chip's label alone ("Weekly 84%") */
+  label: number;
 }
 
-export type ComposerFit =
-  | { kind: 'items'; ids: ComposerItemId[] }
-  /** only the session %: "Session 6%", or just "6%" when `tiny` */
-  | { kind: 'session-only'; tiny: boolean }
-  | { kind: 'none' };
+export type LineFit = 'full' | 'no-link' | 'label' | 'none';
 
 /**
- * Degrades in steps: all items → drop items from the end → only the session % ("Session 6%",
- * then "6%") → nothing.
- * `separator` is the width between items, `extra` any fixed width (e.g. the bar).
+ * Loss order when space runs out (board "Composer line · what drops first"): the chat link, then
+ * the time, then the whole line. `available` is the free gap the line may use; nothing at all when
+ * the row under the message box is narrower than COMPOSER_MIN_PX.
  */
-export function fitComposerLine(items: MeasuredItem[], available: number, separator: number, extra = 0): ComposerFit {
-  for (let n = items.length; n > 0; n--) {
-    const shown = items.slice(0, n);
-    const width = shown.reduce((sum, i) => sum + i.width, 0) + separator * (n - 1) + extra;
-    if (width <= available) return { kind: 'items', ids: shown.map((i) => i.id) };
-  }
-  const session = items.find((i) => i.id === 'session');
-  if (session?.shortWidth !== undefined && session.shortWidth + extra <= available) return { kind: 'session-only', tiny: false };
-  if (session?.tinyWidth !== undefined && session.tinyWidth + extra <= available) return { kind: 'session-only', tiny: true };
-  return { kind: 'none' };
+export function fitComposerLine(w: LineWidths, available: number, rowWidth: number): LineFit {
+  if (rowWidth < COMPOSER_MIN_PX) return 'none';
+  if (w.full <= available) return 'full';
+  if (w.noLink <= available) return 'no-link';
+  if (w.label <= available) return 'label';
+  return 'none';
 }
 
 // ---- composer line: where it goes ----------------------------------------------------

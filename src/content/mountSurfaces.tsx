@@ -98,6 +98,8 @@ function layoutComposerHost() {
     width: `${width}px`,
   });
   if (host.getAttribute('data-width') !== String(width)) host.setAttribute('data-width', String(width));
+  const rowWidth = String(Math.round(r.width));
+  if (host.getAttribute('data-row-width') !== rowWidth) host.setAttribute('data-row-width', rowWidth);
 }
 
 function mountComposerLine({ row }: ComposerFooter) {

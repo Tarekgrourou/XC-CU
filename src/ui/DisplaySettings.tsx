@@ -7,15 +7,7 @@ import { BRAND } from '../shared/brand';
 import { NEAR_LIMIT_MAX, NEAR_LIMIT_MIN, NEAR_LIMIT_STEP } from '../shared/display';
 import { updateSettings } from '../shared/storage';
 import type { Settings } from '../shared/types';
-import { Card, cx, SectionLabel, Segmented, Toggle } from './primitives';
-
-type Items = Settings['composerLineItems'];
-
-const ITEM_LABELS: Array<{ id: keyof Items; label: string }> = [
-  { id: 'session', label: 'Session % + reset' },
-  { id: 'context', label: 'Context' },
-  { id: 'weekly', label: 'Weekly %' },
-];
+import { Card, SectionLabel, Toggle } from './primitives';
 
 /** One compact row: label and one-line description left, control right. */
 function Row({ label, hint, children }: { label: string; hint: string; children: React.ReactNode }) {
@@ -34,7 +26,6 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
 
 export function DisplaySettings({ settings: s }: { settings: Settings }) {
   const set = (patch: Partial<Settings>) => void updateSettings(patch);
-  const setItem = (id: keyof Items, on: boolean) => set({ composerLineItems: { ...s.composerLineItems, [id]: on } });
 
   return (
     <Card className="py-2" >
@@ -51,36 +42,10 @@ export function DisplaySettings({ settings: s }: { settings: Settings }) {
         />
         <Toggle
           label="Composer line"
-          hint="A quiet line in the row under Claude's message box"
+          hint="A quiet line under the message box. Adds this chat's size once it gets heavy."
           checked={s.composerLine}
           onChange={(v) => set({ composerLine: v })}
         />
-        <div className={cx('ml-1 border-l border-line/10 pl-3', !s.composerLine && 'pointer-events-none opacity-40')} role="group" aria-label="Composer line options">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1 py-1">
-            {ITEM_LABELS.map((i) => (
-              <label key={i.id} className="flex cursor-pointer items-center gap-2 text-xs text-ink-2">
-                <input
-                  type="checkbox"
-                  checked={s.composerLineItems[i.id]}
-                  disabled={!s.composerLine}
-                  onChange={(e) => setItem(i.id, e.target.checked)}
-                  className="h-3.5 w-3.5 accent-ink"
-                />
-                {i.label}
-              </label>
-            ))}
-          </div>
-          <Row label="Style" hint="Text, or a thin session bar with the text">
-            <Segmented
-              value={s.composerLineStyle}
-              onChange={(composerLineStyle) => set({ composerLineStyle })}
-              options={[
-                { value: 'text', label: 'Text' },
-                { value: 'bar', label: 'Bar' },
-              ]}
-            />
-          </Row>
-        </div>
         <Row label="Panel" hint="Opens when you click the sidebar row, pill or composer line">
           <span className="text-2xs text-ink-3">On click</span>
         </Row>

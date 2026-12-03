@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../shared/constants';
-import { fitComposerLine, largestGap, surfaceIssue, validateComposerRow, type MeasuredItem } from '../shared/surfaces';
+import { fitComposerLine, largestGap, surfaceIssue, validateComposerRow } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
 import { attachHost, createSurfaceRegistry, type AnchorResult } from './surfaces';
 
@@ -160,24 +160,19 @@ describe('composer line placement and degradation', () => {
     expect(largestGap({ left: 0, right: 100 }, [{ left: 0, right: 100 }])).toBeNull();
   });
 
-  const items: MeasuredItem[] = [
-    { id: 'session', width: 170, shortWidth: 80, tinyWidth: 24 },
-    { id: 'context', width: 80 },
-    { id: 'weekly', width: 70 },
-  ];
+  // Board ladder: 640 px all, 460 px no link, 340 px label only, < 300 px nothing.
+  const w = { full: 560, noLink: 230, label: 96 };
 
-  it('shows everything when it fits, then drops items from the end', () => {
-    expect(fitComposerLine(items, 400, 18)).toEqual({ kind: 'items', ids: ['session', 'context', 'weekly'] });
-    expect(fitComposerLine(items, 300, 18)).toEqual({ kind: 'items', ids: ['session', 'context'] });
-    expect(fitComposerLine(items, 180, 18)).toEqual({ kind: 'items', ids: ['session'] });
+  it('drops the chat link, then the time, then everything', () => {
+    expect(fitComposerLine(w, 640, 768)).toBe('full');
+    expect(fitComposerLine(w, 460, 768)).toBe('no-link');
+    expect(fitComposerLine(w, 166, 768)).toBe('label'); // the live gap beside Claude's disclaimer
+    expect(fitComposerLine(w, 90, 768)).toBe('none');
   });
 
-  it('then shows only the session % ("Session 6%", then "6%"), then nothing', () => {
-    expect(fitComposerLine(items, 120, 18)).toEqual({ kind: 'session-only', tiny: false });
-    expect(fitComposerLine(items, 60, 18)).toEqual({ kind: 'session-only', tiny: true });
-    expect(fitComposerLine(items, 20, 18)).toEqual({ kind: 'none' });
-    expect(fitComposerLine(items, 60, 18, 36)).toEqual({ kind: 'session-only', tiny: true });
-    expect(fitComposerLine(items, 50, 18, 36)).toEqual({ kind: 'none' });
+  it('hides under a message box narrower than ~300 px, whatever would fit', () => {
+    expect(fitComposerLine(w, 290, 299)).toBe('none');
+    expect(fitComposerLine(w, 290, 300)).toBe('no-link');
   });
 });
 

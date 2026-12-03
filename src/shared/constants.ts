@@ -52,9 +52,6 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyReset: true,
   trackingEnabled: true,
   showDebug: false,
-  // Deprecated until v2 step 5.5 (see Settings).
-  composerLineStyle: 'text',
-  composerLineItems: { session: true, context: true, repliesLeft: false, weekly: false },
 };
 
 export const DEFAULT_HEALTH: SyncHealth = {

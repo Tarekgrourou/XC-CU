@@ -260,3 +260,30 @@ describe('sidebar chip (the pill shrunk)', () => {
     expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).chip).toBe('—');
   });
 });
+
+describe('composer line (board Light "Composer line")', () => {
+  const text = (v: PanelView) => [v.line.label, v.line.time, v.line.chat];
+  it("the hero with its time; tone is the head's", () => {
+    expect(text(view(CALM, { tokens: 46_800 }))).toEqual(['Session 22%', 'resets in 2h 48m', null]);
+    const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
+    expect(weekly.line.label).toBe('Weekly 84%');
+    expect(weekly.head.tone).toBe('warn');
+    const crit = view(snap({ session: [96, NOW + 40 * MIN], weekly: 71 }));
+    expect([crit.line.label, crit.line.time, crit.head.tone]).toEqual(['Session 96%', 'back in 40m', 'crit']);
+  });
+  it('adds the chat link only once the chat is Heavy or Near limit', () => {
+    expect(view(CALM, { tokens: 100_000 }).line.chat).toBeNull(); // Growing
+    expect(view(CALM, { tokens: 160_000 }).line.chat).toBe('Heavy chat');
+    expect(view(CALM, { tokens: 190_000 }).line.chat).toBe('Chat near limit');
+    expect(view(CALM, { tokens: 190_000, page: 'new' }).line.chat).toBeNull();
+    expect(view(CALM, { tokens: 190_000, features: { contextMeter: false, paceIndicator: true, replyCost: true } }).line.chat).toBeNull();
+  });
+  it('edge states: no number that looks current', () => {
+    expect(text(view(null))).toEqual(['Waiting for claude.ai', '', null]);
+    expect(view(CALM, { health: unreadable('signed-out') }).line.label).toBe('Signed out');
+    expect(view(CALM, { health: unreadable('http') }).line.label).toBe('Limits unreadable');
+    expect(view(CALM, { online: false }).line.label).toBe('Offline');
+    expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).line).toMatchObject({ label: 'Session reset · updating…', time: '' });
+    expect(view(CALM, { health: unreadable('http'), tokens: 160_000 }).line.chat).toBe('Heavy chat');
+  });
+});
