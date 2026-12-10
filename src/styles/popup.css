@@ -13,7 +13,7 @@ body {
 }
 
 body {
-  width: 340px;
+  width: var(--width-popup);
   /* No fixed height: Chrome sizes the popup to its content (capped at 600px; the body scrolls). */
   overflow: hidden;
   background: var(--surface);
@@ -22,7 +22,7 @@ body {
 /* ---- toolbar popup (v2 step 5.6; boards Toolbar popup + Popup warning) --------------------
  * The board's card is the popup window itself: Chrome draws the frame, so no border, radius or
  * shadow here (HANDOFF §11). */
-.cu-popup { width: 340px; max-height: 600px; border: 0; border-radius: 0; box-shadow: none; }
+.cu-popup { width: var(--width-popup); max-height: 600px; border: 0; border-radius: 0; box-shadow: none; }
 .cu-popup-body { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; overflow-y: auto; }
 .cu-head-ago { font-size: 11px; font-weight: 400; color: var(--ink-meta); }
 .xc-head.is-warn .cu-head-ago, .xc-head.is-crit .cu-head-ago { color: inherit; opacity: .75; }
@@ -93,6 +93,6 @@ body {
 .cu-first { display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 4px; }
 .cu-first > p { margin: 0; font-size: 18px; line-height: 25px; font-weight: 600; letter-spacing: -0.01em; }
 .cu-first > span { font-size: 13px; line-height: 19px; color: var(--ink-2); }
-.cu-btn-42 { height: 42px; margin: 0 4px; }
+.cu-first-action { margin: 0 4px; }
 .cu-foot-link { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .cu-foot-link:hover { color: var(--ink); }

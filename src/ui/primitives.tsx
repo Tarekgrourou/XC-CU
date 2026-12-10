@@ -20,11 +20,9 @@ export function pctTextTone(pct: number): string {
   return level === 'danger' ? 'text-danger' : level === 'warn' ? 'text-caution' : 'text-ink';
 }
 
-/** One primary action per view: clay fill. Everything else is `buttonSecondary`. */
-export const buttonPrimary =
-  'flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-on-primary transition-colors hover:bg-accent/90';
-export const buttonSecondary =
-  'flex items-center justify-center gap-1.5 rounded-lg border border-line/15 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-line/5';
+/** Shared actions use the design system's size, contrast, and focus treatment. */
+export const buttonPrimary = 'xc-btn is-primary';
+export const buttonSecondary = 'xc-btn';
 
 export function Meter({ value, className, tone }: { value: number | null; className?: string; tone?: string }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));

@@ -220,7 +220,7 @@ describe('limit rules', () => {
     const opusChat = { activeModel: 'claude-opus-4-1', recentFamilies: ['sonnet'] };
     const s = state(snap({ session: [100, NOW + 27 * MIN], weekly: 90 }), opusChat);
     expect(s.hero?.key).toBe('session');
-    expect(s.head).toEqual({ text: 'Session limit reached · back in 27m', level: 'reached' });
+    expect(s.head).toEqual({ text: 'Session out until 17:27', level: 'reached' });
     expect(s.action).toEqual({ kind: 'wait', text: 'Back in 27m' });
     expect(s.badge).toEqual({ text: '100%', level: 'reached' });
     // Weekly reached too: both have run out, weekly resets later → weekly is the hero, still no switch.
@@ -282,7 +282,7 @@ describe('limit rules', () => {
     );
     const reached = state(snap({ session: [100, NOW + 27 * MIN], weekly: 50 }), { replyCosts: [{ ts: NOW - MIN, cost: 3 }] });
     expect(limitsDebugLine(reached)).toBe(
-      'Limits state: hero session 100% reached · order session 100% > weekly 50% · head "Session limit reached · back in 27m" · action wait "Back in 27m" · reply cost Reply cost ~3% · avg ~3%',
+      'Limits state: hero session 100% reached · order session 100% > weekly 50% · head "Session out until 17:27" · action wait "Back in 27m" · reply cost Reply cost ~3% · avg ~3%',
     );
   });
 

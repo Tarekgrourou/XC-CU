@@ -296,7 +296,10 @@ const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 function headFor(hero: LimitState | null, all: LimitState[], now: number): LimitsState['head'] {
   if (hero && hero.level !== 'calm') {
-    if (hero.level === 'reached') return { text: `${hero.name} limit reached · ${hero.text.back}`, level: 'reached' };
+    if (hero.level === 'reached') {
+      const until = hero.resetsAt === null ? '' : ` until ${formatClock(hero.resetsAt, now)}`;
+      return { text: `${hero.name} out${until}`, level: 'reached' };
+    }
     if (hero.runOutTime !== null) return { text: `${hero.name} ${headRunOut(hero.runOutTime, now)}`, level: hero.level };
     // Amber by percent but not running out (no board has this state; HANDOFF §11).
     return { text: `${hero.name} at ${Math.round(hero.pct!)}%${hero.text.reset ? ` · ${hero.text.reset}` : ''}`, level: hero.level };

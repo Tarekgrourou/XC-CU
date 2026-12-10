@@ -3,6 +3,7 @@
 :root, [data-theme="light"] {
   --page: #F1F1F3;
   --surface: #FFFFFF;
+  --button-surface: var(--surface);
   --surface-sunken: #F5F5F7;
   --line: #E6E6E9;
   --line-soft: #ECECEF;
@@ -36,6 +37,7 @@
 [data-theme="dark"] {
   --page: #1E1E21;
   --surface: #18181B;
+  --button-surface: transparent;
   --surface-sunken: #222226;
   --line: #2E2E33;
   --line-soft: #33333A;
@@ -70,6 +72,7 @@
   [data-theme="auto"] {
     --page: #1E1E21;
     --surface: #18181B;
+    --button-surface: transparent;
     --surface-sunken: #222226;
     --line: #2E2E33;
     --line-soft: #33333A;
@@ -114,17 +117,37 @@
   --radius-popup: 24px;
   --radius-section: 18px;
   --radius-small: 12px;
+  --radius-tile: 14px;
+  --radius-card: 16px;
+  --space-2\.5: 10px;
+  --space-half: 2px;
+  --width-popup: 360px;
+  --height-chip: 22px;
+  --height-composer-chip: 24px;
+  --height-action-chip: 28px;
+  --height-pill: 34px;
+  --height-badge: 18px;
+  --height-button: 40px;
+  --height-button-small: 36px;
+  --text-meta: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-group-title: 14px;
+  --text-figure: 15px;
+  --text-stat: 17px;
+  --text-countdown: 20px;
+  --text-hero: 56px;
+  --leading-hero: 52px;
   --width-panel: 340px;
   --height-head: 44px;
   --height-bar: 8px;
   --height-bar-row: 4px;
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-.t-hero { font-family: var(--font-sans); font-size: 56px; line-height: 52px; font-weight: 600; letter-spacing: -0.04em; }
-.t-hero-compact { font-family: var(--font-sans); font-size: 44px; line-height: 42px; font-weight: 600; letter-spacing: -0.04em; }
-.t-figure { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 600; }
-.t-title { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
-.t-body { font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-weight: 400; }
-.t-body-strong { font-family: var(--font-sans); font-size: 13px; line-height: 19px; font-weight: 600; }
-.t-label { font-family: var(--font-sans); font-size: 12px; line-height: 17px; font-weight: 400; }
-.t-meta { font-family: var(--font-sans); font-size: 11px; line-height: 15px; font-weight: 400; }
+.t-hero, .t-hero-compact { font-family: var(--font-sans); font-size: var(--text-hero); line-height: var(--leading-hero); font-weight: 600; letter-spacing: -0.04em; }
+.t-figure { font-family: var(--font-sans); font-size: var(--text-figure); line-height: 20px; font-weight: 600; }
+.t-title { font-family: var(--font-sans); font-size: var(--text-stat); line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.t-body { font-family: var(--font-sans); font-size: var(--text-body); line-height: 19px; font-weight: 400; }
+.t-body-strong { font-family: var(--font-sans); font-size: var(--text-body); line-height: 19px; font-weight: 600; }
+.t-label { font-family: var(--font-sans); font-size: var(--text-label); line-height: 17px; font-weight: 400; }
+.t-meta { font-family: var(--font-sans); font-size: var(--text-meta); line-height: 15px; font-weight: 400; }

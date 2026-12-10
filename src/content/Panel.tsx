@@ -118,7 +118,7 @@ function Hero({ hero }: { hero: HeroView }) {
   return (
     <section className="xc-hero" aria-label={hero.label}>
       <div className="xc-hero-top">
-        <span className={cx('xc-num cu-num', TONE_CLASS[hero.tone], hero.dash && 'cu-dash')}>{hero.value}</span>
+        <span className={cx('xc-num cu-num', TONE_CLASS[hero.tone])}>{hero.value}</span>
         <div className="xc-hero-label">
           <b>{hero.label}</b>
           {hero.reset && <span className="cu-num">{hero.reset}</span>}
@@ -152,7 +152,7 @@ function Notice({ notice, onAction }: { notice: NoticeView; onAction: (a: Health
       {notice.button && (
         <button
           type="button"
-          className={cx('xc-btn is-wide cu-btn-38', notice.button.primary && 'is-primary')}
+          className={cx('xc-btn is-wide', notice.button.primary && 'is-primary')}
           onClick={() => onAction(notice.button!.action)}
         >
           {notice.button.label}
@@ -203,7 +203,7 @@ function Chat({ chat, info, onContinue }: { chat: ChatView; info: string; onCont
       )}
       {chat.hint && <p className="cu-ctx-hint">{chat.hint}</p>}
       {chat.button && onContinue && (
-        <button type="button" className={cx('xc-btn is-wide cu-btn-38', chat.button === 'primary' && 'is-primary')} onClick={onContinue}>
+        <button type="button" className={cx('xc-btn is-wide', chat.button === 'primary' && 'is-primary')} onClick={onContinue}>
           Continue in new chat
         </button>
       )}

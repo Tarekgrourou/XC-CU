@@ -154,10 +154,10 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
           onChange={(v) => set({ showDebug: v })}
         />
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <button type="button" onClick={() => exportJson().then(() => onToast('Exported JSON'))} className={buttonSecondary}>
+          <button type="button" onClick={() => exportJson().then(() => onToast('Exported JSON'))} className={cx(buttonSecondary, 'is-small')}>
             <DownloadIcon size={14} /> Export JSON
           </button>
-          <button type="button" onClick={() => exportCsv().then(() => onToast('Exported CSV'))} className={buttonSecondary}>
+          <button type="button" onClick={() => exportCsv().then(() => onToast('Exported CSV'))} className={cx(buttonSecondary, 'is-small')}>
             <DownloadIcon size={14} /> Export CSV
           </button>
         </div>
@@ -170,10 +170,7 @@ export function SettingsView({ state, onToast }: { state: StoreState; onToast: (
             onToast('Usage data cleared');
           }}
           onBlur={() => setConfirmClear(false)}
-          className={cx(
-            'mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
-            confirmClear ? 'bg-danger text-white' : 'text-danger hover:bg-danger/10',
-          )}
+          className="xc-btn is-small is-wide is-danger-quiet mt-2"
         >
           <TrashIcon size={14} /> {confirmClear ? 'Click again to delete all tracked data' : 'Clear tracked data'}
         </button>

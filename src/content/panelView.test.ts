@@ -144,7 +144,7 @@ describe('panel states (§6.1)', () => {
 describe('edge states (§6.2)', () => {
   it('limit reached: wait note with what is still possible; Continue primary', () => {
     const v = view(snap({ session: [100, NOW + 27 * MIN], weekly: 71 }));
-    expect(v.head).toEqual({ text: 'Session limit reached · back in 27m', tone: 'crit' });
+    expect(v.head).toEqual({ text: 'Session out until 17:27', tone: 'crit' });
     expect(v.hero).toMatchObject({ value: '100%', tone: 'crit', left: '4h 33m of 5h passed', right: 'Back in 27m', rightTone: 'crit' });
     expect(v.action).toBeNull();
     expect(v.notice).toEqual({

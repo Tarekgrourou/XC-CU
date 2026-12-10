@@ -106,34 +106,28 @@ export function failingSurfaces(health: SurfaceHealth, openTabIds: number[]): Su
 
 // ---- composer line: what fits --------------------------------------------------------
 
-/** Under a message box narrower than this the composer line hides (HANDOFF §4 "Hides below
- * ~300 px free"). Measured on the whole row: the free gap beside Claude's centred disclaimer is
- * only ~150–170 px at any window width, so a gap floor would hide the line everywhere (HANDOFF §11). */
-export const COMPOSER_MIN_PX = 300;
+/** The board widths describe the whole composer row. Its actual free gap can be much smaller. */
+export const COMPOSER_MIN_PX = 220;
+export const LINE_FORMS = ['full', 'link', 'untimed', 'compact', 'label'] as const;
+export type LineForm = (typeof LINE_FORMS)[number];
+export type LineWidths = Readonly<Record<LineForm, number>>;
 
-/** Rendered widths of the line's three forms, in px. */
-export interface LineWidths {
-  /** the chip with its time, plus the chat link when there is one */
-  full: number;
-  /** the chip with its time */
-  noLink: number;
-  /** the chip's label alone ("Weekly 84%") */
-  label: number;
+export function fitComposerLine(widths: LineWidths, available: number, rowWidth: number, hasChatLink = true): LineForm | 'none' {
+  if (rowWidth < COMPOSER_MIN_PX) return 'none';
+  if ((!hasChatLink || rowWidth > 460) && widths.full <= available) return 'full';
+  if (rowWidth > 340 && widths.link <= available) return 'link';
+  if ((!hasChatLink || rowWidth > 260) && widths.untimed <= available) return 'untimed';
+  if (widths.compact <= available) return 'compact';
+  return widths.label <= available ? 'label' : 'none';
 }
 
-export type LineFit = 'full' | 'no-link' | 'label' | 'none';
-
-/**
- * Loss order when space runs out (board "Composer line · what drops first"): the chat link, then
- * the time, then the whole line. `available` is the free gap the line may use; nothing at all when
- * the row under the message box is narrower than COMPOSER_MIN_PX.
- */
-export function fitComposerLine(w: LineWidths, available: number, rowWidth: number): LineFit {
-  if (rowWidth < COMPOSER_MIN_PX) return 'none';
-  if (w.full <= available) return 'full';
-  if (w.noLink <= available) return 'no-link';
-  if (w.label <= available) return 'label';
-  return 'none';
+export function composerLineCopy(line: { label: string; time: string; chat: string | null }, form: LineForm) {
+  const short = form === 'compact' || form === 'label';
+  const used = !short && line.label.endsWith('%') ? ' used' : '';
+  const timed = form === 'full' || form === 'link';
+  const when = timed && line.time ? ` · ${line.time}` : '';
+  const link = line.chat && form !== 'label' ? (short ? 'Continue' : 'Continue in new chat') : null;
+  return { chip: line.label + used + when, chat: form === 'full' ? line.chat : null, link };
 }
 
 // ---- composer line: where it goes ----------------------------------------------------

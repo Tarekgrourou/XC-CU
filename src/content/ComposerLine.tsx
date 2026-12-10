@@ -1,28 +1,20 @@
-/* The composer line (HANDOFF §4; board Light "Composer line"): a quiet line in the free space of
- * the row under Claude's message box. A chip with the hero limit and its time ("Session 22% ·
- * resets in 2h 49m", amber / red with the panel head), then "Heavy chat · Continue in new chat"
- * once the open chat is Heavy or Near limit. Words and tone come from the panel view model.
- * The host is positioned over free space only (mountSurfaces.tsx), so Claude's disclaimer and
- * model selector are never pushed, wrapped or covered. When space runs out it loses the chat
- * link, then the time, then everything; under a message box narrower than ~300 px it hides
- * ('no-room': the corner pill takes over). The chip opens the panel; the link opens "Continue in new chat". */
+/* Measure complete line variants inside the extension's shadow root. The mount supplies
+ * both the whole row width and the free gap beside the site's existing controls. */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
 import { BRAND } from '../shared/brand';
-import { fitComposerLine, type LineWidths } from '../shared/surfaces';
+import { fitComposerLine, LINE_FORMS, type LineWidths } from '../shared/surfaces';
 import { useLimitsState, useNow, useOnline, useStore } from '../ui/hooks';
-import { cx } from '../ui/primitives';
+import { ComposerLineForm } from './ComposerLineForm';
 import { bus } from './bus';
 import { debugSessionPct } from './debug';
-import { panelView, type LineView, type PanelView } from './panelView';
+import { panelView, type PanelView } from './panelView';
 import { surfaces } from './surfaceStore';
 import { useClaudeDark } from './useClaudeDark';
 
 const TONE: Record<PanelView['head']['tone'], string> = { calm: '', hollow: '', warn: 'is-warn', crit: 'is-crit' };
-/** the gap between the chip and the chat link (board: 10 px) */
-const GAP_PX = 10;
 
 /** A number the mount writes on the host: `data-width` (the free gap), `data-row-width` (the row). */
 function useHostNumber(host: HTMLElement, attr: string): number {
@@ -34,31 +26,6 @@ function useHostNumber(host: HTMLElement, attr: string): number {
     return () => mo.disconnect();
   }, [host, attr]);
   return w;
-}
-
-function Chip({ line, tone, time }: { line: LineView; tone: string; time: boolean }) {
-  return (
-    <span className={cx('xc-chip is-line cu-num', tone)}>
-      <span className="xc-dot" aria-hidden="true" />
-      {line.label}
-      {time && line.time ? ` · ${line.time}` : ''}
-    </span>
-  );
-}
-
-function ChatLink({ chat, onContinue }: { chat: string; onContinue?: () => void }) {
-  return (
-    <span className="cu-line-chat">
-      {chat} ·{' '}
-      {onContinue ? (
-        <button type="button" className="cu-line-link" onClick={onContinue}>
-          Continue in new chat
-        </button>
-      ) : (
-        <b className="cu-line-link">Continue in new chat</b>
-      )}
-    </span>
-  );
 }
 
 export function ComposerLine({ host }: { host: HTMLElement }) {
@@ -95,19 +62,26 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
   const line = view?.line ?? null;
   const tone = view ? TONE[view.head.tone] : '';
 
-  // Measure the three forms off-screen, then pick the one that fits.
   const measureRef = useRef<HTMLDivElement>(null);
   const [widths, setWidths] = useState<LineWidths | null>(null);
-  const key = line ? `${line.label}|${line.time}|${line.chat}|${tone}` : '';
   useLayoutEffect(() => {
-    const el = measureRef.current;
-    if (!el) return;
-    const w = (m: string) => Math.ceil(el.querySelector(`[data-m="${m}"]`)?.getBoundingClientRect().width ?? 0);
-    const noLink = w('chip');
-    setWidths({ full: line?.chat ? noLink + GAP_PX + w('chat') : noLink, noLink, label: w('label') });
-  }, [key]);
+    const container = measureRef.current;
+    if (!container) return;
+    const forms = Array.from(container.children);
+    const measure = () => {
+      const next = {} as Record<(typeof LINE_FORMS)[number], number>;
+      LINE_FORMS.forEach((form, index) => {
+        next[form] = Math.ceil(forms[index].getBoundingClientRect().width);
+      });
+      setWidths(previous => previous && LINE_FORMS.every(form => previous[form] === next[form]) ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    forms.forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [line?.label, line?.time, line?.chat, tone]);
 
-  const fit = widths ? fitComposerLine(widths, available, rowWidth) : null;
+  const fit = widths ? fitComposerLine(widths, available, rowWidth, Boolean(line?.chat)) : null;
   useEffect(() => {
     if (fit) surfaces.report('composerLine', fit === 'none' ? 'no-room' : 'mounted', fit === 'none' ? `${available}px free` : undefined);
   }, [fit, available]);
@@ -118,27 +92,12 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
 
   return (
     <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={{ height: '100%', fontFamily: 'var(--cu-font, inherit)' }}>
-      {/* Off-screen measuring: the same chips and link as the line. */}
-      <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 flex whitespace-nowrap">
-        <span data-m="chip" className="inline-flex">
-          <Chip line={line} tone={tone} time />
-        </span>
-        <span data-m="label" className="inline-flex">
-          <Chip line={line} tone={tone} time={false} />
-        </span>
-        {line.chat && (
-          <span data-m="chat" className="inline-flex">
-            <ChatLink chat={line.chat} />
-          </span>
-        )}
+      <div ref={measureRef} aria-hidden="true" className="cu-line-measure">
+        {LINE_FORMS.map(form => <ComposerLineForm key={form} form={form} line={line} tone={tone} label={label} />)}
       </div>
       {fit && fit !== 'none' && (
-        <div className="cu-line">
-          <button type="button" className="cu-line-open" onClick={() => bus.emit('open-panel')} aria-label={label} title={label}>
-            <Chip line={line} tone={tone} time={fit !== 'label'} />
-          </button>
-          {fit === 'full' && line.chat && <ChatLink chat={line.chat} onContinue={openContinue} />}
-        </div>
+        <ComposerLineForm form={fit} line={line} tone={tone} label={label}
+          onOpen={() => bus.emit('open-panel')} onContinue={openContinue} />
       )}
     </div>
   );

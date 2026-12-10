@@ -63,7 +63,7 @@ describe('popup head and sentence (§6.3)', () => {
   });
   it('reached: when it is full again and what the other limit has left', () => {
     const { head, sentence } = setup(snap([100, NOW + 27 * MIN], 71));
-    expect(head).toMatchObject({ text: 'Session limit reached · back in 27m', tone: 'crit' });
+    expect(head).toMatchObject({ text: 'Session out until 17:27', tone: 'crit' });
     expect(sentence).toBe('Full again at 17:27. Weekly still has 29% left.');
   });
   it('first run and unreadable use the panel head, never a number', () => {

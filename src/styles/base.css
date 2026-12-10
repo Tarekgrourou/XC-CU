@@ -101,11 +101,11 @@
 }
 .cu-panel-open { animation: cu-panel-open 220ms ease-out both; }
 
-/* Hero: the dash (no reading) is drawn smaller than a number. */
-.xc-num.cu-dash { font-size: 48px; letter-spacing: -0.03em; }
 .xc-bar > i, .xc-time > i { transition: width 400ms ease-out; }
 
 /* Action: instruction text when Claude's model menu can't be opened for the user. */
+.cu-dialog .xc-btn { height: var(--height-button); font-size: var(--text-body); }
+.cu-instruction, .cu-snap-chip { white-space: nowrap; }
 .cu-instruction { margin: 0; padding: 10px 12px; border-radius: var(--radius-pill); background: var(--surface-sunken); font-size: 13px; line-height: 18px; font-weight: 600; text-align: center; color: var(--ink); }
 .cu-wait { margin: 2px 4px 4px; }
 
@@ -114,7 +114,6 @@
 .cu-notice.is-dashed { background: var(--surface); border: 1px dashed var(--line-control); }
 .cu-notice b { font-size: 13px; line-height: 18px; font-weight: 600; }
 .cu-notice p { margin: 0; font-size: 12px; line-height: 18px; color: var(--ink-2); }
-.cu-btn-38 { height: 38px; }
 
 /* This chat */
 .cu-chat { gap: 10px; }
@@ -164,9 +163,11 @@
 /* ---- composer line (v2 step 5.5) ---------------------------------------------------------
  * Board Light "Composer line": the .xc-chip.is-line chip (tone from the panel head), then
  * "{Heavy chat} · Continue in new chat" in --ink-2 with the link in ink, 600. */
-.cu-line { display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: 12px; }
+.cu-line-measure { position: absolute; inset: 0; visibility: hidden; pointer-events: none; overflow: hidden; }
+.cu-line-measure > .cu-line { width: max-content; }
+.cu-line { display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: var(--text-label); }
 .cu-line-open { display: inline-flex; border-radius: var(--radius-pill); cursor: pointer; }
 .cu-line-open:focus-visible, .cu-line-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
-.cu-line-chat { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.cu-line-chat { color: var(--ink-2); font-size: var(--text-label); white-space: nowrap; }
 .cu-line-link { color: var(--ink); font-weight: 600; cursor: pointer; }
 .cu-line-link:hover { text-decoration: underline; text-underline-offset: 2px; }

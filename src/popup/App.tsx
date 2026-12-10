@@ -116,7 +116,7 @@ export function App() {
         {showSettings ? (
           <>
             <SettingsView state={state} onToast={setToast} />
-            <button type="button" className="xc-btn is-wide cu-btn-38" onClick={() => chrome.runtime.openOptionsPage()}>
+            <button type="button" className="xc-btn is-wide" onClick={() => chrome.runtime.openOptionsPage()}>
               All settings ↗
             </button>
           </>
@@ -365,7 +365,7 @@ function Attention({
           <b>{view.notice.title}</b>
           {view.notice.body && <p>{view.notice.body}</p>}
           {view.notice.button && (
-            <button type="button" className="xc-btn is-primary is-wide cu-btn-38" onClick={() => onAction(view.notice!.button!.action)}>
+            <button type="button" className="xc-btn is-primary is-wide" onClick={() => onAction(view.notice!.button!.action)}>
               {actionLabel(view.notice.button.action)}
             </button>
           )}
@@ -412,7 +412,7 @@ function FirstRun({ onOpen }: { onOpen: () => void }) {
           ))}
         </div>
       </section>
-      <button type="button" className="xc-btn is-primary is-wide cu-btn-42" onClick={onOpen}>
+      <button type="button" className="xc-btn is-primary is-wide cu-first-action" onClick={onOpen}>
         Open claude.ai
       </button>
     </>
@@ -424,7 +424,7 @@ function IssueNote({ issue, label, onAction }: { issue: HealthIssue; label: stri
     <section className="xc-section cu-notice" aria-label={issue.title}>
       <b>{issue.title}</b>
       {issue.detail && <p>{issue.detail}</p>}
-      <button type="button" className="xc-btn is-wide cu-btn-38" onClick={() => onAction(issue.action)}>
+      <button type="button" className="xc-btn is-wide" onClick={() => onAction(issue.action)}>
         {label}
       </button>
     </section>
