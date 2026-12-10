@@ -60,7 +60,9 @@
       .composer { margin: 0; width: min(680px, 90%); min-height: 110px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; color: var(--ink3); box-shadow: 0 2px 12px rgba(0,0,0,.04); }
       .tools { position: fixed; top: 12px; right: 12px; display: flex; gap: 6px; align-items: center; font-size: 12px; }
       .tools button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
-      .tools .badge { padding: 4px 8px; border-radius: 6px; background: #c96442; color: #fff; }
+      .tools #toolbar-preview { position: relative; display: inline-flex; margin-right: 8px; }
+      .tools #ring { width: 28px; height: 28px; }
+      .tools .badge { position: absolute; bottom: -3px; right: -8px; border-radius: 999px; padding: 1px 4px; color: white; font-size: 11px; }
       #popup-frame { position: fixed; top: 52px; right: 12px; width: 400px; height: 580px; border: 0; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
       .hidden { display: none; }
     </style>
@@ -111,7 +113,7 @@
     </main>
 
     <div class="tools">
-      <span>badge <span id="badge" class="badge">—</span></span>
+      <span id="toolbar-preview"><canvas id="ring" width="32" height="32"></canvas><span id="badge" class="badge" hidden></span></span>
       <button id="theme">Toggle dark</button>
       <button id="simulate">Simulate message</button>
       <button id="long-chat">Long chat</button>

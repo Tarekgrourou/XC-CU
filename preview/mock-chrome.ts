@@ -101,6 +101,12 @@ const badge = { text: '' };
   },
   windows: { update: async () => undefined },
   action: {
+    setIcon: async (icon: { imageData?: Record<number, ImageData>; path?: Record<number, string> }) => {
+      document.dispatchEvent(new CustomEvent('mock-icon', { detail: icon }));
+    },
+    setTitle: async ({ title }: { title: string }) => {
+      document.dispatchEvent(new CustomEvent('mock-title', { detail: title }));
+    },
     setBadgeText: async ({ text }: { text: string }) => {
       badge.text = text;
       document.dispatchEvent(new CustomEvent('mock-badge', { detail: text }));

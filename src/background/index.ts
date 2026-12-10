@@ -1,11 +1,13 @@
 /* Service worker: the single writer for tracked data (so several claude.ai tabs
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
+import { toolbarState } from '../shared/toolbar';
+import { setToolbar } from './toolbar';
 import { CLAUDE_TABS } from '../claude/urls';
-import { BADGE_COLORS, KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
+import { KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
 import { limitsUnreadable } from '../shared/health';
 import { mergeLimits } from '../shared/limits';
-import { computeLimitsState, type Level } from '../shared/limits-state';
+import { computeLimitsState } from '../shared/limits-state';
 import { addReplyCost, completePairing, startPairing, type PendingReply, type ReplyCostSample } from '../shared/replyCost';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
@@ -244,32 +246,26 @@ async function saveLimits(snapshot: LimitsSnapshot) {
 
 // ---- badge -------------------------------------------------------------------
 
-const BADGE_COLOR: Record<Level | 'unknown', string> = {
-  calm: BADGE_COLORS.neutral,
-  warn: BADGE_COLORS.caution,
-  crit: BADGE_COLORS.danger,
-  reached: BADGE_COLORS.danger,
-  unknown: BADGE_COLORS.neutral,
-};
-
-/** The most urgent limit's % and level (limits-state); "!" when limits can't be read; nothing while a reset waits for its reading. */
-async function updateBadge() {
-  const raw = await chrome.storage.local.get([KEYS.limits, KEYS.health]);
-  const settings = await getSettings();
-  const limits: LimitsSnapshot | null = raw[KEYS.limits] ?? null;
-  const { badge } = computeLimitsState({
-    limits,
-    now: Date.now(),
-    nearLimitPct: settings.nearLimitPct,
-    unreadable: limitsUnreadable(normalizeHealth(raw[KEYS.health])),
-  });
-  if (!settings.showBadge || !badge) {
-    await chrome.action.setBadgeText({ text: '' });
-    return;
-  }
-  await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR[badge.level] });
-  await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
-  await chrome.action.setBadgeText({ text: badge.text });
+// Startup, alarms and storage notifications can overlap. Apply snapshots in request order.
+let toolbarQueue: Promise<void> = Promise.resolve();
+function updateBadge() {
+  const refresh = async () => {
+    const raw = await chrome.storage.local.get([KEYS.limits, KEYS.health]);
+    const settings = await getSettings();
+    if (!settings.showBadge) return setToolbar(null);
+    const now = Date.now();
+    const limits: LimitsSnapshot | null = raw[KEYS.limits] ?? null;
+    const health = normalizeHealth(raw[KEYS.health]);
+    let failure: string | null = null;
+    if (limitsUnreadable(health)) {
+      failure = health.limits.reason === 'signed-out' ? 'Signed out of claude.ai' : "Couldn't read your limits";
+    }
+    const state = computeLimitsState({ limits, now, nearLimitPct: settings.nearLimitPct });
+    // Confirmed spending data is supplied in step 9.
+    await setToolbar(toolbarState(state, now, false, failure));
+  };
+  toolbarQueue = toolbarQueue.catch(() => undefined).then(refresh);
+  return toolbarQueue;
 }
 
 /** A stored reset passed with no reading after it: ask an open claude.ai tab for one (once per reset). */
@@ -418,5 +414,5 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 registerNotificationClicks();
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && KEYS.settings in changes) void updateBadge();
+  if (area === 'local' && (KEYS.settings in changes || KEYS.health in changes)) void updateBadge();
 });

@@ -1,3 +1,4 @@
+import defaultToolbarIcon from '../public/icons/icon32.png?url';
 /* Runs the real background + content script against a mock Claude page. */
 import './mock-chrome';
 import './seed-run';
@@ -144,9 +145,23 @@ $('popup-toggle').addEventListener('click', () => {
   $('popup-frame').classList.toggle('hidden');
 });
 
+document.addEventListener('mock-icon', event => {
+  const icon = (event as CustomEvent).detail;
+  const canvas = $('ring') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 32, 32);
+  if (icon.imageData) ctx.putImageData(icon.imageData[32], 0, 0);
+  canvas.style.background = icon.path ? `url(${defaultToolbarIcon}) center / contain` : '';
+});
+document.addEventListener('mock-title', event => {
+  $('toolbar-preview').title = (event as CustomEvent<string>).detail;
+});
+
 document.addEventListener('mock-badge-color', (e) => {
   $('badge').style.background = (e as CustomEvent<string>).detail;
 });
 document.addEventListener('mock-badge', (e) => {
-  $('badge').textContent = (e as CustomEvent<string>).detail || '—';
+  const text = (e as CustomEvent<string>).detail;
+  $('badge').textContent = text;
+  $('badge').hidden = !text;
 });

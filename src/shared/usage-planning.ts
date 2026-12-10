@@ -88,5 +88,5 @@ export function ringIcon(level: Level, pct: number | null, minutesUntilBack: num
   if (dashed) badge = '$';
   else if (out && minutesUntilBack !== null && Number.isFinite(minutesUntilBack) && minutesUntilBack > 0) badge = Math.ceil(minutesUntilBack) + 'm';
   else if (!out && tone !== 'neutral' && percent(pct)) badge = String(Math.round(pct));
-  return { tone, fill: out ? 100 : percent(pct) ? pct : null, dashed, badge };
+  return { tone, fill: out ? 100 : percent(pct) ? pct : null, dashed, badge } as const;
 }
