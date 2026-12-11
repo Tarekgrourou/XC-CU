@@ -7,7 +7,7 @@ import { sendFromComposer, switchModel, toggleTransport } from './claude-api';
 import '../src/injected/interceptor';
 import '../src/background/index';
 import '../src/content/index';
-import { PAGE_CHANNEL } from '../src/shared/constants';
+import { KEYS, PAGE_CHANNEL } from '../src/shared/constants';
 import { LONG_CHAT_ID, seedData } from './seed';
 
 const send = (msg: unknown) => (window as any).chrome.runtime.sendMessage(msg);
@@ -17,6 +17,10 @@ const $ = (id: string) => document.getElementById(id)!;
 
 $('theme').addEventListener('click', () => {
   html.dataset.mode = html.dataset.mode === 'dark' ? 'light' : 'dark';
+});
+
+$('welcome-fixture').addEventListener('click', () => {
+  void chrome.storage.local.set({ [KEYS.welcomePending]: true });
 });
 
 $('simulate').addEventListener('click', () => {

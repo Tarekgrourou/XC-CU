@@ -2,6 +2,7 @@
  * asks Claude to write a better one, and detection of Claude's reply. */
 
 import { STRINGS } from '../../shared/brand';
+import { CLAUDE_ARTIFACT_LINK } from '../../claude/urls';
 import type { Transcript, TranscriptMessage } from '../../shared/transcript';
 import { estimateTokens } from '../../shared/estimate';
 import { formatTokens } from '../../shared/format';
@@ -37,23 +38,79 @@ export function snapshotPrompt(): string {
   ].join('\n');
 }
 
+/** Index of the latest message that carries our request (it contains the heading), or -1. */
+function lastRequestIndex(t: Transcript): number {
+  let last = -1;
+  t.messages.forEach((m, i) => {
+    if (m.role === 'user' && m.text.includes(SNAPSHOT_HEADING)) last = i;
+  });
+  return last;
+}
+
 /**
  * Claude's snapshot reply: the latest assistant message containing the heading,
  * after the latest snapshot request (our prompt contains the heading too), so an
  * older snapshot is never mistaken for the answer to a new request.
  */
 export function findClaudeSnapshot(t: Transcript): string | null {
-  let lastRequest = -1;
-  t.messages.forEach((m, i) => {
-    if (m.role === 'user' && m.text.includes(SNAPSHOT_HEADING)) lastRequest = i;
-  });
-  for (let i = t.messages.length - 1; i > lastRequest; i--) {
+  const reply = snapshotReply(t);
+  return reply.kind === 'found' ? reply.markdown : null;
+}
+
+export type SnapshotReply = { kind: 'none' } | { kind: 'found'; markdown: string } | { kind: 'unreadable' };
+
+/**
+ * What Claude answered to the latest request (HANDOFF §6.4). `after` = how many messages the chat
+ * had when the request was placed, so replies from before it never count.
+ *   none        no request, or no reply after it yet
+ *   found       a reply with the heading and at least two of the snapshot's sections
+ *   unreadable  Claude replied, but not in the snapshot format (the draft stays as it is)
+ */
+export function snapshotReply(t: Transcript, after = 0): SnapshotReply {
+  const request = lastRequestIndex(t);
+  if (request < 0 || request < after) return { kind: 'none' };
+  let replied = false;
+  for (let i = t.messages.length - 1; i > request; i--) {
     const m = t.messages[i];
     if (m.role !== 'assistant') continue;
+    replied = true;
     const at = m.text.indexOf(SNAPSHOT_HEADING);
-    if (at >= 0) return m.text.slice(at).trim();
+    if (at < 0) continue;
+    const markdown = m.text.slice(at).trim();
+    const known = snapshotSections(markdown).filter((x) => SNAPSHOT_SECTIONS.some((k) => k.toLowerCase() === x.title.toLowerCase()));
+    if (known.length >= 2) return { kind: 'found', markdown };
   }
-  return null;
+  return replied ? { kind: 'unreadable' } : { kind: 'none' };
+}
+
+export interface SnapshotSection {
+  /** as written: "Rules / Constraints" */
+  title: string;
+  /** Markdown below the heading; '' when the section is empty or says "None detected" */
+  body: string;
+}
+
+const NL = '\n';
+const EMPTY_BODY = /^_?(none detected|not detected)\.?_?$/i;
+
+/** The "## " sections of a snapshot, in order (the "# " heading and the meta line are left out). */
+export function snapshotSections(markdown: string): SnapshotSection[] {
+  const out: SnapshotSection[] = [];
+  let cur: { title: string; lines: string[] } | null = null;
+  const push = () => {
+    if (!cur) return;
+    const body = cur.lines.join(NL).trim();
+    out.push({ title: cur.title, body: EMPTY_BODY.test(body) ? '' : body });
+  };
+  for (const line of markdown.replace(/\r\n/g, NL).split(NL)) {
+    const h = /^##\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h && !line.startsWith('###')) {
+      push();
+      cur = { title: h[1], lines: [] };
+    } else if (cur) cur.lines.push(line);
+  }
+  push();
+  return out;
 }
 
 // ---- local draft -------------------------------------------------------------------
@@ -142,7 +199,8 @@ export interface LocalSnapshotOptions {
 }
 
 export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {}): string {
-  const kept = t.messages;
+  // Our own snapshot requests and Claude's snapshot replies are not part of the chat's content.
+  const kept = t.messages.filter((m) => !m.text.includes(SNAPSHOT_HEADING));
   const users = kept.filter((m) => m.role === 'user');
   const assistants = kept.filter((m) => m.role === 'assistant');
   const firstUser = users[0];
@@ -229,12 +287,43 @@ export function newChatEstimate(text: string, contextTokens: number): { starts: 
 /** What to paste into a fresh chat. */
 export function continuationMessage(
   snapshot: string, messages: readonly Pick<TranscriptMessage, 'role' | 'text'>[] = [], tailCount = 0,
+  keepArtifactLinks?: boolean,
 ): string {
-  const recent = tailCount ? messages.filter(message => !message.text.includes(SNAPSHOT_HEADING)).slice(-tailCount) : [];
+  const conversation = messages.filter(message => !message.text.includes(SNAPSHOT_HEADING));
+  const recent = tailCount ? conversation.slice(-tailCount) : [];
   const tail = recent.length ? '\n\n## Recent messages\n\n' + recent.map(message =>
     `${message.role === 'user' ? 'User' : 'Assistant'}:\n${message.text}`,
   ).join('\n\n') : '';
-  return `${snapshot.trim()}${tail}\n\n---\nContinue from this snapshot.`;
+  const summary = keepArtifactLinks === false ? withoutArtifactLinks(snapshot) : snapshot;
+  const links = keepArtifactLinks
+    ? [...new Set(conversation.flatMap(message => artifactLinks(message.text)))]
+      .filter(link => !summary.includes(link) && !tail.includes(link))
+    : [];
+  const artifacts = links.length ? `\n\n## Artifact links\n\n${bullets(links)}` : '';
+  return `${summary.trim()}${artifacts}${tail}\n\n---\nContinue from this snapshot.`;
+}
+
+function artifactLinks(text: string): string[] {
+  return (text.match(URL_RE) ?? []).flatMap(raw => {
+    const link = artifactLink(raw);
+    return link ? [link] : [];
+  });
+}
+
+function artifactLink(raw: string): string | null {
+  const link = raw.replace(/[.,;:]+$/, '');
+  return CLAUDE_ARTIFACT_LINK.test(link) ? link : null;
+}
+
+function withoutArtifactLinks(text: string): string {
+  return text.split('\n').flatMap(line => {
+    if (artifactLink(line.trim().replace(/^[-*]\s+/, ''))) return [];
+    const labels = line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (match, label, url) => artifactLink(url) ? label : match);
+    return [labels.replace(URL_RE, raw => {
+      const link = artifactLink(raw);
+      return link ? raw.slice(link.length) : raw;
+    })];
+  }).join('\n');
 }
 
 export function snapshotFilename(title: string): string {

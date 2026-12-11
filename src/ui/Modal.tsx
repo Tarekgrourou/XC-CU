@@ -1,11 +1,12 @@
-/* The one modal shell: backdrop, dialog with a title, optional subtitle, a scrolling body and a
- * footer. Escape and the backdrop close it; focus moves in on open and back on close
+/* The one modal shell (HANDOFF §6.4 board "Continue in new chat"): scrim, a 440 px dialog with a
+ * title, an optional subtitle and a round close button, a scrolling body and a footer. No rules
+ * between the parts. Escape and the scrim close it; focus moves in on open and back on close
  * (useModalFocus). Content decides its own actions; the shell never adds a primary button. */
 
 import { useId, useRef, type ReactNode } from 'react';
-import { CloseIcon } from './Icons';
 import { cx } from './primitives';
 import { useModalFocus } from './useModalFocus';
+import { XcIcon } from './XcIcon';
 
 export function Modal({
   title,
@@ -20,7 +21,7 @@ export function Modal({
   onClose: () => void;
   footer?: ReactNode;
   children: ReactNode;
-  /** size of the dialog box, e.g. "w-[620px]" */
+  /** extra classes for the dialog box */
   className?: string;
 }) {
   const titleId = useId();
@@ -29,35 +30,20 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-[2147483002] flex items-center justify-center p-4" role="presentation">
       <div className="xc-scrim animate-cu-fade" onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={cx(
-          'relative flex max-h-[min(86vh,760px)] max-w-full animate-cu-in flex-col overflow-hidden rounded-2xl border border-line/10 bg-surface shadow-panel focus:outline-none',
-          className,
-        )}
-      >
-        <header className="flex items-start justify-between gap-3 border-b border-line/10 px-5 py-3">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={cx('cu-dialog animate-cu-in', className)}>
+        <header className="cu-dialog-head">
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="cu-dialog-title">
               {title}
             </h2>
-            {subtitle && <p className="cu-num truncate text-2xs text-ink-3">{subtitle}</p>}
+            {subtitle && <p className="cu-dialog-sub cu-num">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-line/5 hover:text-ink"
-          >
-            <CloseIcon />
+          <button type="button" aria-label="Close" onClick={onClose} className="cu-dialog-close">
+            <XcIcon name="close" size={14} />
           </button>
         </header>
-        <div className="cu-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line/10 px-5 py-3">{footer}</footer>}
+        <div className="cu-dialog-body cu-scroll">{children}</div>
+        {footer && <footer className="cu-dialog-foot">{footer}</footer>}
       </div>
     </div>
   );

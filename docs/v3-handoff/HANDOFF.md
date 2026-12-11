@@ -264,15 +264,15 @@ All in `src/shared/` or the feature folder. UI stays thin.
 
 ## 12. Acceptance checklist
 
-- [ ] No pill or chip wraps at any width shown on R3Glance's narrow-window list, in the panel (340) or in the popup (360).
-- [ ] No text under 11 px. The hero is 56 everywhere.
-- [ ] Only the head pill, hero, run-out phrase, chips, ring and rail dot take amber or red. Popup tiles stay neutral.
-- [ ] At most one primary button per view. `Open Settings → Usage` is primary only on "use it now".
-- [ ] Every estimate carries "~". Dollar figures never do.
-- [ ] Each popup tab fits 600 px with no scrolling.
-- [ ] Nothing is sent automatically. Drafts stay in the box.
-- [ ] `npm run build` is clean (typecheck, tests, bundle).
-- [ ] Manual checks in Chrome:
+- [x] No pill or chip wraps at any width shown on R3Glance's narrow-window list, in the panel (340) or in the popup (360).
+- [x] No text under 11 px. The hero is 56 everywhere.
+- [x] Only the head pill, hero, run-out phrase, chips, ring and rail dot take amber or red. Popup tiles stay neutral.
+- [x] At most one primary button per view. `Open Settings → Usage` is primary only on "use it now".
+- [x] Every estimate carries "~". Dollar figures never do.
+- [x] Each popup tab fits 600 px with no scrolling.
+- [x] Nothing is sent automatically. Drafts stay in the box.
+- [x] `npm run build` is clean (typecheck, tests, bundle).
+- [ ] Manual checks on signed-in claude.ai in Chrome:
   - Reload the extension, then reload claude.ai.
   - Check the panel in each state (preview harness debug overrides), the composer line at 600/460/340/260 px, the sidebar expanded and as a rail, the ring in each state, and the popup Today and History tabs.
   - Check the options page, then everything again in dark.
@@ -292,3 +292,4 @@ All in `src/shared/` or the feature folder. UI stays thin.
 | 2026-12-11 | 9 - Credits and free resets | Added a fixture-only cents adapter behind shared/limits.ts. Live Settings Usage keeps figures hidden until fields and units are verified. Preview verified missing data, credits off, lockout with ordered Ways back, and confirmed spending with the amber head, exact 56 px figure and dashed dollar ring. Popup tiles stay neutral and the out popup uses its ways-back rows in place of tiles to fit 600 px. The spending tile occupies the full row. The panel skips the cost comparison because there is no measured fresh-chat baseline. The expiry alert fires once on the local calendar day before a known expiry. All 275 working-tree tests passed. |
 | 2026-12-11 | 10 - Monday recap | History shows the previous local Monday-to-Monday week on Monday and Tuesday. The compact chart uses --height-history-chart-with-recap so the card fits the 360 × 600 popup. Weekly use and lockout reflect the highest and first full reading observed. Busiest day shows tracked reply counts, and heaviest chat shows estimated tokens and share. Chat titles and hypothetical savings are unavailable, so the recap gives a fresh-chat tip. Notifications start at 09:00 local on Monday and can catch up Tuesday. Clicking opens History in an extension tab. Chromium confirmed the card against R3Adds, the Settings destination, and dismissal across reload. All 280 working-tree tests passed. |
 | 2026-12-11 | 11 - Dark tokens | Matched the R3Dark panel palette, critical tint, hero colours and button fills. Progress and chat status stay neutral per the handoff. Added --control-selected, --control-thumb and --scrim for dark tabs, switches and dialogs. Auto follows claude.ai for injected surfaces and system appearance for popup and Options. Explicit Light and Dark still override Auto. Verified the panel states, composer, sidebar and rail, corner fallback, lockout, credits, Continue dialog, popup and recap, and Options in Chromium. Corrected the recap links to the built History and Options pages. Live Chrome checks and the reset and credit fields are still pending. All 282 working-tree tests passed. |
+| 2026-12-11 | Acceptance, R3Flows | Added the one-time first-install tour, claimed by a single eligible tab. Continue in new chat accepts edits, updates the token comparison from the composed text, and has full-message and artifact-link options. The editor shows Markdown so it preserves line breaks and headings. Copy, Download and Improve stay under More actions. The comparison uses the estimated size of the text that will be inserted. Artifact links come from the transcript, and full-message excerpts stay verbatim. Added --width-continue, --height-continue-summary and --space-6. Light and dark preview passed the five limit states, badge text, chip fit, 11 px minimum, 56 px heroes, the single-primary rule, neutral credit tiles and 360 × 600 popup tabs. A fresh Chrome profile loaded the built extension and verified the tour, draft recovery, badge API, recap, Options navigation and test notification acceptance. In the preview, opening a new chat inserted the edited summary without a Send click or form submission. Signed-in placement, OS banner display and the real reset and credit fields still need verification. |

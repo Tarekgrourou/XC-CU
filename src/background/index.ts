@@ -358,6 +358,13 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       void chrome.runtime.openOptionsPage();
       sendResponse({ ok: true });
       return false;
+    case 'cu/claim-welcome':
+      serial(async () => {
+        const pending = (await chrome.storage.local.get(KEYS.welcomePending))[KEYS.welcomePending] === true;
+        if (pending) await chrome.storage.local.remove(KEYS.welcomePending);
+        return pending;
+      }).then(sendResponse, () => sendResponse(false));
+      return true;
     case 'cu/reset-reminder':
       serial(() => setResetReminder(msg, sender.tab?.id))
         .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }));
@@ -393,7 +400,8 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
 });
 
 // Settings are written by the v4 migration (after its copy check), not here.
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason === 'install') await chrome.storage.local.set({ [KEYS.welcomePending]: true });
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
   await updateBadge();
   await serial(() => checkMondayRecap());

@@ -194,6 +194,7 @@ export interface StoreState {
   limitHistory: LimitSample[];
   settings: Settings;
   ui: UiState;
+  welcomePending: boolean;
   health: SyncHealth;
 }
 

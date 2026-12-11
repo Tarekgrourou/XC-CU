@@ -18,6 +18,7 @@ const SEGMENTS: Array<[number, number]> = [[0, 50], [50, 75], [75, 90], [90, 100
 
 export interface PanelProps {
   view: PanelView;
+  welcome?: boolean;
   tipSettings: { showPanelTips: boolean; hiddenTips: TipId[] };
   onHideTip: (id: TipId) => void;
   onCollapse: () => void;
@@ -34,7 +35,7 @@ export interface PanelProps {
   style?: CSSProperties;
 }
 
-export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, onNoticeAction, onSwitch, onContinue, contextInfo, debug, style }: PanelProps) {
+export function Panel({ view, welcome, tipSettings, onHideTip, onCollapse, onSettings, onNoticeAction, onSwitch, onContinue, contextInfo, debug, style }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Esc folds the panel (outside clicks are handled by the Widget, which knows its own hosts).
   useEffect(() => {
@@ -46,26 +47,29 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
   }, [onCollapse]);
 
   const round3 = view.round3;
-  const title = view.credits?.head ?? round3?.head ?? view.head.text;
+  const title = welcome ? `Welcome to ${BRAND.name}` : view.credits?.head ?? round3?.head ?? view.head.text;
   return (
     <div ref={ref} role="dialog" aria-label={STRINGS.panelTitle} className="xc-panel cu-panel cu-panel-open" style={style}>
-      <div className={cx('xc-head', TONE_CLASS[view.head.tone])}>
+      <div className={cx('xc-head', !welcome && TONE_CLASS[view.head.tone])}>
         <span className="xc-dot" aria-hidden="true" />
         <span className="xc-text" role="status" title={title}>
           {title}
         </span>
-        {round3?.nextReset && <span className="xc-panel-next cu-num">next reset {round3.nextReset}</span>}
-        <button type="button" className="xc-icon-btn" aria-label="Collapse panel" title="Collapse" onClick={onCollapse}>
-          {/* The design set has only chevron-up; turned over it reads "fold down" (HANDOFF §11). */}
-          <XcIcon name="chevron-up" className="rotate-180" />
-        </button>
-        <button type="button" className="xc-icon-btn" aria-label="Settings" title="Settings" onClick={onSettings}>
-          <XcIcon name="settings" />
-        </button>
+        {!welcome && (
+          <>
+            {round3?.nextReset && <span className="xc-panel-next cu-num">next reset {round3.nextReset}</span>}
+            <button type="button" className="xc-icon-btn" aria-label="Collapse panel" title="Collapse" onClick={onCollapse}>
+              <XcIcon name="chevron-up" className="rotate-180" />
+            </button>
+            <button type="button" className="xc-icon-btn" aria-label="Settings" title="Settings" onClick={onSettings}>
+              <XcIcon name="settings" />
+            </button>
+          </>
+        )}
       </div>
 
       <div className="cu-panel-body cu-scroll">
-        {view.firstRun ? (
+        {welcome ? <Welcome onClose={onCollapse} /> : view.firstRun ? (
           <FirstRun />
         ) : view.credits ? (
           <CreditsBody credits={view.credits} chat={view.chat} onContinue={onContinue} />
@@ -107,13 +111,13 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
             {view.chat && <Chat chat={view.chat} info={contextInfo} onContinue={onContinue} />}
           </>
         )}
-        {round3 && view.notice && view.notice.title !== 'Nothing to do but wait' && (
+        {!welcome && round3 && view.notice && view.notice.title !== 'Nothing to do but wait' && (
           <Notice notice={{ ...view.notice, button: view.notice.button && { ...view.notice.button, primary: false } }} onAction={onNoticeAction} />
         )}
-        {debug}
+        {!welcome && debug}
       </div>
 
-      {view.credits ? (
+      {!welcome && (view.credits ? (
         <div className="xc-foot xc-credits-foot">
           <button type="button" className="cu-line-link" onClick={() => onNoticeAction('usage-page')}>Figures from Settings → Usage.</button>
           <span>Turning credits off is there too.</span>
@@ -131,7 +135,7 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
           )}
           <span className="cu-num">{view.foot.right}</span>
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -231,6 +235,29 @@ function Chat({ chat, info, onContinue }: { chat: ChatView; info: string; onCont
         </button>
       )}
     </section>
+  );
+}
+
+const TOUR = [
+  ['Under the message box', 'Your most urgent limit in one line. Grey means fine, amber or red means look.'],
+  ['Usage in the sidebar', "Opens this panel: your limits, ways back when you run low, and this chat’s cost."],
+  ['The toolbar icon', 'Today and History from any tab.'],
+] as const;
+
+function Welcome({ onClose }: { onClose: () => void }) {
+  return (
+    <>
+      <p className="xc-tour-lead">See how much of Claude you’ve used, and when it comes back.</p>
+      <ol className="xc-section xc-tour">
+        {TOUR.map(([title, hint], index) => (
+          <li key={title}><span className="xc-panel-step" aria-hidden="true">{index + 1}</span>
+            <div><b>{title}</b><p>{hint}</p></div>
+          </li>
+        ))}
+      </ol>
+      <div className="xc-action"><button type="button" className="xc-btn is-primary" onClick={onClose}>Got it</button></div>
+      <p className="xc-tour-note">Everything stays in this browser. {BRAND.disclaimer}.</p>
+    </>
   );
 }
 

@@ -157,3 +157,25 @@
 .cu-line-chat { color: var(--ink-2); font-size: var(--text-label); white-space: nowrap; }
 .cu-line-link { color: var(--ink); font-weight: 600; cursor: pointer; }
 .cu-line-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- Continue in new chat (HANDOFF §6.4; boards "Continue in new chat", "dialog errors") ---- */
+.cu-dialog { position: relative; width: 440px; max-width: 100%; max-height: min(90vh, 760px); box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 26px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); overflow: hidden; font-family: var(--font-sans); }
+.cu-dialog:focus { outline: none; }
+.cu-dialog-head { display: flex; align-items: flex-start; gap: 12px; padding: 12px 8px 8px 14px; }
+.cu-dialog-title { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.cu-dialog-sub { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-dialog-close { width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-3); }
+.cu-dialog-close:hover { color: var(--ink); }
+.cu-dialog-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cu-dialog-foot { display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 6px; }
+.cu-dialog .xc-btn:disabled { opacity: 0.4; cursor: default; }
+
+.cu-improve { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: 1px solid var(--line-soft); background: var(--surface); }
+.cu-improve.is-waiting { border-style: dashed; border-color: var(--line-control); }
+.cu-improve.is-muted { background: var(--surface-sunken); border-color: var(--line); }
+.cu-improve.is-muted .cu-improve-icon { color: var(--ink-2); }
+.cu-improve-icon { flex-shrink: 0; }
+.cu-improve-text { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 17px; color: var(--ink-2); }
+.cu-improve.is-warn .cu-improve-text, .cu-improve.is-muted .cu-improve-text { color: var(--ink); }
+.cu-spinner { width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: var(--radius-pill); border: 2px solid var(--line-control); border-top-color: var(--ink); animation: cu-spin 0.9s linear infinite; }
+@keyframes cu-spin { to { transform: rotate(360deg); } }

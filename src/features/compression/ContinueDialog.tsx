@@ -1,28 +1,17 @@
-/* "Continue in new chat" — the one flow for moving a long chat into a fresh one.
- * Opened from the panel's context card.
- *
- *   1  header: ~tokens · messages · where the draft came from
- *   2  snapshot preview (the local draft, or Claude's once it arrives)
- *   3  "New chat starts at ~X tokens (saves ~Y)"
- *   4  "Improve with Claude (uses 1 reply)": puts the request in the composer, never sends
- *   5  footer: Start new chat (primary) · Copy · Download .md
- *
- * Nothing is ever sent to Claude automatically: "Start new chat" places the text in the new
- * chat's composer and the user presses Send. */
+/* Edit a local or improved summary, then place it in a fresh chat's message box. */
 
 import { useEffect, useMemo, useState } from 'react';
 import { bus } from '../../content/bus';
 import { insertIntoComposer, queueComposerText, startNewChat } from '../../content/claudeDom';
-import { formatTokens, formatTokensPrecise, plural } from '../../shared/format';
+import { formatTokens } from '../../shared/format';
 import { sendToBackground } from '../../shared/messaging';
 import type { Transcript } from '../../shared/transcript';
 import type { ContinuationTail, Snapshot } from '../../shared/types';
 import { copyText, downloadText } from '../../ui/clipboard';
-import { CopyIcon, DownloadIcon, SparkIcon } from '../../ui/Icons';
-import { Markdown } from '../../ui/Markdown';
-import { buttonPrimary, buttonSecondary, cx } from '../../ui/primitives';
 import { Modal } from '../../ui/Modal';
-import { isSnapshotPending, markSnapshotRequested } from './capture';
+import { cx } from '../../ui/primitives';
+import { isSnapshotPending, isSnapshotUnreadable, markSnapshotRequested } from './capture';
+import { continueSubtitle, IMPROVE_CARD, improveState, type ImproveCard } from './continueView';
 import { buildLocalSnapshot, continuationMessage, newChatEstimate, snapshotFilename, snapshotPrompt } from './snapshot';
 
 export function ContinueDialog({
@@ -40,17 +29,26 @@ export function ContinueDialog({
 }) {
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [pending, setPending] = useState(() => isSnapshotPending(chatId));
+  const [unreadable, setUnreadable] = useState(() => isSnapshotUnreadable(chatId));
+  const [noBox, setNoBox] = useState(false);
+  const [edited, setEdited] = useState<string | null>(null);
+  const [includeTail, setIncludeTail] = useState(tailMessages > 0);
+  const [keepArtifactLinks, setKeepArtifactLinks] = useState(true);
 
   useEffect(() => {
     let alive = true;
     const load = () =>
       sendToBackground<Snapshot | null>({ type: 'cu/snapshot/get', chatId }).then((s) => {
-        if (!alive || !s) return;
-        setSaved(s);
-        if (s.source === 'claude') setPending(false);
+        if (alive && s) setSaved(s);
       });
     void load();
-    const off = bus.on('snapshot', ({ chatId: id }) => id === chatId && void load());
+    const off = bus.on('snapshot', ({ chatId: id, status }) => {
+      if (id !== chatId) return;
+      setPending(false);
+      setNoBox(false);
+      setUnreadable(status === 'unreadable');
+      if (status === 'ready') void load();
+    });
     return () => {
       alive = false;
       off();
@@ -58,115 +56,117 @@ export function ContinueDialog({
   }, [chatId]);
 
   const claude = saved?.source === 'claude' ? saved : null;
-  const base = useMemo(() => {
-    if (claude) return claude.markdown;
+  const markdown = useMemo(() => {
+    if (claude) return claude.markdown.trim();
     if (!transcript) return null;
-    return buildLocalSnapshot(transcript, { claudeProject: transcript.claudeProjectName });
+    return buildLocalSnapshot(transcript, { claudeProject: transcript.claudeProjectName }).trim();
   }, [claude, transcript]);
-  const markdown = base ? base.trim() : null;
-
+  const summary = edited ?? markdown ?? '';
+  const tailCount = tailMessages || 2;
+  const message = useMemo(() => summary.trim()
+    ? continuationMessage(summary, transcript?.messages, includeTail ? tailCount : 0, keepArtifactLinks)
+    : '', [summary, transcript, includeTail, tailCount, keepArtifactLinks]);
   const contextTokens = transcript?.tokens ?? 0;
-  const estimate = markdown ? newChatEstimate(continuationMessage(markdown, transcript?.messages, tailMessages), contextTokens) : null;
-  const title = transcript?.title || 'chat';
+  const starts = message ? newChatEstimate(message, contextTokens).starts : null;
+  const title = transcript?.title || 'Untitled chat';
   const messages = transcript?.messages.length ?? 0;
+  const card = IMPROVE_CARD[improveState({ noBox, pending, unreadable, improved: !!claude })];
 
-  const total = estimate && (
-    <p className="cu-num text-xs text-ink-2" aria-live="polite">
-      New chat starts at <span className="font-medium text-ink">{formatTokens(estimate.starts)}</span> tokens (saves{' '}
-      {formatTokens(estimate.saves)})
-    </p>
-  );
-
+  /** Improve · Place again · Improve again · Try again · Copy again: place the request (never send). */
   const improve = () => {
     const prompt = snapshotPrompt();
-    if (!insertIntoComposer(prompt)) {
-      void copyText(prompt);
-      onToast("Couldn't find Claude's message box — the request was copied instead");
-      return;
-    }
-    markSnapshotRequested(chatId);
+    const placed = !noBox && insertIntoComposer(prompt);
+    if (!placed) void copyText(prompt);
+    markSnapshotRequested(chatId, messages);
+    setUnreadable(false);
     setPending(true);
-    onToast('Request placed in the message box — press Send. The improved snapshot appears here when Claude replies.');
-    onClose();
+    setNoBox(!placed);
+    if (noBox) onToast('Request copied');
   };
 
   const startNew = () => {
-    if (!markdown) return;
-    // Claude's own snapshot is already stored; a local draft is saved as sent.
-    if (!claude) void sendToBackground({ type: 'cu/snapshot/save', snapshot: { chatId, title, markdown, source: 'local', createdAt: Date.now() } });
-    queueComposerText(continuationMessage(markdown, transcript?.messages, tailMessages));
+    if (!message) return;
+    if (!claude) void sendToBackground({
+      type: 'cu/snapshot/save', snapshot: { chatId, title, markdown: summary.trim(), source: 'local', createdAt: Date.now() },
+    });
+    queueComposerText(message);
     startNewChat();
     onClose();
   };
 
-  // 5 — footer: one primary
   const footer = (
     <>
-      <button
-        type="button"
-        disabled={!markdown}
-        onClick={() => markdown && copyText(continuationMessage(markdown, transcript?.messages, tailMessages)).then((ok) => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}
-        className={cx(buttonSecondary, 'disabled:opacity-40')}
-      >
-        <CopyIcon size={13} /> Copy
-      </button>
-      <button
-        type="button"
-        disabled={!markdown}
-        onClick={() => markdown && downloadText(snapshotFilename(title), markdown)}
-        className={cx(buttonSecondary, 'disabled:opacity-40')}
-      >
-        <DownloadIcon size={13} /> Download .md
-      </button>
-      <button type="button" disabled={!markdown} onClick={startNew} className={cx(buttonPrimary, 'disabled:opacity-40')}>
-        Start new chat
-      </button>
+      <div className="xc-continue-actions">
+        <button type="button" onClick={onClose} className="xc-btn is-quiet">Cancel</button>
+        <button type="button" disabled={!message} onClick={startNew} className="xc-btn is-primary">
+          Open new chat with summary
+        </button>
+      </div>
+      <p className="xc-continue-note">The summary goes into the message box. You press Send.</p>
     </>
   );
 
   return (
-    <Modal
-      title="Continue in new chat"
-      subtitle={
-        <>
-      {formatTokensPrecise(contextTokens)} tokens · {plural(messages, 'message')} · {claude ? 'improved by Claude' : 'draft built in your browser'}
-        </>
-      }
-      onClose={onClose}
-      className="w-[620px]"
-      footer={footer}
-    >
-      {/* 2 — preview */}
-      <section aria-label="Snapshot preview">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-medium text-ink-3">Snapshot</h3>
-          {claude && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-line/10 px-2 py-0.5 text-2xs font-medium text-ink-2">
-              <SparkIcon size={11} /> Improved by Claude
-            </span>
-          )}
-        </div>
-        <div className="cu-scroll max-h-[34vh] overflow-y-auto rounded-xl border border-line/10 bg-surface-2 px-4 py-3">
-          {markdown ? <Markdown source={markdown} /> : <p className="text-xs text-ink-3">Reading this conversation…</p>}
-        </div>
-      </section>
-
-      {/* 3 — new chat size */}
-      {total}
-
-      {/* 4 — improve with Claude */}
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
-        <p className="min-w-0 flex-1 text-2xs text-ink-2">
-          {pending
-            ? 'Waiting for Claude’s reply — press Send in the message box if you haven’t yet.'
-            : claude
-              ? 'Ask again to rewrite it from the conversation as it is now.'
-              : 'Claude can rewrite this in its own words, with decisions and open tasks. Nothing is sent until you press Send.'}
+    <Modal title="Continue in new chat" subtitle={transcript ? continueSubtitle(title, messages) : undefined}
+      className="xc-continue" onClose={onClose} footer={footer}>
+      {transcript && starts !== null && (
+        <p className="xc-continue-compare cu-num">
+          <span>This chat <b>{formatTokens(contextTokens)} tokens</b></span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+          <span>New chat <b>{formatTokens(starts)} tokens</b></span>
         </p>
-        <button type="button" onClick={improve} className={cx('shrink-0', buttonSecondary)}>
-          <SparkIcon size={13} /> {pending ? 'Place the request again' : 'Improve with Claude (uses 1 reply)'}
-        </button>
-      </section>
+      )}
+      <label className="xc-continue-summary">
+        <span><b>Summary to start from</b><span aria-hidden="true">you can edit it</span></span>
+        <textarea className="cu-scroll" aria-label="Summary to start from" value={summary} disabled={markdown === null}
+          placeholder="Reading this chat…" onChange={event => setEdited(event.target.value)} />
+      </label>
+      <div className="xc-continue-choices">
+        <label><input type="checkbox" checked={includeTail} onChange={event => setIncludeTail(event.target.checked)} />
+          Add the last {tailCount} messages in full
+        </label>
+        <label><input type="checkbox" checked={keepArtifactLinks} onChange={event => setKeepArtifactLinks(event.target.checked)} />
+          Keep links to artifacts
+        </label>
+      </div>
+      <details className="xc-continue-tools" open={card.look !== 'plain' || undefined}>
+        <summary>More actions</summary>
+        <ImproveRow card={card} onClick={improve} />
+        <div className="xc-continue-actions">
+          <button type="button" className="xc-btn" disabled={!message}
+            onClick={() => void copyText(message).then(ok => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}>
+            Copy
+          </button>
+          <button type="button" className="xc-btn" disabled={!message}
+            onClick={() => downloadText(snapshotFilename(title), summary.trim())}>Download .md</button>
+        </div>
+      </details>
     </Modal>
+  );
+}
+
+function ImproveRow({ card, onClick }: { card: ImproveCard; onClick: () => void }) {
+  return (
+    <div className={cx('cu-improve', `is-${card.look}`)} role={card.look === 'warn' ? 'status' : undefined} aria-live="polite">
+      {card.icon === 'spinner' && <span className="cu-spinner" aria-hidden="true" />}
+      {card.icon === 'info' && (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="cu-improve-icon">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.5v.5" />
+        </svg>
+      )}
+      {card.icon === 'copy' && (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="cu-improve-icon">
+          <rect x="8" y="8" width="12" height="12" rx="3" />
+          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
+      )}
+      <p className="cu-improve-text">{card.text}</p>
+      <button type="button" onClick={onClick} className="xc-btn shrink-0">
+        {card.button}
+      </button>
+    </div>
   );
 }

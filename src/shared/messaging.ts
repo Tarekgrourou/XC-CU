@@ -13,6 +13,7 @@ export type BackgroundMessage =
   | { type: 'cu/reset-reminder'; key: string; resetsAt: number; enabled: boolean }
   /** the panel's "Customize display" link: content scripts can't open the options page themselves */
   | { type: 'cu/open-options' }
+  | { type: 'cu/claim-welcome' }
   | { type: 'cu/snapshot/save'; snapshot: Snapshot }
   | { type: 'cu/snapshot/get'; chatId: string }
   /** tracked replies (IndexedDB `events` store, or `cu.events` while the v4 migration is pending) */

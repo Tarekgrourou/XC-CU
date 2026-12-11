@@ -133,6 +133,7 @@
   --space-3: 12px;
   --space-3\.5: 14px;
   --space-4: 16px;
+  --space-6: 24px;
   --radius-pill: 999px;
   --radius-panel: 26px;
   --radius-popup: 24px;
@@ -143,6 +144,8 @@
   --space-2\.5: 10px;
   --space-half: 2px;
   --width-popup: 360px;
+  --width-continue: 520px;
+  --height-continue-summary: 220px;
   --height-popup: 600px;
   --height-week-strip: 58px;
   --height-history-chart: 78px;

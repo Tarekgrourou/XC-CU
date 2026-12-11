@@ -18,6 +18,7 @@ export const KEYS = {
   limitHistory: 'cu.limitHistory',
   settings: 'cu.settings',
   ui: 'cu.ui',
+  welcomePending: 'cu.welcomePending',
   orgId: 'cu.orgId',
   health: 'cu.health',
   notified: 'cu.notified',

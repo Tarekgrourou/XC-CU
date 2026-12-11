@@ -143,9 +143,9 @@ describe('compression', () => {
     SNAPSHOT_SECTIONS.forEach((s) => expect(prompt).toContain(`## ${s}`));
     const reply = parseTranscript(conversationJson('x', [
       { uuid: 'a', sender: 'human', text: prompt, created_at: '' },
-      { uuid: 'b', sender: 'assistant', text: `Sure!\n\n${SNAPSHOT_HEADING}\n\n## Objective\nShip it`, created_at: '' },
+      { uuid: 'b', sender: 'assistant', text: `Sure!\n\n${SNAPSHOT_HEADING}\n\n## Objective\nShip it\n\n## Pending Tasks\n- Test`, created_at: '' },
     ] as never))!;
-    expect(findClaudeSnapshot(reply)).toBe(`${SNAPSHOT_HEADING}\n\n## Objective\nShip it`);
+    expect(findClaudeSnapshot(reply)).toBe(`${SNAPSHOT_HEADING}\n\n## Objective\nShip it\n\n## Pending Tasks\n- Test`);
   });
   it('ignores a snapshot that predates the latest request', () => {
     const prompt = snapshotPrompt();

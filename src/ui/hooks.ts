@@ -22,6 +22,8 @@ function normalize(field: keyof StoreState, value: unknown): StoreState[keyof St
       return normalizeSettings(value);
     case 'ui':
       return normalizeUi(value);
+    case 'welcomePending':
+      return value === true;
     case 'health':
       return normalizeHealth(value);
     case 'recapDismissed':

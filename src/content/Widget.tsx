@@ -113,6 +113,7 @@ export function Widget() {
 
   // UI state is local while interacting and persisted on change.
   const [ui, setUi] = useState<UiState | null>(null);
+  const [welcome, setWelcome] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
   const [toast, showToast, hideToast] = useToast();
 
@@ -124,16 +125,27 @@ export function Widget() {
     if (state && !ui) setUi(state.ui ?? DEFAULT_UI);
   }, [state, ui]);
 
+  const welcomePending = state?.welcomePending;
+  const canShowWelcome = route.kind !== 'other';
+  useEffect(() => {
+    if (welcomePending && canShowWelcome) {
+      void sendToBackground<boolean>({ type: 'cu/claim-welcome' }).then(claimed => {
+        if (claimed) setWelcome(true);
+      });
+    }
+  }, [welcomePending, canShowWelcome]);
+
   const patchUi = useCallback((patch: Partial<UiState>) => {
     setUi((prev) => ({ ...(prev ?? DEFAULT_UI), ...patch }));
     void updateUi(patch).catch(() => undefined);
   }, []);
 
   const collapse = useCallback(() => {
+    setWelcome(false);
     patchUi({ collapsed: true });
   }, [patchUi]);
 
-  const panelOpen = Boolean(ui && !ui.collapsed);
+  const panelOpen = welcome || Boolean(ui && !ui.collapsed);
   /** whether the panel is on screen; read by the sidebar row's toggle, which is subscribed once */
   const panelOpenRef = useRef(false);
   const composerTop = useComposerTop(panelOpen);
@@ -141,17 +153,21 @@ export function Widget() {
   useEffect(() => {
     const offs = [
       bus.on('open-panel', () => patchUi({ collapsed: false })),
-      bus.on('toggle-panel', () => patchUi({ collapsed: panelOpenRef.current })),
+      bus.on('toggle-panel', () => {
+        if (panelOpenRef.current) collapse();
+        else patchUi({ collapsed: false });
+      }),
       bus.on('continue', () => {
         if (conversationId) setContinueOpen(true);
       }),
-      bus.on('snapshot', ({ chatId }) => {
-        showToast("Claude's snapshot is ready");
+      // Claude answered "Improve": reopen the dialog on that chat; it shows the result or the error.
+      bus.on('snapshot', ({ chatId, status }) => {
+        if (status === 'ready') showToast("Claude's snapshot is ready");
         if (chatId === conversationId) setContinueOpen(true);
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [patchUi, conversationId, showToast]);
+  }, [patchUi, collapse, conversationId, showToast]);
 
   // A click anywhere outside the extension's own UI folds the panel (HANDOFF §5 motion).
   useEffect(() => {
@@ -209,6 +225,7 @@ export function Widget() {
         <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: spot.bottom }}>
           <Panel
             view={view}
+            welcome={welcome}
             tipSettings={settings}
             onHideTip={id => void updateSettings(current => ({
               hiddenTips: [...new Set([...current.hiddenTips, id])],

@@ -13,8 +13,8 @@ export interface BusEvents {
   completion: { conversationId: string };
   /** a transcript was (re)loaded into the cache */
   transcript: { conversationId: string };
-  /** Claude's snapshot for a chat was captured */
-  snapshot: { chatId: string };
+  /** Claude answered a snapshot request: ready = stored as the chat's snapshot; unreadable = not in the format */
+  snapshot: { chatId: string; status: 'ready' | 'unreadable' };
 }
 
 export type BusEvent = keyof BusEvents;

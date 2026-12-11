@@ -78,6 +78,7 @@ export async function readStore(query: EventsQuery | null = null): Promise<Store
       KEYS.limitHistory,
       KEYS.settings,
       KEYS.ui,
+      KEYS.welcomePending,
       KEYS.health,
       KEYS.eventsInfo,
       KEYS.migration,
@@ -99,6 +100,7 @@ export async function readStore(query: EventsQuery | null = null): Promise<Store
     limitHistory: raw[KEYS.limitHistory] ?? [],
     settings: normalizeSettings(raw[KEYS.settings]),
     ui: normalizeUi(raw[KEYS.ui]),
+    welcomePending: raw[KEYS.welcomePending] === true,
     health: normalizeHealth(raw[KEYS.health]),
   };
 }
@@ -110,6 +112,7 @@ export const FIELD_BY_KEY: Record<string, keyof StoreState> = {
   [KEYS.limitHistory]: 'limitHistory',
   [KEYS.settings]: 'settings',
   [KEYS.ui]: 'ui',
+  [KEYS.welcomePending]: 'welcomePending',
   [KEYS.health]: 'health',
   [KEYS.eventsInfo]: 'eventsInfo',
   [KEYS.migration]: 'migration',
