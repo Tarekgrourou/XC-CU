@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CLAUDE_LOGIN, CLAUDE_NEW_CHAT, CLAUDE_ORIGIN, CLAUDE_TABS, CLAUDE_USAGE_PAGE } from '../claude/urls';
 import { panelView, type PanelView } from '../content/panelView';
 import { isOn } from '../features/registry';
-import { WARN_AT } from '../shared/constants';
+import { KEYS, WARN_AT } from '../shared/constants';
 import { todayView } from '../shared/popup-today';
 import { BRAND } from '../shared/brand';
 import {
@@ -15,6 +15,7 @@ import {
   type HealthIssue,
 } from '../shared/health';
 import { formatEstimatePct } from '../shared/format';
+import { mondayRecap, recapWindow } from '../shared/monday-recap';
 import { formatClock } from '../shared/limits-state';
 import { sendToBackground, type RefreshResult } from '../shared/messaging';
 import { familyColor, familyLabel } from '../shared/models';
@@ -39,7 +40,7 @@ export function App() {
   const state = useMemo(() => (stored ? withDebugOverrides(stored, now) : null), [stored, minute]);
   const online = useOnline();
   const ls = useLimitsState(state, now);
-  const [tab, setTab] = useState<Tab>('today');
+  const [tab, setTab] = useState<Tab>(() => location.hash === '#history' ? 'history' : 'today');
   const [range, setRange] = useState<Range>(30);
   const [toast, setToast, hideToast] = useToast();
   useDocumentTheme(state?.settings.theme);
@@ -51,6 +52,11 @@ export function App() {
       isOn(state.settings, 'replyCost') ? state.replyCosts : []) : null,
     [state, range, now, nearLimit],
   );
+
+  const recap = useMemo(() => {
+    const week = state?.settings.notifyMondayRecap && tab === 'history' ? recapWindow(now) : null;
+    return state && week && state.recapDismissed !== week.key ? mondayRecap(state.events, state.limitHistory, week) : null;
+  }, [state, tab, now]);
 
   if (!state || !history) return null;
 
@@ -98,9 +104,12 @@ export function App() {
         </button>
       </header>
 
-      <div key={tab} className={cx('cu-popup-body', tab === 'today' && (firstRun || down || !online || issues.length > 0) && 'cu-scroll')}>
+      <div key={tab} className={cx('cu-popup-body', recap && 'has-recap', tab === 'today' && (firstRun || down || !online || issues.length > 0) && 'cu-scroll')}>
         {tab === 'history' ? (
           <>
+            {recap && <RecapCard recap={recap}
+              onDismiss={() => void chrome.storage.local.set({ [KEYS.recapDismissed]: recap.key }).catch(() => setToast('Could not dismiss recap'))}
+              onOptions={() => void chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#warn-me' })} />}
             <div className="xc-popup-range cu-num">
               <span>{history.from} – {history.to}</span>
               <Seg label="Range" value={range} onChange={setRange} options={RANGES.map(r => [r, `${r}D`])} small />
@@ -268,6 +277,32 @@ function WeekCard({ week }: { week: NonNullable<TodayData['week']> }) {
         </p>
       )}
       {week.other.length > 0 && <OtherLimits rows={week.other} />}
+    </section>
+  );
+}
+
+function RecapCard({ recap, onDismiss, onOptions }: {
+  recap: NonNullable<ReturnType<typeof mondayRecap>>;
+  onDismiss: () => void;
+  onOptions: () => void;
+}) {
+  return (
+    <section className="xc-recap" aria-label="Last week recap">
+      <h2 className="xc-cap">Last week · {recap.range}</h2>
+      <dl>
+        {recap.rows.map(row => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd><b className="cu-num">{row.value}</b>{row.detail && <span>{row.detail}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>{recap.advice}</p>
+      <div className="xc-recap-actions">
+        <button type="button" className="cu-foot-link" onClick={onDismiss}>Dismiss</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" className="cu-foot-link" onClick={onOptions}>Turn off in Settings → Warn me</button>
+      </div>
     </section>
   );
 }

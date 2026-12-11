@@ -15,9 +15,11 @@ import { freeResetExpiryDue } from '../shared/usage-extras';
 import { formatDay, formatResetIn } from '../shared/format';
 import { alertPctText, computeLimitsState, formatClock, notifyThresholds } from '../shared/limits-state';
 import { STRINGS } from '../shared/brand';
+import { mondayRecap, recapWindow } from '../shared/monday-recap';
 import { getSettings } from '../shared/storage';
 import type { NotificationResult } from '../shared/diagnostics';
 import type { LimitWindow, LimitsSnapshot } from '../shared/types';
+import { queryEvents } from './eventStore';
 import { recordNotification } from './diagnostics';
 
 /** 'session' | 'weekly' | 'model:{key}' */
@@ -231,6 +233,20 @@ export async function testNotification(): Promise<NotificationResult> {
   return show('test', STRINGS.testNotificationTitle, testNotificationText(settings.nearLimitPct));
 }
 
+export async function checkMondayRecap(now = Date.now()) {
+  const week = recapWindow(now);
+  if (!week?.due) return;
+  const settings = await getSettings();
+  if (!settings.notifyMondayRecap) return;
+  const raw = await chrome.storage.local.get([KEYS.recapNotified, KEYS.limitHistory, KEYS.recapDismissed]);
+  if (raw[KEYS.recapNotified] === week.key || raw[KEYS.recapDismissed] === week.key) return;
+  const events = await queryEvents({ since: week.start });
+  const recap = mondayRecap(events, raw[KEYS.limitHistory] ?? [], week);
+  if (!recap) return;
+  await chrome.storage.local.set({ [KEYS.recapNotified]: week.key });
+  await show('monday-recap', 'Your week with Claude', recap.notification);
+}
+
 /** Clicking a notification brings the relevant claude.ai tab and its panel to the front. */
 export function registerNotificationClicks() {
   const showPanel = (tabId: number) => {
@@ -240,6 +256,10 @@ export function registerNotificationClicks() {
   chrome.notifications.onClicked.addListener(async id => {
     if (!id.startsWith('cu:')) return;
     void chrome.notifications.clear(id);
+    if (id.startsWith('cu:monday-recap:')) {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#history' });
+      return;
+    }
     const target = /:tab-(\d+):\d+$/.exec(id)?.[1];
     const tabs = await chrome.tabs.query({ url: CLAUDE_TABS });
     const tab = tabs.find(t => String(t.id) === target) ?? tabs.find(t => t.active) ?? tabs[0];

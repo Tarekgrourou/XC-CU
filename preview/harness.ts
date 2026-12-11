@@ -193,3 +193,10 @@ creditFixture?.addEventListener('click', async () => {
   if (snapshot) await (window as any).chrome.runtime.sendMessage({ type: 'cu/limits', snapshot });
   creditFixture.textContent = `Credits: ${['missing', 'off', 'out', 'spending'][creditMode]}`;
 });
+
+document.getElementById('recap-fixture')?.addEventListener('click', () => {
+  const frame = $('popup-frame') as HTMLIFrameElement;
+  const recap = !frame.src.includes('recap=1');
+  frame.src = recap ? '/popup.html?recap=1#history' : '/popup.html';
+  frame.classList.remove('hidden');
+});

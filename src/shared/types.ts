@@ -188,6 +188,7 @@ export interface StoreState {
   replyCosts: ReplyCostSample[];
   /** failing surfaces per open claude.ai tab (cu.surfaceHealth) */
   surfaceHealth: SurfaceHealth;
+  recapDismissed: string | null;
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];

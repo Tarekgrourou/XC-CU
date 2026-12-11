@@ -22,6 +22,8 @@ export const KEYS = {
   health: 'cu.health',
   notified: 'cu.notified',
   resetReminders: 'cu.resetReminders',
+  recapDismissed: 'cu.recapDismissed',
+  recapNotified: 'cu.recapNotified',
   /** recent replies seen and the last notification result (shared/diagnostics.ts) */
   diagnostics: 'cu.diagnostics',
 } as const;

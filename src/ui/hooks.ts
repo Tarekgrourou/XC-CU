@@ -23,6 +23,8 @@ function normalize(field: keyof StoreState, value: unknown): StoreState[keyof St
       return normalizeUi(value);
     case 'health':
       return normalizeHealth(value);
+    case 'recapDismissed':
+      return typeof value === 'string' ? value : null;
     case 'eventsInfo':
     case 'migration':
       return (value as never) ?? null;

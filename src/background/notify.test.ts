@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, KEYS } from '../shared/constants';
 import type { LimitsSnapshot } from '../shared/types';
-import { checkResets, checkThresholds, registerNotificationClicks, setResetReminder } from './notify';
+import { checkMondayRecap, checkResets, checkThresholds, registerNotificationClicks, setResetReminder } from './notify';
+
+vi.mock('./eventStore', () => ({ queryEvents: vi.fn(async () => []) }));
 
 const now = new Date(2026, 11, 11, 16, 28).getTime();
 const back = now + 60 * 60_000;
@@ -14,6 +16,7 @@ let shown: Array<{ id: string; title: string }>;
 let click: (id: string) => Promise<void>;
 const focus = vi.fn();
 const update = vi.fn();
+const openTab = vi.fn(async () => ({}));
 const tabMessage = vi.fn(async () => undefined);
 
 beforeEach(() => {
@@ -24,7 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('chrome', {
     storage: { local: {
-      get: async (key: string) => ({ [key]: structuredClone(stored[key]) }),
+      get: async (key: string | string[]) => Object.fromEntries((Array.isArray(key) ? key : [key]).map(k => [k, structuredClone(stored[k])])),
       set: async (patch: Record<string, unknown>) => Object.assign(stored, structuredClone(patch)),
     } },
     runtime: { getURL: (url: string) => url },
@@ -34,7 +37,7 @@ beforeEach(() => {
       clear: vi.fn(),
       onClicked: { addListener: (fn: typeof click) => { click = fn; } },
     },
-    tabs: { query: () => [{ id: 7, active: true }, { id: 11, windowId: 8 }], update, sendMessage: tabMessage },
+    tabs: { create: openTab, query: () => [{ id: 7, active: true }, { id: 11, windowId: 8 }], update, sendMessage: tabMessage },
     windows: { update: focus },
   });
 });
@@ -91,4 +94,34 @@ it('fires expiry once on the day before and respects the preference', async () =
   await checkResets(withOffer, now);
   await checkThresholds(withOffer, now + 1000);
   expect(shown.map(item => item.title)).toEqual(['Your free reset expires tomorrow']);
+});
+
+it('publishes the recap once on the first eligible check and opens History on click', async () => {
+  const monday = new Date(2026, 11, 14, 9).getTime();
+  stored[KEYS.limitHistory] = [{ ts: now, session: null, weekly: 100 }];
+  await checkMondayRecap(monday - 1);
+  expect(shown).toHaveLength(0);
+  await checkMondayRecap(monday);
+  await checkMondayRecap(monday + 60_000);
+  expect(shown.map(item => item.title)).toEqual(['Your week with Claude']);
+  registerNotificationClicks();
+  await click(shown[0].id);
+  expect(openTab).toHaveBeenCalledWith({ url: 'popup.html#history' });
+});
+
+it('skips disabled, dismissed and empty weeks and supports a Tuesday catch-up', async () => {
+  const tuesday = new Date(2026, 11, 15, 11).getTime();
+  stored[KEYS.limitHistory] = [{ ts: now, session: null, weekly: 80 }];
+  stored[KEYS.settings] = { ...DEFAULT_SETTINGS, notifyMondayRecap: false };
+  await checkMondayRecap(tuesday);
+  stored[KEYS.settings] = DEFAULT_SETTINGS;
+  stored[KEYS.recapDismissed] = '2026-12-14';
+  await checkMondayRecap(tuesday);
+  delete stored[KEYS.recapDismissed];
+  delete stored[KEYS.limitHistory];
+  await checkMondayRecap(tuesday);
+  expect(shown).toHaveLength(0);
+  stored[KEYS.limitHistory] = [{ ts: now, session: null, weekly: 80 }];
+  await checkMondayRecap(tuesday);
+  expect(shown).toHaveLength(1);
 });

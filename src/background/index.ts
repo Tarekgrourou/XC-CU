@@ -27,7 +27,7 @@ import type {
 import { recordSeenReply } from './diagnostics';
 import { getSnapshot, putSnapshot } from './chatDb';
 import { appendEvent, clearEvents, isRecorded, latestEventTs, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
-import { checkResets, checkThresholds, registerNotificationClicks, setResetReminder, testNotification } from './notify';
+import { checkMondayRecap, checkResets, checkThresholds, registerNotificationClicks, setResetReminder, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
 
@@ -396,6 +396,7 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
 chrome.runtime.onInstalled.addListener(async () => {
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
   await updateBadge();
+  await serial(() => checkMondayRecap());
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -403,6 +404,7 @@ chrome.runtime.onStartup.addListener(() => {
   // Tab ids don't survive a browser restart: open tabs report again when they load.
   void chrome.storage.local.remove(KEYS.surfaceHealth);
   void updateBadge();
+  void serial(() => checkMondayRecap()).catch(() => undefined);
 });
 
 // Countdowns roll windows over to 0% even when no tab is open.
@@ -413,6 +415,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     const raw = await chrome.storage.local.get(KEYS.limits);
     await checkResets(raw[KEYS.limits] ?? null);
     await readAfterReset(raw[KEYS.limits] ?? null, Date.now());
+    await checkMondayRecap();
   });
 });
 

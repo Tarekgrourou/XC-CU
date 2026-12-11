@@ -112,3 +112,16 @@ body {
 .xc-popup-tiles small { font-size: var(--text-meta); font-weight: 400; color: var(--ink-3); }
 .xc-popup-ways > div + div { border-top: 1px solid var(--line); padding-top: var(--space-1); }
 .xc-popup-countdown > .cu-foot-link { align-self: flex-start; font-size: var(--text-label); text-decoration: underline; }
+
+.xc-recap { display: flex; flex-direction: column; gap: var(--space-1\.5); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); color: var(--ink-2); font-size: var(--text-label); line-height: 1.25; }
+.xc-recap dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-half); border-bottom: 1px solid var(--line-soft); }
+.xc-recap dd { display: flex; justify-content: flex-end; flex-wrap: wrap; column-gap: var(--space-1\.5); text-align: right; }
+.xc-recap dd b { color: var(--ink); font-size: var(--text-body); }
+.xc-recap dd span, .xc-recap-actions { color: var(--ink-meta); font-size: var(--text-meta); }
+.xc-recap p { line-height: 1.42; }
+.xc-recap-actions { display: flex; gap: var(--space-1\.5); }
+.has-recap { gap: var(--space-1\.5); }
+.has-recap .cu-stats { line-height: 1.2; }
+.has-recap .xc-popup-card { padding-block: var(--space-2); gap: var(--space-1\.5); line-height: 1.25; }
+.has-recap .cu-bars.is-stacked { height: var(--height-history-chart-with-recap); }
+.has-recap .xc-popup-sources { padding-top: var(--space-1); gap: var(--space-1); line-height: 1.25; }
