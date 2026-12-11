@@ -32,7 +32,7 @@ function fixtures() {
   const widths = [600, 460, 340, 260, 220, 219];
   const lines = states.flatMap((line, state) => widths.map(width => {
     const forms = LINE_FORMS.map(form => renderToStaticMarkup(React.createElement(
-      ComposerLineForm, { form, line, tone: state === 0 ? '' : 'is-warn', label: BRAND.name },
+      ComposerLineForm, { form, line: { ...line, pct: [22, 84, 96, 100, null][state] }, tone: state === 0 ? '' : 'is-warn', label: BRAND.name },
     ))).join('');
     return `<section data-row="${width}" data-state="${state}" style="width:${width}px">${forms}</section>`;
   }));

@@ -165,7 +165,7 @@
  * "{Heavy chat} · Continue in new chat" in --ink-2 with the link in ink, 600. */
 .cu-line-measure { position: absolute; inset: 0; visibility: hidden; pointer-events: none; overflow: hidden; }
 .cu-line-measure > .cu-line { width: max-content; }
-.cu-line { display: flex; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: var(--text-label); }
+.cu-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: var(--text-label); }
 .cu-line-open { display: inline-flex; border-radius: var(--radius-pill); cursor: pointer; }
 .cu-line-open:focus-visible, .cu-line-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
 .cu-line-chat { color: var(--ink-2); font-size: var(--text-label); white-space: nowrap; }

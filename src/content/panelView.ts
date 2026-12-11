@@ -22,7 +22,8 @@ import { formatAgo, formatTokensOf } from '../shared/format';
 import { healthIssue, limitsUnreadable, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
 import { formatClock, formatExactDuration, type Level, type LimitState, type LimitsState } from '../shared/limits-state';
 import { contextPressure, continueIsPrimary } from '../features/context-meter/pressure';
-import { surfaceLabel, type SurfaceId } from '../shared/surfaces';
+import { glanceLimit } from '../shared/glance';
+import { composerLineCopy, surfaceLabel, type SurfaceId } from '../shared/surfaces';
 import type { LimitsSnapshot, SyncHealth } from '../shared/types';
 
 export type Tone = 'calm' | 'warn' | 'crit';
@@ -90,6 +91,8 @@ export interface ChatView {
 /** The composer line (HANDOFF §4). Tone is the head's. When space runs out it loses, in order:
  * the chat link, then the time, then everything (content/ComposerLine.tsx, shared/surfaces.ts). */
 export interface LineView {
+  pct?: number | null;
+  continueLink?: boolean;
   /** "Session 22%" | "Weekly 84%" | "Limits unreadable"; kept while the line shows */
   label: string;
   /** "resets in 2h 49m" | "runs out in ~15h" | "back in 40m"; '' = none */
@@ -116,6 +119,7 @@ export interface PanelView {
 }
 
 export interface PanelChatInput {
+  replyCost?: number | null;
   /** route kind: only 'chat' has a conversation */
   page: 'chat' | 'new' | 'project' | 'other';
   /** estimated context tokens the next reply re-reads; null until measured */
@@ -204,43 +208,11 @@ function staleHero(l: LimitState | null, fetchedAt: number | null, now: number, 
   };
 }
 
-/**
- * The pill at rest: the hero's number and its time (boards Light, System). Session: reset time,
- * "back in …" once it needs attention. Other limits carry their name, and their run-out when
- * they run out before reset ("Weekly 84% · ~15h left").
- */
-export function glanceOf(l: LimitState): string {
-  const name = l.key === 'session' ? '' : `${l.name} `;
-  let time: string;
-  if (l.level === 'reached' || (l.key === 'session' && l.level !== 'calm')) time = l.text.back;
-  else if (l.key !== 'session' && l.text.runOutIn) time = `${l.text.runOutIn} left`;
-  else time = l.text.reset.replace(/^resets (in )?/, '');
-  return `${name}${pctText(l.pct)}${time ? ` · ${time}` : ''}`;
-}
-
-/** The composer line's limit part: "Session 22% · resets in 2h 49m", "Weekly 84% · runs out in ~15h",
- * "Session 96% · back in 40m" (board Light). Same time choice as the pill's glance. */
-export function lineOf(l: LimitState): Pick<LineView, 'label' | 'time'> {
-  let time: string;
-  if (l.level === 'reached' || (l.key === 'session' && l.level !== 'calm')) time = l.text.back;
-  else if (l.key !== 'session' && l.text.runOutIn) time = `runs out in ${l.text.runOutIn}`;
-  else time = l.text.reset;
-  return { label: `${l.name} ${pctText(l.pct)}`, time };
-}
-
 /** The composer line's chat part: only once the open chat is Heavy or Near limit (HANDOFF §4). */
 export function lineChat(c: PanelChatInput, meter: boolean): string | null {
   if (c.page !== 'chat' || !meter || c.tokens === null) return null;
   const level = contextPressure(c.tokens, c.window).level;
   return level === 'heavy' ? 'Heavy chat' : level === 'near-limit' ? 'Chat near limit' : null;
-}
-
-/** The sidebar chip: the hero's number, with a short name when it isn't the session (board Light: "Wk 84%"). */
-export function chipOf(l: LimitState): string {
-  const pct = pctText(l.pct);
-  if (l.key === 'session') return pct;
-  if (l.key === 'weekly') return `Wk ${pct}`;
-  return `${l.name.replace(/ weekly$/, '')} ${pct}`;
 }
 
 // ---- rows -------------------------------------------------------------------------------
@@ -413,9 +385,9 @@ export function panelView(input: PanelInput): PanelView {
   } else {
     head = { text: ls.head.text, tone: toneOf(ls.head.level as Level) };
     heroView = liveHero(hero, now, pace);
-    glance = glanceOf(hero);
-    chip = chipOf(hero);
-    lineLimit = lineOf(hero);
+    const limit = glanceLimit(hero, now, features.replyCost ? chat.replyCost ?? null : null, pace);
+    chip = limit.chip;
+    lineLimit = { label: limit.label, time: limit.time };
     rows = ls.limits.filter((l) => l !== hero).map((l) => rowOf(l, pace));
     const a = ls.action;
     if (a.kind === 'switch') {
@@ -446,8 +418,14 @@ export function panelView(input: PanelInput): PanelView {
   const left = input.trackingEnabled ? 'Stored locally' : 'Tracking paused';
 
   // Edge states say what the pill says: never a number that looks current.
-  const line: LineView = { ...(lineLimit ?? { label: glance, time: '' }), chat: firstRun ? null : lineChat(chat, features.contextMeter) };
+  const line: LineView = {
+    pct: lineLimit && heroView && !heroView.stale && !heroView.dash ? hero?.pct : undefined,
+    continueLink: chat.page === 'chat' && head.tone === 'crit' && hero?.level !== 'reached',
+    ...(lineLimit ?? { label: glance, time: '' }),
+    chat: firstRun ? null : lineChat(chat, features.contextMeter),
+  };
 
+  glance = composerLineCopy(line, 'full').chip;
   return { head, line, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
 }
 

@@ -17,8 +17,10 @@ export function ComposerLineForm({ line, form, tone, label, onOpen, onContinue }
   return (
     <div className="cu-line" data-form={form}>
       <button type="button" className="cu-line-open" onClick={onOpen} aria-label={label} title={label}>
-        <span className={cx('xc-chip is-line cu-num', tone)}>
-          <span className="xc-dot" aria-hidden="true" />
+        <span className={cx('xc-chip is-line cu-num', !tone && 'is-quiet', tone)}>
+           {line.pct != null && form === 'full' ? (
+            <span className="xc-glance-meter" aria-hidden="true"><span style={{ width: `${line.pct}%` }} /></span>
+          ) : tone && <span className="xc-dot" aria-hidden="true" />}
           {copy.chip}
         </span>
       </button>

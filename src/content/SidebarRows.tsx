@@ -1,13 +1,5 @@
-/* Our one row in Claude's left sidebar, right after Claude's main navigation (HANDOFF §4; board
- * Light "Sidebar row · expanded and rail"): the pulse icon, the product name (BRAND.shortName) and
- * a chip — the corner pill shrunk (.xc-chip: "22%", "Wk 84%", amber / red with the head). On an
- * icon-only rail: the icon alone, with a dot only when something needs attention.
- * Clicking the row opens (or closes) the panel. No selected-item background. Rendered in its own
- * shadow root; geometry and type come from a real Claude nav row via CSS variables set by
- * claudeDom.placeSidebarHost (registered as the 'sidebarRow' surface in mountSurfaces.tsx).
- * Words and tone come from the panel view model, so row, pill, panel and badge agree. */
-
 import { useEffect, useState, type CSSProperties } from 'react';
+import { isOn } from '../features/registry';
 import { STRINGS } from '../shared/brand';
 import { useLimitsState, useNow, useOnline, useStore } from '../ui/hooks';
 import { cx } from '../ui/primitives';
@@ -33,8 +25,8 @@ const rowStyle: CSSProperties = {
   paddingLeft: 'var(--cu-sb-pad, 10px)',
   paddingRight: 8,
   gap: 'var(--cu-sb-gap, 10px)',
-  borderRadius: 'var(--cu-sb-radius, 8px)',
-  fontSize: 14,
+  borderRadius: 'var(--cu-sb-radius, var(--space-2))',
+  fontSize: 'var(--text-group-title)',
   lineHeight: '20px',
   fontWeight: 400,
   fontFamily: 'var(--cu-font, ui-sans-serif, system-ui, sans-serif)',
@@ -65,14 +57,14 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
     failingSurfaces: [],
     online,
     now,
-    features: { contextMeter: false, paceIndicator: true, replyCost: false },
+    features: { contextMeter: false, paceIndicator: isOn(state.settings, 'paceIndicator'), replyCost: false },
     trackingEnabled: state.settings.trackingEnabled,
     chat: { page: 'other', tokens: null, window: 0 },
   });
   const tone = TONE[view.head.tone];
   /** the rail shows a dot only when something needs attention */
   const attention = view.head.tone === 'warn' || view.head.tone === 'crit';
-  const status = view.head.text;
+  const status = [view.head.text, view.glance].filter((part, i, all) => all.indexOf(part) === i).join('. ');
 
   return (
     <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={{ height: '100%' }}>
@@ -94,8 +86,7 @@ export function SidebarRows({ host }: { host: HTMLElement }) {
             <span className="min-w-0 truncate whitespace-nowrap">{STRINGS.sidebarRow}</span>
             <span className="flex-1" aria-hidden="true" />
             {view.chip !== null && (
-              <span data-cu-chip="" className={cx('xc-chip cu-num', tone)} aria-hidden="true">
-                <span className="xc-dot" />
+              <span data-cu-chip="" className={cx('xc-chip cu-num', !attention && 'is-quiet', tone)} aria-hidden="true">
                 {view.chip}
               </span>
             )}

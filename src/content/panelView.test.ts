@@ -39,7 +39,7 @@ function view(
     now: NOW,
     features: o.features ?? { contextMeter: true, paceIndicator: true, replyCost: true },
     trackingEnabled: true,
-    chat: { page: o.page ?? 'chat', tokens: o.tokens === undefined ? 46_800 : o.tokens, window: 200_000 },
+    chat: o.chat ?? { page: o.page ?? 'chat', tokens: o.tokens === undefined ? 46_800 : o.tokens, window: 200_000 },
   });
 }
 
@@ -225,20 +225,25 @@ describe('settings', () => {
 });
 
 describe('corner pill glance (one object, three sizes)', () => {
-  it('rest shows the hero number and its time; hover shows the panel head', () => {
-    expect(view(CALM).glance).toMatch(/^22% · 2h (48|49|50)m$/);
-    const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
-    expect(weekly.glance).toBe('Weekly 84% · ~15h left');
-    expect(weekly.head.text).toBe('Weekly runs out in ~15h');
-    expect(view(snap({ session: [96, sessionResetAt(0.87)], weekly: 71 })).glance).toMatch(/^96% · back in (38|39|40)m$/);
-    expect(view(snap({ session: [100, NOW + 27 * MIN], weekly: 71 })).glance).toBe('100% · back in 27m');
+  it('uses the full composer sentence in the corner, including exact reset clocks', () => {
+    expect(view(CALM).glance).toBe('Session 22% used · resets 19:48');
+    expect(view(snap({ weekly: 84 })).glance).toBe('Weekly 84% used · out Fri ~08:00');
+    const out = view(snap({ session: [100, NOW + 27 * MIN] }));
+    expect(out.glance).toBe('Session out · back at 17:27');
+    expect(out.chip).toBe('Back 17:27');
+  });
+  it('uses a measured chat cost only for session replies remaining', () => {
+    const chat = { page: 'chat' as const, tokens: 12000, window: 200000, replyCost: 4 };
+    expect(view(snap({ session: [96, NOW + 40 * MIN] }), { chat }).glance)
+      .toBe('Session 96% used · ~1 reply left');
+    expect(view(snap({ weekly: 96 }), { chat }).glance).not.toContain('reply left');
   });
   it('edge states never show a number that looks current', () => {
-    expect(view(null).glance).toBe('XC-CU');
+    expect(view(null).glance).toBe('Waiting for claude.ai');
     expect(view(CALM, { health: unreadable('signed-out') }).glance).toBe('Signed out');
     expect(view(CALM, { health: unreadable('http') }).glance).toBe('Limits unreadable');
     expect(view(CALM, { online: false }).glance).toBe('Offline');
-    expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).glance).toBe('Updating…');
+    expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).glance).toBe('Session reset · updating…');
   });
 });
 
@@ -246,11 +251,11 @@ describe('sidebar chip (the pill shrunk)', () => {
   it("hero number, short name when not the session; tone is the head's", () => {
     expect(view(CALM).chip).toBe('22%');
     const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
-    expect([weekly.chip, weekly.head.tone]).toEqual(['Wk 84%', 'warn']);
+    expect([weekly.chip, weekly.head.tone]).toEqual(['Weekly 84%', 'warn']);
     const opus = view(snap({ session: [30, sessionResetAt(0.44)], weekly: 44, models: { opus: 86 } }));
     expect([opus.chip, opus.head.tone]).toEqual(['Opus 86%', 'warn']);
     const crit = view(snap({ session: [96, sessionResetAt(0.87)], weekly: 71 }));
-    expect([crit.chip, crit.head.tone]).toEqual(['96%', 'crit']);
+    expect([crit.chip, crit.head.tone]).toEqual(['Session 96%', 'crit']);
   });
   it('no number that looks current in edge states', () => {
     expect(view(null).chip).toBeNull();
@@ -264,12 +269,12 @@ describe('sidebar chip (the pill shrunk)', () => {
 describe('composer line (board Light "Composer line")', () => {
   const text = (v: PanelView) => [v.line.label, v.line.time, v.line.chat];
   it("the hero with its time; tone is the head's", () => {
-    expect(text(view(CALM, { tokens: 46_800 }))).toEqual(['Session 22%', 'resets in 2h 48m', null]);
+    expect(text(view(CALM, { tokens: 46_800 }))).toEqual(['Session 22%', 'resets 19:48', null]);
     const weekly = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 }));
     expect(weekly.line.label).toBe('Weekly 84%');
     expect(weekly.head.tone).toBe('warn');
     const crit = view(snap({ session: [96, NOW + 40 * MIN], weekly: 71 }));
-    expect([crit.line.label, crit.line.time, crit.head.tone]).toEqual(['Session 96%', 'back in 40m', 'crit']);
+    expect([crit.line.label, crit.line.time, crit.head.tone]).toEqual(['Session 96%', 'resets 17:40', 'crit']);
   });
   it('adds the chat link only once the chat is Heavy or Near limit', () => {
     expect(view(CALM, { tokens: 100_000 }).line.chat).toBeNull(); // Growing

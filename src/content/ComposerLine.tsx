@@ -2,6 +2,7 @@
  * both the whole row width and the free gap beside the site's existing controls. */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { chatReplyCost } from '../shared/glance';
 import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
 import { BRAND } from '../shared/brand';
@@ -53,10 +54,10 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
         features: {
           contextMeter: isOn(settings, 'contextMeter'),
           paceIndicator: isOn(settings, 'paceIndicator'),
-          replyCost: false,
+          replyCost: isOn(settings, 'replyCost'),
         },
         trackingEnabled: settings.trackingEnabled,
-        chat: { page: route.kind, tokens: cost?.contextTokens ?? null, window: cost?.window.tokens ?? 200_000 },
+        chat: { replyCost: chatReplyCost(state.replyCosts, state.events, id), page: route.kind, tokens: cost?.contextTokens ?? null, window: cost?.window.tokens ?? 200_000 },
       })
     : null;
   const line = view?.line ?? null;
@@ -79,9 +80,9 @@ export function ComposerLine({ host }: { host: HTMLElement }) {
     const observer = new ResizeObserver(measure);
     forms.forEach(element => observer.observe(element));
     return () => observer.disconnect();
-  }, [line?.label, line?.time, line?.chat, tone]);
+  }, [line?.label, line?.time, line?.chat, line?.continueLink, line?.pct, tone]);
 
-  const fit = widths ? fitComposerLine(widths, available, rowWidth, Boolean(line?.chat)) : null;
+  const fit = widths ? fitComposerLine(widths, available, rowWidth, Boolean(line?.chat || line?.continueLink)) : null;
   useEffect(() => {
     if (fit) surfaces.report('composerLine', fit === 'none' ? 'no-room' : 'mounted', fit === 'none' ? `${available}px free` : undefined);
   }, [fit, available]);

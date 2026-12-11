@@ -115,3 +115,8 @@ body { margin: 0; font-family: var(--font-sans); background: var(--page); color:
 .xc-setting b { font-size: var(--text-group-title); font-weight: 500; }
 .xc-setting span { font-size: var(--text-label); line-height: 17px; color: var(--ink-3); }
 .xc-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-section); padding: 4px 0; }
+
+.xc-chip.is-quiet { border: 0; padding: 0; background: transparent; color: var(--ink-meta); font-weight: 400; }
+.xc-chip.is-line.is-quiet { color: var(--ink-3); }
+.xc-glance-meter { display: inline-flex; width: var(--width-glance-meter); height: var(--space-1); border-radius: var(--radius-pill); overflow: hidden; background: var(--track); }
+.xc-glance-meter > span { background: var(--neutral); border-radius: inherit; }

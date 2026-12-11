@@ -121,12 +121,12 @@ export function fitComposerLine(widths: LineWidths, available: number, rowWidth:
   return widths.label <= available ? 'label' : 'none';
 }
 
-export function composerLineCopy(line: { label: string; time: string; chat: string | null }, form: LineForm) {
+export function composerLineCopy(line: { label: string; time: string; chat: string | null; continueLink?: boolean }, form: LineForm) {
   const short = form === 'compact' || form === 'label';
   const used = !short && line.label.endsWith('%') ? ' used' : '';
   const timed = form === 'full' || form === 'link';
   const when = timed && line.time ? ` · ${line.time}` : '';
-  const link = line.chat && form !== 'label' ? (short ? 'Continue' : 'Continue in new chat') : null;
+  const link = (line.chat || line.continueLink) && form !== 'label' ? (short ? 'Continue' : 'Continue in new chat') : null;
   return { chip: line.label + used + when, chat: form === 'full' ? line.chat : null, link };
 }
 

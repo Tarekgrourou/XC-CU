@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ContinueDialog } from '../features/compression/ContinueDialog';
 import { contextInfoText } from '../features/context-meter/pressure';
+import { chatReplyCost } from '../shared/glance';
 import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
 import { DEFAULT_UI } from '../shared/constants';
@@ -187,6 +188,7 @@ export function Widget() {
     features: { contextMeter: on('contextMeter'), paceIndicator: on('paceIndicator'), replyCost: on('replyCost') },
     trackingEnabled: settings.trackingEnabled,
     chat: {
+      replyCost: chatReplyCost(state.replyCosts, state.events, conversationId),
       page: route.kind,
       tokens: chatCost?.contextTokens ?? null,
       window: chatCost?.window.tokens ?? 200_000,
