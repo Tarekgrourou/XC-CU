@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, STRINGS } from '../shared/brand';
 import { tipForDay, type TipId } from '../shared/panel-tips';
+import type { SpendingCredits } from '../shared/usage-extras';
 import type { HealthAction } from '../shared/health';
 import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
 import { cx } from '../ui/primitives';
@@ -45,7 +46,7 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
   }, [onCollapse]);
 
   const round3 = view.round3;
-  const title = round3?.head ?? view.head.text;
+  const title = view.credits?.head ?? round3?.head ?? view.head.text;
   return (
     <div ref={ref} role="dialog" aria-label={STRINGS.panelTitle} className="xc-panel cu-panel cu-panel-open" style={style}>
       <div className={cx('xc-head', TONE_CLASS[view.head.tone])}>
@@ -66,6 +67,8 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
       <div className="cu-panel-body cu-scroll">
         {view.firstRun ? (
           <FirstRun />
+        ) : view.credits ? (
+          <CreditsBody credits={view.credits} chat={view.chat} onContinue={onContinue} />
         ) : round3 ? (
           <Round3Body view={round3} chat={view.chat} info={contextInfo} onContinue={onContinue}
             tipSettings={tipSettings} onHideTip={onHideTip}
@@ -110,7 +113,12 @@ export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, on
         {debug}
       </div>
 
-      {round3 ? (
+      {view.credits ? (
+        <div className="xc-foot xc-credits-foot">
+          <button type="button" className="cu-line-link" onClick={() => onNoticeAction('usage-page')}>Figures from Settings → Usage.</button>
+          <span>Turning credits off is there too.</span>
+        </div>
+      ) : round3 ? (
         <div className="xc-foot xc-panel-updated cu-num">{round3.footer}</div>
       ) : !view.firstRun && (
         <div className="xc-foot">
@@ -336,9 +344,17 @@ function Round3Body({ view, chat, info, onContinue, onUsage, tipSettings, onHide
                   <div><div><b>Wait</b><span>free</span></div><p className="xc-panel-meta">{way}</p></div>
                 </li>
               ))}
+              {view.extraWays?.rows.map((way, i) => (
+                <li key={way.title}>
+                  <span className="xc-panel-step" aria-hidden="true">{view.ways.length + i + 1}</span>
+                  <div><div><b>{way.title}</b><span>{way.meta}</span></div>
+                    {way.detail && <p className="xc-panel-meta">{way.detail}</p>}
+                  </div>
+                </li>
+              ))}
             </ol>
           </section>
-          <button type="button" className="xc-btn is-wide" onClick={onUsage}>Open Settings → Usage</button>
+          <button type="button" className={cx('xc-btn is-wide', view.extraWays?.primary && 'is-primary')} onClick={onUsage}>Open Settings → Usage</button>
         </>
       )}
     </>
@@ -389,5 +405,34 @@ function PanelTip({ hidden, onHide }: { hidden: readonly TipId[]; onHide: (id: T
       <button type="button" className="xc-icon-btn" title="Another tip" aria-label="Another tip" onClick={() => setOffset(value => value + 1)}>↻</button>
       <button type="button" className="xc-icon-btn" title="Hide this tip" aria-label="Hide this tip" onClick={() => onHide(tip.id)}><XcIcon name="close" /></button>
     </aside>
+  );
+}
+
+function CreditsBody({ credits, chat, onContinue }: { credits: SpendingCredits; chat: ChatView | null; onContinue?: () => void }) {
+  return (
+    <>
+      <section className="xc-panel-limits" aria-label="Spending since lockout">
+        <b>Spent since {credits.since}</b>
+        <span className="xc-num is-warn cu-num">{credits.spent}</span>
+        {credits.planBack && <p>Your plan takes over again at <b>{credits.planBack}</b>.</p>}
+      </section>
+      {(credits.monthSpent || credits.balance || credits.gift) && (
+        <section className="xc-section xc-credits-detail" aria-label="Usage credits">
+          {credits.monthSpent && <div><b>This month</b><span><b>{credits.monthSpent}</b>{credits.cap && ` of ${credits.cap} cap`}</span></div>}
+          {credits.monthFill !== null && <Meter fill={credits.monthFill} slim />}
+          {credits.balance && <div><span>Balance</span><b>{credits.balance}</b></div>}
+          {credits.gift && <div><span>Free credit from Claude</span><span>{credits.gift}</span></div>}
+        </section>
+      )}
+      {chat && (
+        <section className="xc-section xc-panel-chat is-compact" aria-label="This chat">
+          <div className="xc-panel-chat-head">
+            <b>This chat{chat.status && ` · ${chat.status}`}</b>
+            {chat.tokens && <span>{chat.tokens.split(' / ')[0]} tokens</span>}
+          </div>
+        </section>
+      )}
+      {onContinue && <button type="button" className="xc-btn is-primary is-wide" onClick={onContinue}>Continue in new chat</button>}
+    </>
   );
 }

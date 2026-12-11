@@ -1,6 +1,8 @@
-import { formatDuration, formatEstimatePct } from './format';
+import { formatDay, formatDuration, formatEstimatePct } from './format';
 import { formatClock, formatRunOut, type LimitState, type LimitsState } from './limits-state';
 import type { LimitSample } from './types';
+import { creditsState, extraWaysBack, usageTiles } from './usage-extras';
+import type { UsageExtras } from './types';
 import { dailyAllowance, waysBack, weekStrip } from './usage-planning';
 
 function limitSummary(limit: LimitState) {
@@ -36,7 +38,7 @@ function comingUp(limits: readonly LimitState[], now: number, pace: boolean, rea
   return entries.sort((a, b) => a.at - b.at).slice(0, 4);
 }
 
-export function todayView(state: LimitsState | null, samples: readonly LimitSample[], now: number, pace: boolean, showDailyAllowance = true) {
+export function todayView(state: LimitsState | null, samples: readonly LimitSample[], now: number, pace: boolean, showDailyAllowance = true, extras?: UsageExtras | null) {
   const limits = state?.head.level === 'reset' ? [] : state?.limits ?? [];
   const hero = state?.hero?.level === 'reached' && limits.includes(state.hero) ? state.hero : null;
   const session = limits.find(limit => limit.key === 'session');
@@ -60,6 +62,13 @@ export function todayView(state: LimitsState | null, samples: readonly LimitSamp
     reset: limit.key === 'session' && limit.resetsAt !== null ? formatClock(limit.resetsAt, now) : null,
   }] : []);
 
+  const spending = creditsState(extras, hero, now);
+  const timeline = comingUp(limits, now, pace, hero);
+  const expiry = extras?.freeReset?.expiresAt;
+  if (expiry != null && expiry > now) {
+    timeline.push({ at: expiry, when: formatDay(expiry), text: 'Your free reset expires', projected: false });
+    timeline.sort((a, b) => a.at - b.at);
+  }
   const wait = hero ? waysBack({ limits, freeReset: null, credits: null, now })[0] : null;
   const back = wait?.kind === 'wait' ? wait.resetsAt : null;
   return {
@@ -68,14 +77,17 @@ export function todayView(state: LimitsState | null, samples: readonly LimitSamp
       reset: weekReset === null ? null : formatClock(weekReset, now),
       strip, budget, other,
     } : null,
-    out: hero ? {
+    out: hero && !spending ? {
       figure: back === null ? null : formatDuration(back - now),
       timing: back === null ? 'Reset time unavailable.' : `until your ${hero.name.toLowerCase()} is back.`,
       others: [session, weekly, model].filter((limit): limit is LimitState => Boolean(limit && limit !== hero))
         .map(limitSummary).filter(Boolean).join(' · '),
       wait: back === null ? 'for the limit to reset' : `back at ${formatClock(back, now)}`,
     } : null,
+    spending,
+    extraWays: hero && !spending ? extraWaysBack(limits, extras, now) : null,
+    tiles: hero && !spending ? [] : usageTiles(extras, spending, now),
     limits: other,
-    timeline: comingUp(limits, now, pace, hero),
+    timeline: timeline.slice(0, 4),
   };
 }

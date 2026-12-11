@@ -2,7 +2,8 @@ import { DAY } from './constants';
 import { formatAgo, formatDuration, formatEstimatePct } from './format';
 import { formatClock, type LimitState, type LimitsState } from './limits-state';
 import { dailyAllowance, repliesLeft, waysBack, weekStrip } from './usage-planning';
-import type { LimitSample } from './types';
+import { extraWaysBack } from './usage-extras';
+import type { LimitSample, UsageExtras } from './types';
 
 const exactPct = (pct: number | null) => pct === null ? '—' : `${Math.round(pct)}%`;
 const limitName = (limit: LimitState) => limit.key === 'session' ? 'Session · 5-hour' : limit.name;
@@ -31,6 +32,7 @@ export function panelUsage(state: LimitsState, hero: LimitState, options: {
   pace: boolean;
   showDailyAllowance?: boolean;
   replyCost: number | null;
+  usageExtras?: UsageExtras | null;
 }) {
   const { now, fetchedAt, samples, pace, replyCost } = options;
   const mode = hero.level;
@@ -79,6 +81,7 @@ export function panelUsage(state: LimitsState, hero: LimitState, options: {
     ways: out ? waysBack({ limits: state.limits, freeReset: null, credits: null, now }).flatMap(way =>
       way.kind === 'wait' ? [way.resetsAt === null ? 'Wait for the limit to reset.' : `Back at ${formatClock(way.resetsAt, now)}. Nothing to do.`] : [],
     ) : [],
+    extraWays: out ? extraWaysBack(state.limits, options.usageExtras, now) : null,
     waitPreview: mode === 'crit' && hero.resetsAt !== null ? formatDuration(hero.resetsAt - now) : null,
     chatCost: replyCost === null ? '' : `Each reply here costs ${formatEstimatePct(replyCost)} of your session.`,
     footer: fetchedAt === null ? '' : `Updated ${formatAgo(fetchedAt, now)} · estimates marked ~`,

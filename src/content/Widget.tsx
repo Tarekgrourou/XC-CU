@@ -203,7 +203,7 @@ export function Widget() {
 
   return (
     <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={rootStyle}>
-      <LockoutComposer route={route} view={online && !limitsUnreadable(state.health) ? lockoutView(limitsState, now) : null}
+      <LockoutComposer route={route} view={online && !limitsUnreadable(state.health) && !view.credits ? lockoutView(limitsState, now) : null}
         dark={dark} now={now} onError={showToast} />
       {showPanel ? (
         <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: spot.bottom }}>

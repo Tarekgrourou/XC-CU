@@ -22,6 +22,7 @@ import { formatAgo, formatTokensOf } from '../shared/format';
 import { healthIssue, limitsUnreadable, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
 import { formatClock, formatExactDuration, type Level, type LimitState, type LimitsState } from '../shared/limits-state';
 import { contextPressure, continueIsPrimary } from '../features/context-meter/pressure';
+import { creditsState } from '../shared/usage-extras';
 import { panelUsage } from '../shared/panel-usage';
 import { glanceLimit } from '../shared/glance';
 import { composerLineCopy, surfaceLabel, type SurfaceId } from '../shared/surfaces';
@@ -104,6 +105,7 @@ export interface LineView {
 
 export interface PanelView {
   round3: ReturnType<typeof panelUsage> | null;
+  credits: ReturnType<typeof creditsState>;
   head: { text: string; tone: Tone | 'hollow' };
   line: LineView;
   /** the corner pill at rest */
@@ -434,10 +436,20 @@ export function panelView(input: PanelInput): PanelView {
     ? panelUsage(ls, hero, {
         now, fetchedAt, samples: input.limitHistory ?? [], pace,
         showDailyAllowance: input.showDailyAllowance,
+        usageExtras: limits?.usageExtras,
         replyCost: features.replyCost ? chat.replyCost ?? null : null,
       })
     : null;
-  return { round3, head, line, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
+  const credits = round3 ? creditsState(limits?.usageExtras, hero, now) : null;
+  if (credits) {
+    head = { text: credits.head, tone: 'warn' };
+    line.label = 'Using credits';
+    line.time = credits.glance;
+    line.pct = null;
+    glance = composerLineCopy(line, 'full').chip;
+    chip = 'Using credits';
+  }
+  return { credits, round3, head, line, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
 }
 
 /** The dashed wait pill: "Full again at 17:40 · in 40m" (board) / "Full again Mon 09:00". */

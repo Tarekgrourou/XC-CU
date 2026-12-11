@@ -1,3 +1,4 @@
+import { parseUsageApi, parseUsageExtras } from '../src/shared/limits';
 import defaultToolbarIcon from '../public/icons/icon32.png?url';
 /* Runs the real background + content script against a mock Claude page. */
 import './mock-chrome';
@@ -164,4 +165,31 @@ document.addEventListener('mock-badge', (e) => {
   const text = (e as CustomEvent<string>).detail;
   $('badge').textContent = text;
   $('badge').hidden = !text;
+});
+
+// The fixture selects a cents-based adapter explicitly. Production usage never reads it.
+const creditFixture = document.getElementById('credit-fixture');
+let creditMode = 0;
+creditFixture?.addEventListener('click', async () => {
+  creditMode = (creditMode + 1) % 4;
+  const now = Date.now();
+  const hour = 3_600_000;
+  const spending = creditMode === 3;
+  const out = creditMode !== 1;
+  const extras = creditMode === 0 ? {} : {
+    free_reset: { count: 1, expires_at: now + 2 * hour },
+    usage_credits: {
+      currency: 'USD', enabled: spending, spending,
+      spending_since: now - 3.5 * hour, spent_since_cents: 340,
+      balance_cents: spending ? 3870 : 4210, month_spent_cents: spending ? 1540 : 1200, month_cap_cents: 5000,
+      free_credit: { amount_cents: 2000, expires_at: now + 7 * 24 * hour },
+    },
+  };
+  const snapshot = parseUsageApi({
+    five_hour: { utilization: out ? 100 : 38, resets_at: now + 72 * 60_000 },
+    seven_day: { utilization: out ? 61 : 84, resets_at: now + 4 * 24 * hour },
+    ...extras,
+  }, now, parseUsageExtras);
+  if (snapshot) await (window as any).chrome.runtime.sendMessage({ type: 'cu/limits', snapshot });
+  creditFixture.textContent = `Credits: ${['missing', 'off', 'out', 'spending'][creditMode]}`;
 });

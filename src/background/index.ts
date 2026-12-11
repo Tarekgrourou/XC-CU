@@ -1,6 +1,7 @@
 /* Service worker: the single writer for tracked data (so several claude.ai tabs
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
+import { creditsState } from '../shared/usage-extras';
 import { toolbarState } from '../shared/toolbar';
 import { setToolbar } from './toolbar';
 import { CLAUDE_TABS } from '../claude/urls';
@@ -261,8 +262,8 @@ function updateBadge() {
       failure = health.limits.reason === 'signed-out' ? 'Signed out of claude.ai' : "Couldn't read your limits";
     }
     const state = computeLimitsState({ limits, now, nearLimitPct: settings.nearLimitPct });
-    // Confirmed spending data is supplied in step 9.
-    await setToolbar(toolbarState(state, now, false, failure));
+    const spending = creditsState(limits?.usageExtras, state.hero, now);
+    await setToolbar(toolbarState(state, now, Boolean(spending), failure));
   };
   toolbarQueue = toolbarQueue.catch(() => undefined).then(refresh);
   return toolbarQueue;

@@ -11,7 +11,8 @@ import { KEYS } from '../shared/constants';
 import { CLAUDE_NEW_CHAT, CLAUDE_TABS } from '../claude/urls';
 import { matchesReset, type ResetReminders } from '../shared/lockout';
 import type { TabMessage } from '../shared/messaging';
-import { formatResetIn } from '../shared/format';
+import { freeResetExpiryDue } from '../shared/usage-extras';
+import { formatDay, formatResetIn } from '../shared/format';
 import { alertPctText, computeLimitsState, formatClock, notifyThresholds } from '../shared/limits-state';
 import { STRINGS } from '../shared/brand';
 import { getSettings } from '../shared/storage';
@@ -141,6 +142,15 @@ async function announceResets(notified: NotifiedState, enabled: boolean, nearLim
   return changed;
 }
 
+async function announceFreeResetExpiry(limits: LimitsSnapshot | null, now: number, notified: NotifiedState) {
+  const at = freeResetExpiryDue(limits?.usageExtras, now, notified['free-reset-expiry']?.resetsAt ?? null);
+  if (at === null) return;
+  notified['free-reset-expiry'] = { resetsAt: at, firedAt: now };
+  await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
+  void show('free-reset-expiry', 'Your free reset expires tomorrow',
+    `Use it in Settings → Usage before ${formatDay(at)}, ${formatClock(at, at)}.`);
+}
+
 /** Called whenever fresh limits arrive. */
 export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) {
   const settings = await getSettings();
@@ -194,6 +204,7 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
   }
 
   if (changed) await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
+  if (settings.notifyFreeResetExpiry) await announceFreeResetExpiry(limits, now, notified);
 }
 
 /** Called every minute: announce resets of windows that had run high. */
@@ -203,6 +214,7 @@ export async function checkResets(limits: LimitsSnapshot | null, now = Date.now(
   if (await announceResets(notified, settings.notifyReset, settings.nearLimitPct, now, limits)) {
     await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
   }
+  if (settings.notifyFreeResetExpiry) await announceFreeResetExpiry(limits, now, notified);
 }
 
 function prune(state: NotifiedState, now: number): NotifiedState {

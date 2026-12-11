@@ -81,3 +81,14 @@ it('rejects unknown reset times and honors cancellation', async () => {
   await checkResets(limits, back);
   expect(shown).toHaveLength(0);
 });
+
+it('fires expiry once on the day before and respects the preference', async () => {
+  const withOffer = { ...limits, usageExtras: { freeReset: { count: 1, expiresAt: now + 12 * 3_600_000 }, credits: null } };
+  stored[KEYS.settings] = { ...DEFAULT_SETTINGS, notifyReset: false, notifyFreeResetExpiry: false };
+  await checkResets(withOffer, now);
+  expect(shown).toHaveLength(0);
+  stored[KEYS.settings] = { ...DEFAULT_SETTINGS, notifyReset: false, notifyLimits: false };
+  await checkResets(withOffer, now);
+  await checkThresholds(withOffer, now + 1000);
+  expect(shown.map(item => item.title)).toEqual(['Your free reset expires tomorrow']);
+});

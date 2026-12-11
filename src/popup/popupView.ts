@@ -10,7 +10,7 @@ export type Range = 7 | 30 | 90;
 export const RANGES: Range[] = [7, 30, 90];
 
 export function popupHead(view: PanelView) {
-  return { text: view.round3?.head ?? view.head.text, tone: view.head.tone };
+  return { text: view.credits?.head ?? view.round3?.head ?? view.head.text, tone: view.head.tone };
 }
 
 export type HistoryView = ReturnType<typeof historyView>;

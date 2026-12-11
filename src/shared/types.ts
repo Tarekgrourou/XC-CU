@@ -53,12 +53,27 @@ export interface ModelLimit extends LimitWindow {
   label: string;
 }
 
+export interface UsageExtras {
+  freeReset: { count: number; expiresAt: number | null } | null;
+  credits: {
+    enabled: boolean;
+    spending: boolean;
+    spendingSince: number | null;
+    spentSinceCents: number | null;
+    balanceCents: number | null;
+    monthSpentCents: number | null;
+    monthCapCents: number | null;
+    freeCredit: { cents: number; expiresAt: number | null } | null;
+  } | null;
+}
+
 export interface LimitsSnapshot {
   session: LimitWindow | null;
   weekly: LimitWindow | null;
   modelWeekly: ModelLimit[];
   source: 'api' | 'stream';
   fetchedAt: number;
+  usageExtras?: UsageExtras | null;
   /** Settings → Usage response only: every model-limit key Claude sent, with its % (null = not limited) */
   modelKeysSeen?: Array<{ key: string; utilization: number | null }>;
   /** keys that looked like a limit but couldn't be read — a data bug to report */

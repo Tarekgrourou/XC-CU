@@ -81,7 +81,7 @@ export function App() {
   });
   const head = popupHead(view);
   const down = limitsUnreadable(state.health);
-  const today = todayView(online && !down ? ls : null, state.limitHistory, now, isOn(state.settings, 'paceIndicator'), state.settings.showDailyAllowance);
+  const today = todayView(online && !down ? ls : null, state.limitHistory, now, isOn(state.settings, 'paceIndicator'), state.settings.showDailyAllowance, online && !down ? state.limits?.usageExtras : null);
   const firstRun = view.firstRun && state.events.length === 0;
   // Every notice (problems first). When limits are unreadable the panel's own note leads.
   const surfaceIssue = surfaceIssueFor(failingSurfaces(state.surfaceHealth, claudeTabs));
@@ -174,7 +174,7 @@ function Seg<T extends string | number>({
 }
 
 function Today({ data, onUsage }: { data: TodayData; onUsage: () => void }) {
-  const { week, out, timeline } = data;
+  const { week, out, spending, timeline, extraWays, tiles } = data;
   return (
     <>
       {out ? (
@@ -186,9 +186,17 @@ function Today({ data, onUsage }: { data: TodayData; onUsage: () => void }) {
           <section className="xc-section xc-popup-ways" aria-label="Ways back">
             <span className="xc-cap">Ways back, cheapest first</span>
             <div><span><b>1</b> Wait</span><span className="cu-num">{out.wait}</span></div>
+            {extraWays?.rows.map((way, index) => (
+              <div key={way.title}><span><b>{index + 2}</b> {way.title}</span><span className="cu-num">{way.meta}</span></div>
+            ))}
           </section>
-          <button type="button" className="xc-btn is-wide" onClick={onUsage}>Open Settings → Usage</button>
+          <button type="button" className={cx('xc-btn is-wide', extraWays?.primary && 'is-primary')} onClick={onUsage}>Open Settings → Usage</button>
         </>
+      ) : spending ? (
+        <section className="xc-popup-countdown" aria-label="Usage credits">
+          {spending.planBack && <p>Your plan takes over again at <b>{spending.planBack}</b>.</p>}
+          <button type="button" className="cu-foot-link" onClick={onUsage}>Open Settings → Usage</button>
+        </section>
       ) : week ? <WeekCard week={week} /> : data.limits.length > 0 && (
         <section className="xc-section xc-popup-card" aria-label="Limits"><OtherLimits rows={data.limits} /></section>
       )}
@@ -197,12 +205,23 @@ function Today({ data, onUsage }: { data: TodayData; onUsage: () => void }) {
           <span className="xc-cap">Coming up</span>
           <ol className={cx(!out && 'is-connected')}>
             {(out ? timeline.slice(0, 3) : timeline).map(item => (
-              <li key={`${item.at}-${item.projected}`}>
+              <li key={`${item.at}-${item.text}`}>
                 <span className="cu-num">{item.when}</span>
                 <span className={cx(item.projected && 'xc-popup-runout')}>{item.text}</span>
               </li>
             ))}
           </ol>
+        </section>
+      )}
+      {tiles.length > 0 && (
+        <section className="xc-popup-tiles" aria-label="Reset offers and usage credits">
+          {tiles.map(tile => (
+            <div key={tile.title} className={cx('xc-tile', tile.suffix && 'is-spending')}>
+              <span>{tile.title}</span>
+              <span className="xc-tile-figure cu-num">{tile.value} {tile.suffix && <small>{tile.suffix}</small>}</span>
+              {tile.meta && <span>{tile.meta}</span>}
+            </div>
+          ))}
         </section>
       )}
     </>
