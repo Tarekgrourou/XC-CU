@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, STRINGS } from '../shared/brand';
+import { tipForDay, type TipId } from '../shared/panel-tips';
 import type { HealthAction } from '../shared/health';
 import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
 import { cx } from '../ui/primitives';
@@ -16,6 +17,8 @@ const SEGMENTS: Array<[number, number]> = [[0, 50], [50, 75], [75, 90], [90, 100
 
 export interface PanelProps {
   view: PanelView;
+  tipSettings: { showPanelTips: boolean; hiddenTips: TipId[] };
+  onHideTip: (id: TipId) => void;
   onCollapse: () => void;
   onSettings: () => void;
   onNoticeAction: (action: HealthAction) => void;
@@ -30,7 +33,7 @@ export interface PanelProps {
   style?: CSSProperties;
 }
 
-export function Panel({ view, onCollapse, onSettings, onNoticeAction, onSwitch, onContinue, contextInfo, debug, style }: PanelProps) {
+export function Panel({ view, tipSettings, onHideTip, onCollapse, onSettings, onNoticeAction, onSwitch, onContinue, contextInfo, debug, style }: PanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Esc folds the panel (outside clicks are handled by the Widget, which knows its own hosts).
   useEffect(() => {
@@ -65,6 +68,7 @@ export function Panel({ view, onCollapse, onSettings, onNoticeAction, onSwitch, 
           <FirstRun />
         ) : round3 ? (
           <Round3Body view={round3} chat={view.chat} info={contextInfo} onContinue={onContinue}
+            tipSettings={tipSettings} onHideTip={onHideTip}
             onUsage={() => onNoticeAction('usage-page')} />
         ) : (
           <>
@@ -262,12 +266,14 @@ function Meter({ fill, tick = null, slim = false }: { fill: number; tick?: numbe
   );
 }
 
-function Round3Body({ view, chat, info, onContinue, onUsage }: {
+function Round3Body({ view, chat, info, onContinue, onUsage, tipSettings, onHideTip }: {
   view: Round3;
   chat: ChatView | null;
   info: string;
   onContinue?: () => void;
   onUsage: () => void;
+  tipSettings: PanelProps['tipSettings'];
+  onHideTip: PanelProps['onHideTip'];
 }) {
   const { mode, rows, allowance } = view;
   const out = mode === 'reached';
@@ -312,7 +318,7 @@ function Round3Body({ view, chat, info, onContinue, onUsage }: {
         </section>
       )}
       {chat && <Round3Chat chat={chat} mode={mode} primary={primary} cost={view.chatCost} info={info} onContinue={onContinue} />}
-      {(calm || mode === 'warn') && <PanelTip mode={mode} />}
+      {(calm || mode === 'warn') && tipSettings.showPanelTips && <PanelTip hidden={tipSettings.hiddenTips} onHide={onHideTip} />}
       {mode === 'crit' && view.waitPreview && (
         <section className="xc-panel-wait-preview" aria-label="If you run out">
           <span className="xc-cap">If you run out</span>
@@ -373,22 +379,15 @@ function Round3Chat({ chat, mode, primary, cost, info, onContinue }: {
   );
 }
 
-const TIPS = [
-  'Edit your last message to correct it. This replaces the reply instead of adding one.',
-  'Start a new chat when you change topics so replies use less of the previous conversation.',
-  'Use Haiku for simpler tasks to save your weekly limit. Switch in the model menu.',
-];
-
-function PanelTip({ mode }: { mode: 'calm' | 'warn' }) {
+function PanelTip({ hidden, onHide }: { hidden: readonly TipId[]; onHide: (id: TipId) => void }) {
   const [offset, setOffset] = useState(0);
-  const [hidden, setHidden] = useState(false);
-  if (hidden) return null;
-  const first = mode === 'warn' ? 2 : new Date().getDate() % TIPS.length;
+  const tip = tipForDay(new Date(), hidden, offset);
+  if (!tip) return null;
   return (
     <aside className="xc-panel-tip">
-      <p>{TIPS[(first + offset) % TIPS.length]}</p>
+      <p>{tip.text}</p>
       <button type="button" className="xc-icon-btn" title="Another tip" aria-label="Another tip" onClick={() => setOffset(value => value + 1)}>↻</button>
-      <button type="button" className="xc-icon-btn" title="Hide this tip" aria-label="Hide this tip" onClick={() => setHidden(true)}><XcIcon name="close" /></button>
+      <button type="button" className="xc-icon-btn" title="Hide this tip" aria-label="Hide this tip" onClick={() => onHide(tip.id)}><XcIcon name="close" /></button>
     </aside>
   );
 }

@@ -227,8 +227,14 @@ export function newChatEstimate(text: string, contextTokens: number): { starts: 
 }
 
 /** What to paste into a fresh chat. */
-export function continuationMessage(snapshot: string): string {
-  return `${snapshot.trim()}\n\n---\nContinue from this snapshot.`;
+export function continuationMessage(
+  snapshot: string, messages: readonly Pick<TranscriptMessage, 'role' | 'text'>[] = [], tailCount = 0,
+): string {
+  const recent = tailCount ? messages.filter(message => !message.text.includes(SNAPSHOT_HEADING)).slice(-tailCount) : [];
+  const tail = recent.length ? '\n\n## Recent messages\n\n' + recent.map(message =>
+    `${message.role === 'user' ? 'User' : 'Assistant'}:\n${message.text}`,
+  ).join('\n\n') : '';
+  return `${snapshot.trim()}${tail}\n\n---\nContinue from this snapshot.`;
 }
 
 export function snapshotFilename(title: string): string {

@@ -132,6 +132,7 @@ export interface PanelChatInput {
 
 export interface PanelInput {
   limitHistory?: readonly LimitSample[];
+  showDailyAllowance?: boolean;
   ls: LimitsState | null;
   limits: LimitsSnapshot | null;
   health: SyncHealth;
@@ -432,6 +433,7 @@ export function panelView(input: PanelInput): PanelView {
   const round3 = ls && hero && hero.pct !== null && !down && input.online && ls.head.level !== 'reset'
     ? panelUsage(ls, hero, {
         now, fetchedAt, samples: input.limitHistory ?? [], pace,
+        showDailyAllowance: input.showDailyAllowance,
         replyCost: features.replyCost ? chat.replyCost ?? null : null,
       })
     : null;

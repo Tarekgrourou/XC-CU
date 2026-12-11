@@ -1,30 +1,69 @@
-/* Settings, shared by the toolbar popup and the options page. Grouped by surface:
- * Display (surfaces) · Panel · Notifications · Data & privacy. One line per toggle. */
-
 import { useEffect, useState, type ReactNode } from 'react';
-import { isOn } from '../features/registry';
 import { BRAND } from '../shared/brand';
-import { prettyModel } from '../shared/models';
-import { KEYS } from '../shared/constants';
+import { DEFAULT_SETTINGS, DANGER_AT, KEYS } from '../shared/constants';
 import { EMPTY_DIAGNOSTICS, modelLimitsLine, type Diagnostics, type NotificationResult, type SeenReply } from '../shared/diagnostics';
-import { formatAgo } from '../shared/format';
-import { alertPctText } from '../shared/limits-state';
+import { formatAgo, formatDay, formatNumber } from '../shared/format';
 import { exportCsv, exportJson } from '../shared/export';
+import { healthIssue, modelLimitIssue, orderIssues } from '../shared/health';
 import { sendToBackground } from '../shared/messaging';
+import { prettyModel } from '../shared/models';
+import { surfaceIssueFor } from '../shared/surfaces';
 import { updateSettings } from '../shared/storage';
-import type { FeatureId, Settings, StoreState } from '../shared/types';
-import { BellIcon, DownloadIcon, TrashIcon } from './Icons';
-import { DisplaySettings } from './DisplaySettings';
-import { buttonSecondary, Card, cx, SectionLabel, Segmented, Toggle } from './primitives';
+import type { StoreState } from '../shared/types';
+import { cx } from './primitives';
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+export const SETTINGS_GROUPS = [
+  { id: 'show-usage', label: 'Show my usage' },
+  { id: 'warn-me', label: 'Warn me' },
+  { id: 'this-chat', label: 'This chat' },
+  { id: 'tips', label: 'Tips' },
+  { id: 'your-data', label: 'Your data' },
+  { id: 'needs-attention', label: 'Needs attention' },
+] as const;
+
+function Group({ group, children }: { group: typeof SETTINGS_GROUPS[number]; children: ReactNode }) {
   return (
-    <Card className="py-2">
-      <div className="pt-1">
-        <SectionLabel>{title}</SectionLabel>
+    <section id={group.id} className="xc-options-card" aria-labelledby={`${group.id}-heading`}>
+      <h2 id={`${group.id}-heading`}>{group.label}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="xc-option-row">
+      <div>
+        <p>{label}</p>
+        {hint && <p className="xc-option-hint">{hint}</p>}
       </div>
       {children}
-    </Card>
+    </div>
+  );
+}
+
+function Switch({ label, hint, checked, onChange }: {
+  label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void;
+}) {
+  return (
+    <Row label={label} hint={hint}>
+      <button type="button" role="switch" className="xc-option-switch" aria-label={label}
+        aria-checked={checked} onClick={() => onChange(!checked)}><span /></button>
+    </Row>
+  );
+}
+
+function Choice<T extends string | number>({ label, hint, value, values, display, onChange }: {
+  label: string; hint?: string; value: T; values: readonly T[]; display: (value: T) => string; onChange: (value: T) => void;
+}) {
+  return (
+    <Row label={label} hint={hint}>
+      <div role="group" aria-label={label} className="xc-seg xc-option-choice">
+        {values.map(option => (
+          <button type="button" key={option} aria-pressed={option === value} onClick={() => onChange(option)}>{display(option)}</button>
+        ))}
+      </div>
+    </Row>
   );
 }
 
@@ -88,103 +127,133 @@ function RecentActivity({ limits }: { limits: StoreState['limits'] }) {
 export function SettingsView({ state, onToast }: { state: StoreState; onToast: (s: string) => void }) {
   const s = state.settings;
   const [confirmClear, setConfirmClear] = useState(false);
-  const set = (patch: Partial<Settings>) => void updateSettings(patch);
-  const feature = (id: FeatureId) => isOn(s, id);
-  const setFeature = (id: FeatureId, on: boolean) => set({ features: { ...s.features, [id]: on } });
+  const [clearing, setClearing] = useState(false);
+  const set = (patch: Parameters<typeof updateSettings>[0]) =>
+    void updateSettings(patch).catch(() => onToast('Could not save settings'));
+  const thresholdOptions = [70, DEFAULT_SETTINGS.nearLimitPct, 90];
+  if (!thresholdOptions.includes(s.nearLimitPct)) thresholdOptions.push(s.nearLimitPct);
+  thresholdOptions.sort((a, b) => a - b);
+  const chatDetails = s.features.contextMeter || s.features.replyCost;
+  const first = state.events.reduce((earliest, event) => Math.min(earliest, event.ts), Infinity);
+  const replies = state.eventsInfo?.count ?? state.events.length;
+  const failing = Object.values(state.surfaceHealth).flatMap(tab => tab.failing);
+  const issues = orderIssues([healthIssue(state.health), modelLimitIssue(state.limits), surfaceIssueFor(failing)]);
+  const exportData = (kind: 'json' | 'csv') => {
+    const exportFile = kind === 'json' ? exportJson : exportCsv;
+    void exportFile().then(() => onToast(`Exported ${kind.toUpperCase()}`), () => onToast('Could not export data'));
+  };
+
+  const clearData = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setClearing(true);
+    try {
+      const result = await sendToBackground<{ ok: boolean }>({ type: 'cu/clear' });
+      onToast(result?.ok ? 'Usage data cleared' : 'Could not clear tracked data');
+    } catch {
+      onToast('Could not clear tracked data');
+    } finally {
+      setConfirmClear(false);
+      setClearing(false);
+    }
+  };
 
   return (
-    <>
-      <DisplaySettings settings={s} />
+    <div className="xc-options-grid">
+      <div className="xc-options-column">
+        <Group group={SETTINGS_GROUPS[0]}>
+          <Switch label="Under the message box" hint={'One line: "Session 22% used · resets 17:40". Grey while on track.'}
+            checked={s.composerLine} onChange={composerLine => set({ composerLine })} />
+          <Switch label="In Claude’s sidebar" hint="A Usage row that opens the panel."
+            checked={s.showSidebarItem} onChange={showSidebarItem => set({ showSidebarItem })} />
+          <Switch label="On the toolbar icon" hint="A ring that fills with the most urgent limit. The number shows once it turns amber."
+            checked={s.showBadge} onChange={showBadge => set({ showBadge })} />
+          <Switch label="Today’s allowance" hint="Weekly left, spread over the days to the reset, in the panel and popup."
+            checked={s.showDailyAllowance} onChange={showDailyAllowance => set({ showDailyAllowance })} />
+          <Row label="Corner pill" hint="Shows by itself only when the message box and sidebar usage have no room.">
+            <b className="xc-option-hint">Automatic</b>
+          </Row>
+        </Group>
 
-      <Group title="Panel">
-        <div className="flex items-center justify-between gap-3 py-2">
-          <span className="min-w-0">
-            <span className="block text-sm text-ink">Theme</span>
-            <span className="block text-2xs text-ink-3">Auto follows Claude's theme on claude.ai</span>
-          </span>
-          <Segmented
-            value={s.theme}
-            onChange={(theme) => set({ theme })}
-            options={[
-              { value: 'auto', label: 'Auto' },
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-            ]}
-          />
-        </div>
-        <Toggle
-          label="Context for the open chat"
-          hint="Light, Growing, Heavy or Near limit, with ~tokens used"
-          checked={feature('contextMeter')}
-          onChange={(v) => setFeature('contextMeter', v)}
-        />
-        <Toggle
-          label="Weekly pace"
-          hint={"A “today” marker and the run-out projection on the weekly bar"}
-          checked={feature('paceIndicator')}
-          onChange={(v) => setFeature('paceIndicator', v)}
-        />
-      </Group>
+        <Group group={SETTINGS_GROUPS[1]}>
+          <Choice label="Turn amber at" hint={`Red from ${DANGER_AT}% whatever you pick.`} value={s.nearLimitPct}
+            values={thresholdOptions} display={value => `${value}%`} onChange={nearLimitPct => set({ nearLimitPct })} />
+          <Switch label="Notifications" hint={`At your warning level, at ${DANGER_AT}%, and when a limit is out.`}
+            checked={s.notifyLimits} onChange={notifyLimits => set({ notifyLimits })} />
+          <Switch label="When a limit comes back" hint="Only after you ran low."
+            checked={s.notifyReset} onChange={notifyReset => set({ notifyReset })} />
+          <Switch label="Before a free reset expires" hint="Once, the day before, when claude.ai reports an expiry."
+            checked={s.notifyFreeResetExpiry} onChange={notifyFreeResetExpiry => set({ notifyFreeResetExpiry })} />
+          <Switch label="Monday recap" hint="A short summary of last week, as a notification and at the top of History."
+            checked={s.notifyMondayRecap} onChange={notifyMondayRecap => set({ notifyMondayRecap })} />
+        </Group>
 
-      <Group title="Notifications">
-        <Toggle label="Limit alerts" hint={`A notification at ${alertPctText(s.nearLimitPct)} of a limit, and when it's reached`} checked={s.notifyLimits} onChange={(v) => set({ notifyLimits: v })} />
-        <Toggle label="Reset alerts" hint="A notification when a limit you ran high on resets" checked={s.notifyReset} onChange={(v) => set({ notifyReset: v })} />
-        <button
-          type="button"
-          onClick={() =>
-            sendToBackground<NotificationResult>({ type: 'cu/test-notification' }).then((r) => onToast(notificationOutcome(r)))
-          }
-          className="mb-1 mt-1 flex items-center gap-1.5 rounded-md text-xs font-medium text-ink-2 hover:text-ink"
-        >
-          <BellIcon size={14} /> Send a test notification
-        </button>
-      </Group>
+        <Group group={SETTINGS_GROUPS[2]}>
+          <Switch label="Chat size and cost per reply" hint="Fresh, Growing, Heavy or Near limit, with ~tokens."
+            checked={chatDetails} onChange={enabled => set(current => ({
+              features: { ...current.features, contextMeter: enabled, replyCost: enabled },
+            }))} />
+          <Choice label="Continue in new chat adds" hint="Full messages from the end of the chat, after the summary."
+            value={s.continueTailMessages} values={[0, 2, 4] as const} display={String}
+            onChange={continueTailMessages => set({ continueTailMessages })} />
+        </Group>
 
-      <Group title="Data & privacy">
-        <Toggle
-          label="Track messages"
-          hint="Turn off to pause recording new activity"
-          checked={s.trackingEnabled}
-          onChange={(v) => set({ trackingEnabled: v })}
-        />
-        <Toggle
-          label="Show debug info"
-          hint="Lists where each surface (sidebar row, pill, composer line…) stands on the page, in the panel"
-          checked={s.showDebug}
-          onChange={(v) => set({ showDebug: v })}
-        />
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button type="button" onClick={() => exportJson().then(() => onToast('Exported JSON'))} className={cx(buttonSecondary, 'is-small')}>
-            <DownloadIcon size={14} /> Export JSON
-          </button>
-          <button type="button" onClick={() => exportCsv().then(() => onToast('Exported CSV'))} className={cx(buttonSecondary, 'is-small')}>
-            <DownloadIcon size={14} /> Export CSV
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={async () => {
-            if (!confirmClear) return setConfirmClear(true);
-            await sendToBackground({ type: 'cu/clear' });
-            setConfirmClear(false);
-            onToast('Usage data cleared');
-          }}
-          onBlur={() => setConfirmClear(false)}
-          className="xc-btn is-small is-wide is-danger-quiet mt-2"
-        >
-          <TrashIcon size={14} /> {confirmClear ? 'Click again to delete all tracked data' : 'Clear tracked data'}
-        </button>
-        <p className="mt-1.5 text-2xs text-ink-3">Clears activity, limits history and saved snapshots (and any chat-index data left from older versions). Settings are kept.</p>
-        <RecentActivity limits={state.limits} />
-        <p className="mt-3 text-xs leading-5 text-ink-2">
-          Everything stays in this browser; nothing is sent to any server other than claude.ai. {BRAND.name} reads your limits from
-          claude.ai's usage endpoint. To measure a chat you open, it reads that chat's messages in the page's memory and stores only
-          sizes, model names and times, plus any snapshots you create. Token figures are estimates, shown with "~".
-        </p>
-        <p className="mb-1 mt-2 text-2xs text-ink-3">
-          {BRAND.name} · {BRAND.disclaimer}.
-        </p>
-      </Group>
-    </>
+        <Group group={SETTINGS_GROUPS[3]}>
+          <Switch label="Show a tip in the panel" hint="One at a time, new each day."
+            checked={s.showPanelTips} onChange={showPanelTips => set({ showPanelTips })} />
+          {s.hiddenTips.length > 0 && (
+            <div className="xc-option-links">
+              <span>{s.hiddenTips.length} hidden</span>
+              <button type="button" className="xc-option-link" onClick={() => set({ hiddenTips: [] })}>Show them again</button>
+            </div>
+          )}
+        </Group>
+      </div>
+
+      <div className="xc-options-column">
+        <Group group={SETTINGS_GROUPS[4]}>
+          <p>Stored only in this browser. <b>{formatNumber(replies)} {replies === 1 ? 'reply' : 'replies'}</b> tracked{Number.isFinite(first) && ` since ${formatDay(first)}`}. Nothing is sent anywhere except claude.ai itself.</p>
+          <div className="xc-option-actions">
+            <button type="button" className="xc-btn" onClick={() => exportData('json')}>Export my data</button>
+            <button type="button" className="xc-btn is-danger-quiet" disabled={clearing} onBlur={() => setConfirmClear(false)}
+              onClick={() => void clearData()}>{confirmClear ? 'Confirm clear tracked data' : 'Clear tracked data.'}</button>
+          </div>
+        </Group>
+
+        <Group group={SETTINGS_GROUPS[5]}>
+          {issues.length ? (
+            <ul className="xc-options-issues">{issues.map(issue => <li key={issue.title}><b>{issue.title}</b><p>{issue.detail}</p></li>)}</ul>
+          ) : <p>Nothing right now. If claude.ai changes and a surface can’t find its place, it’s listed here with what to do.</p>}
+          <button type="button" className={cx('xc-option-link', s.showDebug && 'is-active')} aria-pressed={s.showDebug}
+            onClick={() => set({ showDebug: !s.showDebug })}>{s.showDebug ? 'Hide debug info' : 'Show debug info'}</button>
+          {s.showDebug && <RecentActivity limits={state.limits} />}
+        </Group>
+
+        <p className="xc-option-hint">Settings you change are never overwritten by updates or automatic analysis.</p>
+
+        <details className="xc-options-card xc-options-extra">
+          <summary>More preferences</summary>
+          <Choice label="Theme" value={s.theme} values={['auto', 'light', 'dark'] as const}
+            display={theme => theme[0].toUpperCase() + theme.slice(1)} onChange={theme => set({ theme })} />
+          <Switch label="Weekly pace" hint="Show the time marker and the run-out projection."
+            checked={s.features.paceIndicator} onChange={paceIndicator => set(current => ({
+              features: { ...current.features, paceIndicator },
+            }))} />
+          <Switch label="Track messages" hint="Pause recording new activity when turned off."
+            checked={s.trackingEnabled} onChange={trackingEnabled => set({ trackingEnabled })} />
+          <div className="xc-option-links">
+            <button type="button" className="xc-option-link" onClick={() => exportData('csv')}>Export CSV</button>
+            <button type="button" className="xc-option-link" onClick={() => {
+              void sendToBackground<NotificationResult>({ type: 'cu/test-notification' }).then(
+                result => onToast(notificationOutcome(result)), () => onToast(notificationOutcome(null)),
+              );
+            }}>Send a test notification</button>
+          </div>
+          <p className="xc-option-hint">{BRAND.disclaimer}.</p>
+        </details>
+      </div>
+    </div>
   );
 }

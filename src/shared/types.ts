@@ -1,3 +1,4 @@
+import type { TipId } from './panel-tips';
 import type { ReplyCostSample } from './replyCost';
 import type { SurfaceHealth } from './surfaces';
 
@@ -75,9 +76,11 @@ export type ThemePref = 'auto' | 'light' | 'dark';
 /** Independently toggleable modules under src/features (settings v4). */
 export type FeatureId = 'contextMeter' | 'paceIndicator' | 'replyCost';
 
-/** Settings v4 (SPEC "Settings v2"): 12 keys, plus two deprecated composer-line ones kept until v2 step 5.5. The corner pill is automatic (no setting since step 5.3). */
+export type ContinuationTail = 0 | 2 | 4;
+
+/** Stored preferences, normalized on read. The corner pill is automatic. */
 export interface Settings {
-  /** 4; older shapes are migrated by normalizeSettings */
+  /** Older shapes are migrated by normalizeSettings. */
   settingsVersion: number;
   // Show usage
   showBadge: boolean;
@@ -85,6 +88,7 @@ export interface Settings {
   showSidebarItem: boolean;
   /** Usage line in the row under Claude's message box. */
   composerLine: boolean;
+  showDailyAllowance: boolean;
   /** "Near limit" threshold (50–95, step 5): the warning colour on every surface. */
   nearLimitPct: number;
   // Panel
@@ -95,6 +99,11 @@ export interface Settings {
   notifyLimits: boolean;
   /** Desktop notification when a limit you'd run high on resets. */
   notifyReset: boolean;
+  notifyFreeResetExpiry: boolean;
+  notifyMondayRecap: boolean;
+  continueTailMessages: ContinuationTail;
+  showPanelTips: boolean;
+  hiddenTips: TipId[];
   // Data & privacy
   trackingEnabled: boolean;
   /** Show debug info (surface states, migration, event count) in the panel. */

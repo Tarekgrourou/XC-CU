@@ -5,6 +5,7 @@
   --surface: #FFFFFF;
   --button-surface: var(--surface);
   --surface-sunken: #F5F5F7;
+  --options-surface: #FAFAFA;
   --line: #E6E6E9;
   --line-soft: #ECECEF;
   --line-head: #DCDCE1;
@@ -39,6 +40,7 @@
   --surface: #18181B;
   --button-surface: transparent;
   --surface-sunken: #222226;
+  --options-surface: var(--surface-sunken);
   --line: #2E2E33;
   --line-soft: #33333A;
   --line-head: #3A3A41;
@@ -141,6 +143,11 @@
   --text-countdown: 20px;
   --text-hero: 56px;
   --leading-hero: 52px;
+  --width-options: 1480px;
+  --width-options-sidebar: 260px;
+  --size-options-switch-knob: 18px;
+  --size-options-brand: 30px;
+  --height-options-nav: 34px;
   --width-panel: 340px;
   --width-glance-meter: 36px;
   --height-head: 44px;

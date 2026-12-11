@@ -70,6 +70,9 @@ describe('Today', () => {
       ['Mon 09:00', 'Weekly and Opus weekly reset'],
     ]);
     expect(todayView(ls, [], NOW, false).timeline.some(e => e.projected)).toBe(false);
+    const withoutAllowance = todayView(ls, [], NOW, true, false);
+    expect(withoutAllowance.week?.budget).toBeNull();
+    expect(withoutAllowance.week?.strip?.days).toHaveLength(7);
   });
 
   it('shows the exact countdown and wait with incomplete reset and credit data', () => {

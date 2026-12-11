@@ -7,7 +7,7 @@ import { isOn } from '../features/registry';
 import { DEFAULT_UI } from '../shared/constants';
 import { CLAUDE_LOGIN, CLAUDE_USAGE_PAGE } from '../claude/urls';
 import { type HealthAction } from '../shared/health';
-import { updateUi } from '../shared/storage';
+import { updateSettings, updateUi } from '../shared/storage';
 import { limitsDebugLine } from '../shared/limits-state';
 import { storageDebugLines } from '../shared/migration';
 import type { EventsInfo, FeatureId, MigrationMarker, UiState } from '../shared/types';
@@ -182,6 +182,7 @@ export function Widget() {
     ls: limitsState,
     limits: state.limits,
     limitHistory: state.limitHistory,
+    showDailyAllowance: settings.showDailyAllowance,
     health: state.health,
     failingSurfaces: surfaceStatuses.filter((s) => s.failing).map((s) => s.id),
     online,
@@ -204,6 +205,10 @@ export function Widget() {
         <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: spot.bottom }}>
           <Panel
             view={view}
+            tipSettings={settings}
+            onHideTip={id => void updateSettings(current => ({
+              hiddenTips: [...new Set([...current.hiddenTips, id])],
+            })).catch(() => showToast('Could not hide this tip'))}
             onCollapse={collapse}
             onSettings={() => void sendToBackground({ type: 'cu/open-options' })}
             onNoticeAction={runPanelAction}
@@ -235,6 +240,7 @@ export function Widget() {
           key={conversationId}
           chatId={conversationId}
           transcript={transcript}
+          tailMessages={settings.continueTailMessages}
           onClose={() => setContinueOpen(false)}
           onToast={showToast}
         />

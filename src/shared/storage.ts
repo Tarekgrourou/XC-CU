@@ -1,6 +1,7 @@
 import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
 import { clampNearLimit, setNearLimit } from './display';
 import { sendToBackground } from './messaging';
+import { isTipId } from './panel-tips';
 import { migrateComposerLine } from './migration';
 import type { EventsQuery, Settings, StoreState, ThemePref, UiState, UsageEvent } from './types';
 
@@ -9,15 +10,14 @@ const THEMES: ThemePref[] = ['auto', 'light', 'dark'];
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 
 /**
- * Builds settings v4 from whatever is stored, so no choice the user made is lost and no
- * surface disappears. Only the v4 keys are kept; every removed key is dropped.
+ * Keeps stored choices and adds defaults for new Round 3 preferences.
  *   v1–v4    `composerLineStyle` / `composerLineItems` are dropped (v2 step 5.5: the line's content
  *            is fixed by the SPEC); v3's values still decide `composerLine` below.
  *   v1–v3    `showWidget` / `showPill` / `pillMode` (the floating pill) are dropped: since v2 step
  *            5.3 the corner pill is automatic (SPEC "Fallback pill rule"), not a setting.
  *   v3 → v4  `features.replyCost` takes `features.replyForecast`; `composerLine` (default on in v4)
  *            keeps a stored value the user chose (shared/migration.ts migrateComposerLine).
- * Only a fresh install gets the defaults. Idempotent: a v4 result maps to itself.
+ * Normalizing current settings again yields the same values.
  */
 export function normalizeSettings(v: unknown): Settings {
   const stored = v !== null && typeof v === 'object';
@@ -33,6 +33,7 @@ export function normalizeSettings(v: unknown): Settings {
     composerLine: stored
       ? migrateComposerLine({ version, stored: raw.composerLine, style: raw.composerLineStyle, items: raw.composerLineItems })
       : d.composerLine,
+    showDailyAllowance: bool(raw.showDailyAllowance, d.showDailyAllowance),
     nearLimitPct: clampNearLimit(raw.nearLimitPct ?? d.nearLimitPct),
     theme: THEMES.includes(raw.theme as ThemePref) ? (raw.theme as ThemePref) : d.theme,
     features: {
@@ -42,6 +43,12 @@ export function normalizeSettings(v: unknown): Settings {
     },
     notifyLimits: bool(raw.notifyLimits, d.notifyLimits),
     notifyReset: bool(raw.notifyReset, d.notifyReset),
+    notifyFreeResetExpiry: bool(raw.notifyFreeResetExpiry, d.notifyFreeResetExpiry),
+    notifyMondayRecap: bool(raw.notifyMondayRecap, d.notifyMondayRecap),
+    continueTailMessages: raw.continueTailMessages === 0 || raw.continueTailMessages === 4
+      ? raw.continueTailMessages : d.continueTailMessages,
+    showPanelTips: bool(raw.showPanelTips, d.showPanelTips),
+    hiddenTips: Array.isArray(raw.hiddenTips) ? [...new Set(raw.hiddenTips.filter(isTipId))] : [],
     trackingEnabled: bool(raw.trackingEnabled, d.trackingEnabled),
     showDebug: bool(raw.showDebug, d.showDebug),
   };
@@ -120,9 +127,16 @@ export async function getSettings(): Promise<Settings> {
   return normalizeSettings(raw[KEYS.settings]);
 }
 
-export async function updateSettings(patch: Partial<Settings>): Promise<void> {
-  const current = await getSettings();
-  await chrome.storage.local.set({ [KEYS.settings]: { ...current, ...patch } });
+let pendingSettingsWrite: Promise<void> = Promise.resolve();
+
+export function updateSettings(patch: Partial<Settings> | ((current: Settings) => Partial<Settings>)): Promise<void> {
+  const write = pendingSettingsWrite.then(async () => {
+    const current = await getSettings();
+    const changes = typeof patch === 'function' ? patch(current) : patch;
+    await chrome.storage.local.set({ [KEYS.settings]: { ...current, ...changes } });
+  });
+  pendingSettingsWrite = write.catch(() => undefined);
+  return write;
 }
 
 export async function updateUi(patch: Partial<UiState>): Promise<void> {

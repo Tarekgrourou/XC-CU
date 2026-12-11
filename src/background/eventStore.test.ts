@@ -1,3 +1,4 @@
+import { SETTINGS_VERSION } from '../shared/constants';
 /* The v4 migration against a real IndexedDB implementation (fake-indexeddb, dev-only). */
 
 import 'fake-indexeddb/auto';
@@ -141,7 +142,7 @@ describe('v4 migration on IndexedDB', () => {
     expect(db.stores).toEqual(['events', 'snapshots']);
     expect(db.counts).toEqual({ events: 3, snapshots: 1 });
     for (const k of ['cu.events', 'cu.indexVersion', 'cu.indexBackfill', 'cu.calibration']) expect(k in store).toBe(false);
-    expect(store['cu.settings']).toMatchObject({ settingsVersion: 4, theme: 'dark', composerLine: true, features: { contextMeter: true, paceIndicator: true, replyCost: false } });
+    expect(store['cu.settings']).toMatchObject({ settingsVersion: SETTINGS_VERSION, theme: 'dark', composerLine: true, features: { contextMeter: true, paceIndicator: true, replyCost: false } });
     expect('showChatHint' in (store['cu.settings'] as object)).toBe(false);
     expect(store['cu.migration']).toEqual(marker);
 
@@ -208,7 +209,7 @@ describe('v4 migration on IndexedDB', () => {
     const db = await inspect();
     expect(db.counts).toEqual({ events: 3, snapshots: 1 }); // no duplicates
     expect('cu.events' in store || 'cu.indexBackfill' in store).toBe(false);
-    expect(store['cu.settings']).toMatchObject({ settingsVersion: 4 });
+    expect(store['cu.settings']).toMatchObject({ settingsVersion: SETTINGS_VERSION });
   });
 
   it('prunes in batches: oldest first, 500 per transaction, for age and for count', async () => {
@@ -254,6 +255,6 @@ describe('v4 migration on IndexedDB', () => {
     const { eventStore } = await load();
     expect(await eventStore.runMigration({ now: NOW })).toMatchObject({ state: 'done', skippedInvalid: 0 });
     expect(await inspect()).toEqual({ version: 5, stores: ['events', 'snapshots'], counts: { events: 0, snapshots: 0 } });
-    expect(store['cu.settings']).toMatchObject({ settingsVersion: 4, composerLine: true });
+    expect(store['cu.settings']).toMatchObject({ settingsVersion: SETTINGS_VERSION, composerLine: true });
   });
 });

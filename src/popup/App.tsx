@@ -81,7 +81,7 @@ export function App() {
   });
   const head = popupHead(view);
   const down = limitsUnreadable(state.health);
-  const today = todayView(online && !down ? ls : null, state.limitHistory, now, isOn(state.settings, 'paceIndicator'));
+  const today = todayView(online && !down ? ls : null, state.limitHistory, now, isOn(state.settings, 'paceIndicator'), state.settings.showDailyAllowance);
   const firstRun = view.firstRun && state.events.length === 0;
   // Every notice (problems first). When limits are unreadable the panel's own note leads.
   const surfaceIssue = surfaceIssueFor(failingSurfaces(state.surfaceHealth, claudeTabs));

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, SETTINGS_VERSION } from './constants';
 import { copyVerdict, migrationAction, nextMarker, planEventCopy, pruneBatches, storageDebugLines } from './migration';
-import { normalizeSettings } from './storage';
+import { normalizeSettings, updateSettings } from './storage';
 import type { MigrationMarker, UsageEvent } from './types';
 
 /** Settings exactly as v1.2 (v3) stored them: all 26 keys, after any change in Settings. */
@@ -36,7 +36,7 @@ const v3 = {
   showDebug: true,
 };
 
-const V4_KEYS = [
+const CURRENT_KEYS = [
   'settingsVersion',
   'showBadge',
   'showSidebarItem',
@@ -48,12 +48,18 @@ const V4_KEYS = [
   'notifyReset',
   'trackingEnabled',
   'showDebug',
+  'showDailyAllowance',
+  'notifyFreeResetExpiry',
+  'notifyMondayRecap',
+  'continueTailMessages',
+  'showPanelTips',
+  'hiddenTips',
 ].sort();
 
-describe('settings v4 migration', () => {
+describe('settings migration', () => {
   it('v3 → v4: keeps every kept choice, drops every removed key', () => {
     const s = normalizeSettings(v3);
-    expect(Object.keys(s).sort()).toEqual(V4_KEYS);
+    expect(Object.keys(s).sort()).toEqual(CURRENT_KEYS);
     expect(s).toMatchObject({
       settingsVersion: SETTINGS_VERSION,
       theme: 'dark',
@@ -66,18 +72,18 @@ describe('settings v4 migration', () => {
       showDebug: true,
     });
     expect(s.features).toEqual({ contextMeter: false, paceIndicator: true, replyCost: false });
-    expect(SETTINGS_VERSION).toBe(4);
+    expect(SETTINGS_VERSION).toBe(5);
   });
 
   it('v3 → v4: pillMode, composerLineStyle and composerLineItems are dropped (the pill is automatic, the line fixed)', () => {
     const s = normalizeSettings({ ...v3, pillMode: 'always', composerLine: true, composerLineStyle: 'bar', composerLineItems: { ...v3.composerLineItems, weekly: true } });
     for (const k of ['pillMode', 'composerLineStyle', 'composerLineItems']) expect(k in s).toBe(false);
-    expect(Object.keys(s).sort()).toEqual(V4_KEYS);
+    expect(Object.keys(s).sort()).toEqual(CURRENT_KEYS);
   });
 
   it('a v4 store still holding the old composer-line keys: dropped, the line as stored', () => {
     const s = normalizeSettings({ ...DEFAULT_SETTINGS, composerLine: false, composerLineStyle: 'bar', composerLineItems: { weekly: true } });
-    expect(Object.keys(s).sort()).toEqual(V4_KEYS);
+    expect(Object.keys(s).sort()).toEqual(CURRENT_KEYS);
     expect(s.composerLine).toBe(false);
   });
 
@@ -119,12 +125,46 @@ describe('settings v4 migration', () => {
 
   it('v1 → v4 and v2 → v4: removed keys dropped, kept ones carried', () => {
     const v1 = normalizeSettings({ theme: 'dark', showWidget: true, showBadge: false, focusAutoHideMs: 3000, features: { focusMode: false, compression: false } });
-    expect(Object.keys(v1).sort()).toEqual(V4_KEYS);
+    expect(Object.keys(v1).sort()).toEqual(CURRENT_KEYS);
     expect(v1).toMatchObject({ theme: 'dark', showBadge: false });
     expect(v1.features).toEqual({ contextMeter: true, paceIndicator: true, replyCost: true });
     const v2 = normalizeSettings({ settingsVersion: 2, showPill: true, showChatHint: false, notifyLimits: false });
-    expect(Object.keys(v2).sort()).toEqual(V4_KEYS);
+    expect(Object.keys(v2).sort()).toEqual(CURRENT_KEYS);
     expect(v2).toMatchObject({ notifyLimits: false });
+  });
+
+  it('adds Round 3 defaults without replacing stored choices', () => {
+    const prior = { settingsVersion: 4, composerLine: false, nearLimitPct: 85, notifyReset: false,
+      features: { contextMeter: false, paceIndicator: false, replyCost: true } };
+    expect(normalizeSettings(prior)).toMatchObject({
+      ...prior, settingsVersion: 5, showDailyAllowance: true, notifyFreeResetExpiry: true,
+      notifyMondayRecap: true, continueTailMessages: 2, showPanelTips: true, hiddenTips: [],
+    });
+  });
+
+  it('keeps explicitly disabled Round 3 settings and zero full messages', () => {
+    const input = { showDailyAllowance: false, notifyFreeResetExpiry: false, notifyMondayRecap: false,
+      continueTailMessages: 0, showPanelTips: false, hiddenTips: ['edit-message'] };
+    expect(normalizeSettings(input)).toMatchObject(input);
+    expect(normalizeSettings({ continueTailMessages: 3, hiddenTips: ['edit-message', 'edit-message', null, 'unknown'] }))
+      .toMatchObject({ continueTailMessages: 2, hiddenTips: ['edit-message'] });
+  });
+
+  it('preserves both edits when two settings writes overlap', async () => {
+    let saved = normalizeSettings({ settingsVersion: 4, showBadge: false });
+    vi.stubGlobal('chrome', { storage: { local: {
+      get: async () => ({ 'cu.settings': saved }),
+      set: async (patch: { 'cu.settings': typeof saved }) => { saved = patch['cu.settings']; },
+    } } });
+    try {
+      await Promise.all([
+        updateSettings({ showDailyAllowance: false }),
+        updateSettings(current => ({ features: { ...current.features, paceIndicator: false } })),
+      ]);
+      expect(saved).toMatchObject({ showDailyAllowance: false, showBadge: false, features: { paceIndicator: false } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('is idempotent from every version', () => {

@@ -29,6 +29,7 @@ export function panelUsage(state: LimitsState, hero: LimitState, options: {
   fetchedAt: number | null;
   samples: readonly LimitSample[];
   pace: boolean;
+  showDailyAllowance?: boolean;
   replyCost: number | null;
 }) {
   const { now, fetchedAt, samples, pace, replyCost } = options;
@@ -74,7 +75,7 @@ export function panelUsage(state: LimitsState, hero: LimitState, options: {
         ? `Resets in ${formatDuration(limit.resetsAt - now)}, at ${formatClock(limit.resetsAt, now)}`
         : limit.resetsAt === null ? '' : `Resets ${formatClock(limit.resetsAt, now)}`,
     })),
-    allowance: mode === 'calm' ? allowanceView(weekly, now, samples) : null,
+    allowance: mode === 'calm' && options.showDailyAllowance !== false ? allowanceView(weekly, now, samples) : null,
     ways: out ? waysBack({ limits: state.limits, freeReset: null, credits: null, now }).flatMap(way =>
       way.kind === 'wait' ? [way.resetsAt === null ? 'Wait for the limit to reset.' : `Back at ${formatClock(way.resetsAt, now)}. Nothing to do.`] : [],
     ) : [],

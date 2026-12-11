@@ -36,7 +36,7 @@ function comingUp(limits: readonly LimitState[], now: number, pace: boolean, rea
   return entries.sort((a, b) => a.at - b.at).slice(0, 4);
 }
 
-export function todayView(state: LimitsState | null, samples: readonly LimitSample[], now: number, pace: boolean) {
+export function todayView(state: LimitsState | null, samples: readonly LimitSample[], now: number, pace: boolean, showDailyAllowance = true) {
   const limits = state?.head.level === 'reset' ? [] : state?.limits ?? [];
   const hero = state?.hero?.level === 'reached' && limits.includes(state.hero) ? state.hero : null;
   const session = limits.find(limit => limit.key === 'session');
@@ -47,7 +47,7 @@ export function todayView(state: LimitsState | null, samples: readonly LimitSamp
   const spent = strip?.days[strip.todayIndex]?.usedPct ?? null;
   const left = weekly?.pct == null ? null : Math.max(0, 100 - weekly.pct);
   const allowance = dailyAllowance(left, now, weekReset, spent);
-  const budget = allowance ? {
+  const budget = showDailyAllowance && allowance ? {
     perDay: formatEstimatePct(allowance.perDay),
     planned: allowance.perDay,
     exhausted: allowance.leftToday === 0,

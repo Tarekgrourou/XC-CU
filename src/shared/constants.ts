@@ -38,18 +38,24 @@ export const DEFAULT_FEATURES: Record<FeatureId, boolean> = {
 };
 
 /** Current shape of stored settings; normalizeSettings migrates older ones. */
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,
   showBadge: true,
   showSidebarItem: true,
   composerLine: true,
+  showDailyAllowance: true,
   nearLimitPct: 80,
   theme: 'auto',
   features: DEFAULT_FEATURES,
   notifyLimits: true,
   notifyReset: true,
+  notifyFreeResetExpiry: true,
+  notifyMondayRecap: true,
+  continueTailMessages: 2,
+  showPanelTips: true,
+  hiddenTips: [],
   trackingEnabled: true,
   showDebug: false,
 };

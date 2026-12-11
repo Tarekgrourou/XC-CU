@@ -16,7 +16,7 @@ import { insertIntoComposer, queueComposerText, startNewChat } from '../../conte
 import { formatTokens, formatTokensPrecise, plural } from '../../shared/format';
 import { sendToBackground } from '../../shared/messaging';
 import type { Transcript } from '../../shared/transcript';
-import type { Snapshot } from '../../shared/types';
+import type { ContinuationTail, Snapshot } from '../../shared/types';
 import { copyText, downloadText } from '../../ui/clipboard';
 import { CopyIcon, DownloadIcon, SparkIcon } from '../../ui/Icons';
 import { Markdown } from '../../ui/Markdown';
@@ -28,11 +28,13 @@ import { buildLocalSnapshot, continuationMessage, newChatEstimate, snapshotFilen
 export function ContinueDialog({
   chatId,
   transcript,
+  tailMessages,
   onClose,
   onToast,
 }: {
   chatId: string;
   transcript: Transcript | null;
+  tailMessages: ContinuationTail;
   onClose: () => void;
   onToast: (msg: string) => void;
 }) {
@@ -64,7 +66,7 @@ export function ContinueDialog({
   const markdown = base ? base.trim() : null;
 
   const contextTokens = transcript?.tokens ?? 0;
-  const estimate = markdown ? newChatEstimate(continuationMessage(markdown), contextTokens) : null;
+  const estimate = markdown ? newChatEstimate(continuationMessage(markdown, transcript?.messages, tailMessages), contextTokens) : null;
   const title = transcript?.title || 'chat';
   const messages = transcript?.messages.length ?? 0;
 
@@ -92,7 +94,7 @@ export function ContinueDialog({
     if (!markdown) return;
     // Claude's own snapshot is already stored; a local draft is saved as sent.
     if (!claude) void sendToBackground({ type: 'cu/snapshot/save', snapshot: { chatId, title, markdown, source: 'local', createdAt: Date.now() } });
-    queueComposerText(continuationMessage(markdown));
+    queueComposerText(continuationMessage(markdown, transcript?.messages, tailMessages));
     startNewChat();
     onClose();
   };
@@ -103,7 +105,7 @@ export function ContinueDialog({
       <button
         type="button"
         disabled={!markdown}
-        onClick={() => markdown && copyText(continuationMessage(markdown)).then((ok) => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}
+        onClick={() => markdown && copyText(continuationMessage(markdown, transcript?.messages, tailMessages)).then((ok) => onToast(ok ? 'Snapshot copied' : 'Copy failed'))}
         className={cx(buttonSecondary, 'disabled:opacity-40')}
       >
         <CopyIcon size={13} /> Copy

@@ -34,6 +34,7 @@ function view(
     ls,
     limits,
     limitHistory: o.limitHistory,
+    showDailyAllowance: o.showDailyAllowance,
     health: o.health ?? DEFAULT_HEALTH,
     failingSurfaces: o.failingSurfaces ?? [],
     online: o.online ?? true,
@@ -309,6 +310,7 @@ describe('Round 3 panel', () => {
     const panel = view(CALM, { limitHistory: [] }).round3;
     expect(panel?.allowance?.value).toMatch(/^~\d+% a day$/);
     expect(panel?.allowance?.fill).toBeNull();
+    expect(view(CALM, { showDailyAllowance: false }).round3?.allowance).toBeNull();
   });
 
   it('shows the exact weekly usage with an estimated run-out', () => {
