@@ -33,6 +33,7 @@
   --data-2: #A1A1AA;
   --shadow-panel: 0 18px 44px rgba(24,24,27,0.09);
   --shadow-pill: 0 6px 16px rgba(24,24,27,0.08);
+  --shadow-lockout: 0 10px 26px rgba(24,24,27,0.10);
   --shadow-dialog: 0 30px 70px rgba(24,24,27,0.30);
 }
 [data-theme="dark"] {
@@ -68,6 +69,7 @@
   --data-2: #71717A;
   --shadow-panel: 0 18px 44px rgba(0,0,0,0.35);
   --shadow-pill: 0 6px 16px rgba(0,0,0,0.30);
+  --shadow-lockout: var(--shadow-pill);
   --shadow-dialog: 0 30px 70px rgba(0,0,0,0.55);
 }
 @media (prefers-color-scheme: dark) {
@@ -103,6 +105,7 @@
     --data-2: #71717A;
     --shadow-panel: 0 18px 44px rgba(0,0,0,0.35);
     --shadow-pill: 0 6px 16px rgba(0,0,0,0.30);
+    --shadow-lockout: var(--shadow-pill);
     --shadow-dialog: 0 30px 70px rgba(0,0,0,0.55);
   }
 }

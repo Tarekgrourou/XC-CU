@@ -10,6 +10,7 @@ export type BackgroundMessage =
   | { type: 'cu/limits-failed'; reason: LimitsFailure; status?: number }
   | { type: 'cu/seed-conversation'; conversationId: string; contextTokens: number; model: string | null; unmeasuredFiles: number }
   | { type: 'cu/test-notification' }
+  | { type: 'cu/reset-reminder'; key: string; resetsAt: number; enabled: boolean }
   /** the panel's "Customize display" link: content scripts can't open the options page themselves */
   | { type: 'cu/open-options' }
   | { type: 'cu/snapshot/save'; snapshot: Snapshot }
@@ -20,7 +21,7 @@ export type BackgroundMessage =
   | { type: 'cu/surfaces/report'; failing: SurfaceId[] };
 
 /** Messages the background sends to claude.ai tabs. */
-export type TabMessage = { type: 'cu/refresh' };
+export type TabMessage = { type: 'cu/refresh' } | { type: 'cu/show-panel' };
 
 export interface RefreshResult {
   ok: boolean;

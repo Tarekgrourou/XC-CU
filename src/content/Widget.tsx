@@ -6,8 +6,10 @@ import { useChatCost, useRoute } from '../features/context-meter/useChatCost';
 import { isOn } from '../features/registry';
 import { DEFAULT_UI } from '../shared/constants';
 import { CLAUDE_LOGIN, CLAUDE_USAGE_PAGE } from '../claude/urls';
-import { type HealthAction } from '../shared/health';
+import { limitsUnreadable, type HealthAction } from '../shared/health';
 import { updateSettings, updateUi } from '../shared/storage';
+import { lockoutView } from '../shared/lockout';
+import { LockoutComposer } from './LockoutComposer';
 import { limitsDebugLine } from '../shared/limits-state';
 import { storageDebugLines } from '../shared/migration';
 import type { EventsInfo, FeatureId, MigrationMarker, UiState } from '../shared/types';
@@ -201,6 +203,8 @@ export function Widget() {
 
   return (
     <div className="cu-root" data-theme={dark ? 'dark' : 'light'} style={rootStyle}>
+      <LockoutComposer route={route} view={online && !limitsUnreadable(state.health) ? lockoutView(limitsState, now) : null}
+        dark={dark} now={now} onError={showToast} />
       {showPanel ? (
         <div className="fixed z-[2147483000]" style={{ right: spot.right, bottom: spot.bottom }}>
           <Panel

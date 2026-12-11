@@ -11,7 +11,7 @@ import { KEYS, PAGE_CHANNEL } from '../shared/constants';
 import { settingsFromChange } from '../shared/display';
 import { parseMessageLimit } from '../shared/limits';
 import { extensionAlive, sendToBackground, type TabMessage } from '../shared/messaging';
-import { getSettings, normalizeSettings } from '../shared/storage';
+import { getSettings, normalizeSettings, updateUi } from '../shared/storage';
 import type { Settings } from '../shared/types';
 import { bus } from './bus';
 import { flushComposerQueue } from './claudeDom';
@@ -88,6 +88,13 @@ window.addEventListener('message', (e: MessageEvent) => {
 // ---- background → tab -------------------------------------------------------------
 
 chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) => {
+  if (msg?.type === 'cu/show-panel') {
+    void updateUi({ collapsed: false }).then(() => {
+      bus.emit('open-panel');
+      sendResponse({ ok: true });
+    }, () => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg?.type === 'cu/refresh') {
     refreshLimits(true).then((ok) => sendResponse({ ok }));
     return true;

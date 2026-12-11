@@ -164,3 +164,31 @@ body { margin: 0; font-family: var(--font-sans); background: var(--page); color:
 .xc-panel-step { flex-shrink: 0; display: inline-grid; place-items: center; border: 1px solid var(--line-control); background: var(--surface); border-radius: var(--radius-pill); font-size: var(--text-meta); white-space: nowrap; }
 .xc-panel-updated:empty { display: none; }
 @media (max-width: 375px) { .xc-panel-next { display: none; } }
+
+/* The card beside the composer and its local draft status. */
+.xc-lockout-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2\.5);
+  margin-bottom: var(--space-2);
+  padding: var(--space-3\.5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+  background: var(--surface);
+  box-shadow: var(--shadow-lockout);
+}
+.xc-lockout-heading, .xc-kept-draft {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.xc-lockout-heading { color: var(--ink); font-size: var(--text-body); }
+.xc-lockout-countdown { color: var(--crit-ink); font-size: var(--text-countdown); white-space: nowrap; }
+.xc-lockout-progress { height: var(--space-1\.5); }
+.xc-lockout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.xc-lockout-actions button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.xc-lockout-card p, .xc-kept-draft { margin: 0; line-height: 1.42; color: var(--ink-2); }
+.xc-lockout-card p { font-size: var(--text-label); }
+.xc-kept-draft { padding: var(--space-1) var(--space-3); font-size: var(--text-meta); color: var(--ink-3); }
+.xc-kept-draft button { color: var(--ink); text-decoration: underline; }

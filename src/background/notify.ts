@@ -8,8 +8,11 @@
  * 30 minutes of each other count as the same window. */
 
 import { KEYS } from '../shared/constants';
+import { CLAUDE_NEW_CHAT, CLAUDE_TABS } from '../claude/urls';
+import { matchesReset, type ResetReminders } from '../shared/lockout';
+import type { TabMessage } from '../shared/messaging';
 import { formatResetIn } from '../shared/format';
-import { alertPctText, notifyThresholds } from '../shared/limits-state';
+import { alertPctText, computeLimitsState, formatClock, notifyThresholds } from '../shared/limits-state';
 import { STRINGS } from '../shared/brand';
 import { getSettings } from '../shared/storage';
 import type { NotificationResult } from '../shared/diagnostics';
@@ -27,7 +30,6 @@ interface Fired {
 }
 type NotifiedState = Record<string, Fired>;
 
-const SAME_WINDOW_MS = 30 * 60_000;
 const windowLength = (name: WindowName) => (name === 'session' ? 5 * 3_600_000 : 7 * 86_400_000);
 /** Label used in notification text; model limits carry their label in `labels`. */
 const labels = new Map<WindowName, string>([
@@ -38,7 +40,7 @@ const labelOf = (name: WindowName) => labels.get(name) ?? `${name.replace(/^mode
 
 function sameWindow(prev: Fired | undefined, resetsAt: number | null, name: WindowName, now: number): boolean {
   if (!prev) return false;
-  if (resetsAt !== null && prev.resetsAt !== null) return Math.abs(resetsAt - prev.resetsAt) < SAME_WINDOW_MS;
+  if (resetsAt !== null && prev.resetsAt !== null) return matchesReset(resetsAt, prev.resetsAt);
   return now - prev.firedAt < windowLength(name);
 }
 
@@ -73,34 +75,78 @@ async function show(id: string, title: string, message: string): Promise<Notific
   return result;
 }
 
-/** Announces the reset of a finished window instance if it ran high. Returns true if state changed. */
-function announceReset(
-  name: WindowName,
-  notified: NotifiedState,
-  enabled: boolean,
-  nearLimitPct: number,
-  now: number,
-): boolean {
-  const peak = notified[`${name}:peak`];
-  if (!peak || peak.resetsAt === null || peak.resetsAt > now) return false;
-  if (sameWindow(notified[`${name}:reset`], peak.resetsAt, name, now)) return false;
-  notified[`${name}:reset`] = { resetsAt: peak.resetsAt, firedAt: now };
-  // Don't announce resets that happened long ago (e.g. the browser was closed).
-  if (enabled && (peak.peak ?? 0) >= nearLimitPct && now - peak.resetsAt < 15 * 60_000) {
-    void show(
-      `${name}-reset`,
-      `Your Claude ${labelOf(name)} limit has reset`,
-      name === 'session' ? "You're back to a full session." : "You're back to a full week.",
-    );
+async function readReminders() {
+  const raw = await chrome.storage.local.get(KEYS.resetReminders);
+  return (raw[KEYS.resetReminders] ?? {}) as ResetReminders;
+}
+
+export async function setResetReminder(request: { key: string; resetsAt: number; enabled: boolean }, tabId?: number) {
+  const reminders = await readReminders();
+  const prior = reminders[request.key];
+  if (!request.enabled) {
+    if (prior && matchesReset(prior.resetsAt, request.resetsAt)) delete reminders[request.key];
+  } else {
+    const raw = await chrome.storage.local.get(KEYS.limits);
+    const settings = await getSettings();
+    const now = Date.now();
+    const state = computeLimitsState({ limits: raw[KEYS.limits] ?? null, now, nearLimitPct: settings.nearLimitPct });
+    const limit = state.limits.find(l => l.key === request.key && l.level === 'reached');
+    if (!limit || limit.resetsAt === null || !matchesReset(limit.resetsAt, request.resetsAt)) return false;
+    reminders[limit.key] = { key: limit.key, name: limit.name, resetsAt: limit.resetsAt, tabId };
   }
+  await chrome.storage.local.set({ [KEYS.resetReminders]: reminders });
   return true;
+}
+
+/** A requested reminder and the automatic reset notice share the same per-window marker. */
+async function announceResets(notified: NotifiedState, enabled: boolean, nearLimitPct: number, now: number, limits: LimitsSnapshot | null) {
+  const reminders = await readReminders();
+  let remindersChanged = false;
+  let changed = false;
+  const names = new Set([
+    ...Object.keys(notified).filter(key => key.endsWith(':peak')).map(key => key.slice(0, -':peak'.length)),
+    ...Object.keys(reminders),
+  ]);
+  const windows = computeLimitsState({ limits, now, nearLimitPct }).limits;
+  for (const name of names) {
+    const request = reminders[name];
+    const live = windows.find(limit => limit.key === name && limit.level === 'reached');
+    if (request && live?.resetsAt != null && matchesReset(request.resetsAt, live.resetsAt) && live.resetsAt !== request.resetsAt) {
+      request.resetsAt = live.resetsAt;
+      remindersChanged = true;
+    }
+
+    const manual = request && request.resetsAt <= now ? request : null;
+    const peak = notified[`${name}:peak`];
+    const automatic = peak?.resetsAt != null && peak.resetsAt <= now ? peak : null;
+    const resetAt = manual?.resetsAt ?? automatic?.resetsAt;
+    if (resetAt == null || (request && !manual && matchesReset(request.resetsAt, resetAt))) continue;
+
+    if (!sameWindow(notified[`${name}:reset`], resetAt, name, now)) {
+      notified[`${name}:reset`] = { resetsAt: resetAt, firedAt: now };
+      changed = true;
+      if (manual || (enabled && (automatic?.peak ?? 0) >= nearLimitPct && now - resetAt < 15 * 60_000)) {
+        const label = manual?.name ?? (name === 'session' ? 'Session' : name === 'weekly' ? 'Weekly limit' : labelOf(name));
+        const target = manual?.tabId !== undefined ? `:tab-${manual.tabId}` : '';
+        void show(`${name}-reset${target}`, `${label} is back`,
+          `Your ${name === 'session' ? '5-hour limit' : 'weekly limit'} reset at ${formatClock(resetAt, now)}.`);
+      }
+    }
+    if (manual) {
+      delete reminders[name];
+      remindersChanged = true;
+    }
+  }
+  if (remindersChanged) await chrome.storage.local.set({ [KEYS.resetReminders]: reminders });
+  return changed;
 }
 
 /** Called whenever fresh limits arrive. */
 export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) {
   const settings = await getSettings();
   const notified = await readNotified();
-  let changed = false;
+  let changed = await announceResets(notified, settings.notifyReset, settings.nearLimitPct, now, limits);
+  const resolved = computeLimitsState({ limits, now, nearLimitPct: settings.nearLimitPct });
 
   const thresholds = notifyThresholds(settings.nearLimitPct);
   const windows: Array<[WindowName, LimitWindow | null]> = [
@@ -114,9 +160,6 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
 
   for (const [name, win] of windows) {
     if (!win || (win.resetsAt !== null && win.resetsAt <= now)) continue;
-
-    // A new window may arrive before the minute tick noticed the old one ended.
-    if (announceReset(name, notified, settings.notifyReset, settings.nearLimitPct, now)) changed = true;
 
     // Track the window's peak so a later reset notice knows whether it matters.
     const peakKey = `${name}:peak`;
@@ -138,11 +181,15 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
     if (settings.notifyLimits) {
       const top = crossed[crossed.length - 1];
       const pct = Math.round(win.utilization);
-      void show(
-        `${name}-${top}`,
-        pct >= 100 ? `Claude ${labelOf(name)} limit reached` : `${pct}% of your Claude ${labelOf(name)} limit used`,
-        win.resetsAt ? `${formatResetIn(win.resetsAt, now)}.` : 'Check the usage panel for details.',
-      );
+      const limit = resolved.limits.find(item => item.key === name);
+      const label = limit?.name ?? labelOf(name);
+      const title = limit?.level === 'reached' ? `${label} out`
+        : limit?.level === 'crit' ? `${label} almost out`
+        : limit?.text.runOut && settings.features.paceIndicator ? `${label} is running fast` : `${label} at ${pct}%`;
+      const timing = limit?.text.runOut && limit.level === 'warn' && settings.features.paceIndicator
+        ? `At this pace you ${limit.text.runOut.replace(/^Runs/, 'run')}.`
+        : win.resetsAt ? `${formatResetIn(win.resetsAt, now)}.` : 'Check the usage panel for details.';
+      void show(`${name}-${top}`, title, `${pct}% used. ${timing}`);
     }
   }
 
@@ -151,20 +198,11 @@ export async function checkThresholds(limits: LimitsSnapshot, now = Date.now()) 
 
 /** Called every minute: announce resets of windows that had run high. */
 export async function checkResets(limits: LimitsSnapshot | null, now = Date.now()) {
-  if (!limits) return;
   const settings = await getSettings();
   const notified = await readNotified();
-  let changed = false;
-
-  // Every window that has a peak on record, model weekly limits included.
-  const names = Object.keys(notified)
-    .filter((k) => k.endsWith(':peak'))
-    .map((k) => k.slice(0, -':peak'.length));
-  for (const name of names) {
-    if (announceReset(name, notified, settings.notifyReset, settings.nearLimitPct, now)) changed = true;
+  if (await announceResets(notified, settings.notifyReset, settings.nearLimitPct, now, limits)) {
+    await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
   }
-
-  if (changed) await chrome.storage.local.set({ [KEYS.notified]: prune(notified, now) });
 }
 
 function prune(state: NotifiedState, now: number): NotifiedState {
@@ -181,17 +219,30 @@ export async function testNotification(): Promise<NotificationResult> {
   return show('test', STRINGS.testNotificationTitle, testNotificationText(settings.nearLimitPct));
 }
 
-/** Clicking a notification brings claude.ai to the front. */
+/** Clicking a notification brings the relevant claude.ai tab and its panel to the front. */
 export function registerNotificationClicks() {
-  chrome.notifications.onClicked.addListener(async (id) => {
+  const showPanel = (tabId: number) => {
+    const message: TabMessage = { type: 'cu/show-panel' };
+    return chrome.tabs.sendMessage(tabId, message).catch(() => undefined);
+  };
+  chrome.notifications.onClicked.addListener(async id => {
     if (!id.startsWith('cu:')) return;
-    chrome.notifications.clear(id);
-    const [tab] = await chrome.tabs.query({ url: 'https://claude.ai/*' });
+    void chrome.notifications.clear(id);
+    const target = /:tab-(\d+):\d+$/.exec(id)?.[1];
+    const tabs = await chrome.tabs.query({ url: CLAUDE_TABS });
+    const tab = tabs.find(t => String(t.id) === target) ?? tabs.find(t => t.active) ?? tabs[0];
     if (tab?.id !== undefined) {
       await chrome.tabs.update(tab.id, { active: true });
       if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+      await showPanel(tab.id);
     } else {
-      await chrome.tabs.create({ url: 'https://claude.ai/new' });
+      const created = await chrome.tabs.create({ url: CLAUDE_NEW_CHAT });
+      const open = (tabId: number, change: chrome.tabs.TabChangeInfo) => {
+        if (tabId !== created.id || change.status !== 'complete') return;
+        chrome.tabs.onUpdated.removeListener(open);
+        void showPanel(tabId);
+      };
+      chrome.tabs.onUpdated.addListener(open);
     }
   });
 }

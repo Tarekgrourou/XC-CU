@@ -26,7 +26,7 @@ import type {
 import { recordSeenReply } from './diagnostics';
 import { getSnapshot, putSnapshot } from './chatDb';
 import { appendEvent, clearEvents, isRecorded, latestEventTs, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
-import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
+import { checkResets, checkThresholds, registerNotificationClicks, setResetReminder, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
 
@@ -357,6 +357,10 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendRespon
       void chrome.runtime.openOptionsPage();
       sendResponse({ ok: true });
       return false;
+    case 'cu/reset-reminder':
+      serial(() => setResetReminder(msg, sender.tab?.id))
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }));
+      return true;
     case 'cu/test-notification':
       testNotification().then(sendResponse, (e) => sendResponse({ at: Date.now(), kind: 'test', ok: false, error: String(e) }));
       return true;

@@ -1,6 +1,7 @@
 import { DEFAULT_HEALTH, DEFAULT_SETTINGS, DEFAULT_UI, KEYS, SETTINGS_VERSION } from './constants';
 import { clampNearLimit, setNearLimit } from './display';
 import { sendToBackground } from './messaging';
+import { LOCKOUT_DRAFT_PREFIX } from './lockout';
 import { isTipId } from './panel-tips';
 import { migrateComposerLine } from './migration';
 import type { EventsQuery, Settings, StoreState, ThemePref, UiState, UsageEvent } from './types';
@@ -148,6 +149,8 @@ export async function updateUi(patch: Partial<UiState>): Promise<void> {
  * also empties the IndexedDB stores (chatDb.clearAll). `cu.events` is only there while the v4
  * migration is pending. */
 export async function clearUsageData(): Promise<void> {
+  const stored = await chrome.storage.local.get(null);
+  const drafts = Object.keys(stored).filter(key => key.startsWith(LOCKOUT_DRAFT_PREFIX));
   await chrome.storage.local.remove([
     KEYS.legacyEvents,
     KEYS.conversations,
@@ -155,6 +158,8 @@ export async function clearUsageData(): Promise<void> {
     KEYS.limitHistory,
     KEYS.health,
     KEYS.notified,
+    KEYS.resetReminders,
+    ...drafts,
     KEYS.replyCosts,
   ]);
 }

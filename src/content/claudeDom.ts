@@ -353,10 +353,8 @@ export function watchRightPanel(fn: (offset: number) => void): () => void {
 
 /** Claude's message box. Null when not on screen. */
 export function findComposer(): HTMLElement | null {
-  const editor = document.querySelector<HTMLElement>(
-    'div[contenteditable="true"].ProseMirror, [contenteditable="true"][role="textbox"], fieldset [contenteditable="true"], fieldset textarea',
-  );
-  if (!editor || editor.offsetParent === null) return null;
+  const editor = findEditor();
+  if (!editor) return null;
   const framed = editor.closest<HTMLElement>('fieldset');
   if (framed) return framed;
   // Otherwise the nearest rounded ancestor is the visible box around the editor.
@@ -443,6 +441,60 @@ function findEditor(): HTMLElement | null {
     'div[contenteditable="true"].ProseMirror, [contenteditable="true"][role="textbox"], fieldset [contenteditable="true"], fieldset textarea',
   );
   return el && el.offsetParent !== null ? el : null;
+}
+
+function editorText(editor: HTMLElement): string {
+  return editor instanceof HTMLTextAreaElement ? editor.value : editor.innerText;
+}
+
+/** Anchors the card and draft label alongside the existing composer and reads only its plain text. */
+export function watchComposerAccessories(top: HTMLElement, bottom: HTMLElement,
+  onText: (text: string | null, input: boolean) => void,
+): () => void {
+  let seen: HTMLElement | null = null;
+  let text: string | null = null;
+  const sync = (event?: Event) => {
+    const editor = findEditor();
+    const box = findComposer();
+    if (!box || !editor || box === editor) {
+      top.remove();
+      bottom.remove();
+    } else {
+      if (box.previousElementSibling !== top) box.before(top);
+      if (box.nextElementSibling !== bottom) box.after(bottom);
+    }
+    const current = editor ? editorText(editor) : null;
+    const input = Boolean(editor && event?.target instanceof Node && editor.contains(event.target));
+    if (seen !== editor || text !== current || input) {
+      seen = editor;
+      text = current;
+      onText(text, input);
+    }
+  };
+  let frame = 0;
+  const observer = new MutationObserver(() => {
+    if (!frame) frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      sync();
+    });
+  });
+  observer.observe(document.body, { subtree: true, childList: true });
+  document.addEventListener('input', sync, true);
+  window.addEventListener('resize', sync);
+  sync();
+  return () => {
+    observer.disconnect();
+    window.cancelAnimationFrame(frame);
+    document.removeEventListener('input', sync, true);
+    window.removeEventListener('resize', sync);
+    top.remove();
+    bottom.remove();
+  };
+}
+
+export function restoreComposerDraft(text: string): boolean {
+  const editor = findEditor();
+  return Boolean(editor && !editorText(editor).trim() && insertIntoComposer(text));
 }
 
 /**

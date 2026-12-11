@@ -4,7 +4,7 @@
  * reported by name). The toolbar badge lives in the background and is only listed here. */
 
 import { createRoot } from 'react-dom/client';
-import css from '../styles/content.css?inline';
+import { applyStyles } from './shadowStyles';
 import { largestGap } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
 import { composerRowOccupied, OWN_HOST_ATTR, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type SidebarAnchorFound } from './claudeDom';
@@ -17,19 +17,6 @@ import { Widget } from './Widget';
 
 const WIDGET_HOST_ID = 'claude-usage-ext-root';
 const COMPOSER_MARK = 'data-cu-composer';
-
-function applyStyles(shadow: ShadowRoot) {
-  try {
-    // Constructable sheets aren't subject to the page's style-src CSP.
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = css;
-    shadow.appendChild(style);
-  }
-}
 
 /** A shadow host with a React root rendering `render(host)`; created once per surface. */
 function shadowHost(render: (host: HTMLElement) => JSX.Element): HTMLElement {
