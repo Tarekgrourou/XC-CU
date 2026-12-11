@@ -22,9 +22,10 @@ import { formatAgo, formatTokensOf } from '../shared/format';
 import { healthIssue, limitsUnreadable, modelLimitIssue, orderIssues, type HealthAction, type HealthIssue } from '../shared/health';
 import { formatClock, formatExactDuration, type Level, type LimitState, type LimitsState } from '../shared/limits-state';
 import { contextPressure, continueIsPrimary } from '../features/context-meter/pressure';
+import { panelUsage } from '../shared/panel-usage';
 import { glanceLimit } from '../shared/glance';
 import { composerLineCopy, surfaceLabel, type SurfaceId } from '../shared/surfaces';
-import type { LimitsSnapshot, SyncHealth } from '../shared/types';
+import type { LimitSample, LimitsSnapshot, SyncHealth } from '../shared/types';
 
 export type Tone = 'calm' | 'warn' | 'crit';
 
@@ -102,6 +103,7 @@ export interface LineView {
 }
 
 export interface PanelView {
+  round3: ReturnType<typeof panelUsage> | null;
   head: { text: string; tone: Tone | 'hollow' };
   line: LineView;
   /** the corner pill at rest */
@@ -129,6 +131,7 @@ export interface PanelChatInput {
 }
 
 export interface PanelInput {
+  limitHistory?: readonly LimitSample[];
   ls: LimitsState | null;
   limits: LimitsSnapshot | null;
   health: SyncHealth;
@@ -426,7 +429,13 @@ export function panelView(input: PanelInput): PanelView {
   };
 
   glance = composerLineCopy(line, 'full').chip;
-  return { head, line, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
+  const round3 = ls && hero && hero.pct !== null && !down && input.online && ls.head.level !== 'reset'
+    ? panelUsage(ls, hero, {
+        now, fetchedAt, samples: input.limitHistory ?? [], pace,
+        replyCost: features.replyCost ? chat.replyCost ?? null : null,
+      })
+    : null;
+  return { round3, head, line, glance, chip, firstRun, hero: heroView, action, notice, rows, chat: chatSection, foot: { cost, left, right: firstRun ? '' : syncRight } };
 }
 
 /** The dashed wait pill: "Full again at 17:40 · in 40m" (board) / "Full again Mon 09:00". */

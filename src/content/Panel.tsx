@@ -2,7 +2,7 @@
  * (content/panelView.ts) with the design system's xc-* classes; no decisions are made here.
  * Order is fixed: head, hero, action, notice, other limits, this chat, footer. */
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BRAND, STRINGS } from '../shared/brand';
 import type { HealthAction } from '../shared/health';
 import { REPLY_COST_TOOLTIP } from '../shared/replyCost';
@@ -41,13 +41,16 @@ export function Panel({ view, onCollapse, onSettings, onNoticeAction, onSwitch, 
     return () => window.removeEventListener('keydown', onKey);
   }, [onCollapse]);
 
+  const round3 = view.round3;
+  const title = round3?.head ?? view.head.text;
   return (
     <div ref={ref} role="dialog" aria-label={STRINGS.panelTitle} className="xc-panel cu-panel cu-panel-open" style={style}>
       <div className={cx('xc-head', TONE_CLASS[view.head.tone])}>
         <span className="xc-dot" aria-hidden="true" />
-        <span className="xc-text" role="status" title={view.head.text}>
-          {view.head.text}
+        <span className="xc-text" role="status" title={title}>
+          {title}
         </span>
+        {round3?.nextReset && <span className="xc-panel-next cu-num">next reset {round3.nextReset}</span>}
         <button type="button" className="xc-icon-btn" aria-label="Collapse panel" title="Collapse" onClick={onCollapse}>
           {/* The design set has only chevron-up; turned over it reads "fold down" (HANDOFF §11). */}
           <XcIcon name="chevron-up" className="rotate-180" />
@@ -60,6 +63,9 @@ export function Panel({ view, onCollapse, onSettings, onNoticeAction, onSwitch, 
       <div className="cu-panel-body cu-scroll">
         {view.firstRun ? (
           <FirstRun />
+        ) : round3 ? (
+          <Round3Body view={round3} chat={view.chat} info={contextInfo} onContinue={onContinue}
+            onUsage={() => onNoticeAction('usage-page')} />
         ) : (
           <>
             {view.hero && <Hero hero={view.hero} />}
@@ -94,10 +100,15 @@ export function Panel({ view, onCollapse, onSettings, onNoticeAction, onSwitch, 
             {view.chat && <Chat chat={view.chat} info={contextInfo} onContinue={onContinue} />}
           </>
         )}
+        {round3 && view.notice && view.notice.title !== 'Nothing to do but wait' && (
+          <Notice notice={{ ...view.notice, button: view.notice.button && { ...view.notice.button, primary: false } }} onAction={onNoticeAction} />
+        )}
         {debug}
       </div>
 
-      {!view.firstRun && (
+      {round3 ? (
+        <div className="xc-foot xc-panel-updated cu-num">{round3.footer}</div>
+      ) : !view.firstRun && (
         <div className="xc-foot">
           {view.foot.cost !== null ? (
             <span className="cu-foot-label cu-num" title={REPLY_COST_TOOLTIP}>
@@ -237,5 +248,147 @@ function FirstRun() {
       </section>
       <span className="cu-disclaimer">{BRAND.disclaimer}</span>
     </>
+  );
+}
+
+type Round3 = NonNullable<PanelView['round3']>;
+
+function Meter({ fill, tick = null, slim = false }: { fill: number; tick?: number | null; slim?: boolean }) {
+  return (
+    <div className={cx('xc-bar xc-panel-meter', slim && 'is-row')} aria-hidden="true">
+      <i style={{ width: `${fill}%` }} />
+      {tick !== null && <span className="xc-panel-tick" style={{ left: `${tick}%` }} />}
+    </div>
+  );
+}
+
+function Round3Body({ view, chat, info, onContinue, onUsage }: {
+  view: Round3;
+  chat: ChatView | null;
+  info: string;
+  onContinue?: () => void;
+  onUsage: () => void;
+}) {
+  const { mode, rows, allowance } = view;
+  const out = mode === 'reached';
+  const calm = mode === 'calm';
+  const primary = mode === 'crit' || (mode === 'warn' && (chat?.tone === 'warn' || chat?.tone === 'crit'));
+  return (
+    <>
+      <section className="xc-panel-limits" aria-label="Limits">
+        {!calm && (
+          <>
+            <b className="xc-panel-limit-label">{view.label}</b>
+            <div className={cx('xc-panel-figure cu-num', mode === 'warn' ? 'is-warn' : 'is-crit')}>
+              <span className={cx('xc-num', mode === 'warn' ? 'is-warn' : 'is-crit')}>{view.figure}</span>
+              {!out && <span>used</span>}
+            </div>
+            {!out && view.fill !== null && <Meter fill={view.fill} tick={view.tick} />}
+            {view.tick !== null && <span className="xc-panel-pace">even pace</span>}
+            {view.detail && <p>{view.detail}</p>}
+            {view.runOut && <b className="xc-panel-runout">{view.runOut}</b>}
+            {view.replies && <b className="xc-panel-replies">{view.replies}</b>}
+          </>
+        )}
+        {(calm || mode === 'warn') && rows.length > 0 && (
+          <div className={cx('xc-panel-limit-rows', !calm && 'is-compact')}>
+            {rows.map(row => (
+              <div key={row.key} className="xc-panel-limit-row">
+                <div><span>{row.name}</span><span className="cu-num"><b>{row.value}</b>
+                  {calm ? row.fill !== null && ' used' : row.reset && ` · resets ${row.reset}`}
+                </span></div>
+                {calm && row.fill !== null && <Meter fill={row.fill} tick={row.tick} slim />}
+                {calm && row.detail && <span className="xc-panel-meta">{row.detail}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {allowance && (
+        <section className="xc-panel-allowance" aria-label="Today's allowance">
+          <div><b>Today's allowance</b><b className="cu-num">{allowance.value}</b></div>
+          {allowance.fill !== null && <Meter fill={allowance.fill} slim />}
+          <p className="xc-panel-meta">{allowance.detail}</p>
+        </section>
+      )}
+      {chat && <Round3Chat chat={chat} mode={mode} primary={primary} cost={view.chatCost} info={info} onContinue={onContinue} />}
+      {(calm || mode === 'warn') && <PanelTip mode={mode} />}
+      {mode === 'crit' && view.waitPreview && (
+        <section className="xc-panel-wait-preview" aria-label="If you run out">
+          <span className="xc-cap">If you run out</span>
+          <div><span>Wait</span><b className="cu-num">{view.waitPreview}</b></div>
+        </section>
+      )}
+      {out && (
+        <>
+          <section className="xc-section xc-panel-ways" aria-label="Ways back">
+            <span className="xc-cap">Ways back, cheapest first</span>
+            <ol>
+              {view.ways.map((way, i) => (
+                <li key={way}>
+                  <span className="xc-panel-step" aria-hidden="true">{i + 1}</span>
+                  <div><div><b>Wait</b><span>free</span></div><p className="xc-panel-meta">{way}</p></div>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <button type="button" className="xc-btn is-wide" onClick={onUsage}>Open Settings → Usage</button>
+        </>
+      )}
+    </>
+  );
+}
+
+function Round3Chat({ chat, mode, primary, cost, info, onContinue }: {
+  chat: ChatView;
+  mode: Round3['mode'];
+  primary: boolean;
+  cost: string;
+  info: string;
+  onContinue?: () => void;
+}) {
+  const out = mode === 'reached';
+  const tokens = chat.tokens?.replace(' / ', ' of ');
+  const showSegments = mode === 'calm' || mode === 'warn';
+  return (
+    <section className={cx('xc-section xc-panel-chat', out && 'is-compact')} aria-label="This chat">
+      <div className="xc-panel-chat-head">
+        {out ? (
+          <>
+            <span title={info}>This chat{chat.status && <> · <b>{chat.status}</b></>}{chat.tokens && ` · ${chat.tokens.split(' / ')[0]} tokens`}</span>
+            {onContinue && <button type="button" className="cu-line-link" onClick={onContinue}>Continue</button>}
+          </>
+        ) : <><b>This chat</b><b className="xc-panel-meta">{chat.status}</b></>}
+      </div>
+      {showSegments && tokens && (
+        <div className="xc-segs" aria-hidden="true">
+          {SEGMENTS.map(([start]) => <span key={start}>{chat.fill >= start && <i />}</span>)}
+        </div>
+      )}
+      {!out && (tokens || cost || chat.hint) && (
+        <p>{tokens && <span title={info}>{tokens} tokens. </span>}{cost || chat.hint}</p>
+      )}
+      {onContinue && primary && <button type="button" className="xc-btn is-primary is-wide" onClick={onContinue}>Continue in new chat</button>}
+    </section>
+  );
+}
+
+const TIPS = [
+  'Edit your last message to correct it. This replaces the reply instead of adding one.',
+  'Start a new chat when you change topics so replies use less of the previous conversation.',
+  'Use Haiku for simpler tasks to save your weekly limit. Switch in the model menu.',
+];
+
+function PanelTip({ mode }: { mode: 'calm' | 'warn' }) {
+  const [offset, setOffset] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  const first = mode === 'warn' ? 2 : new Date().getDate() % TIPS.length;
+  return (
+    <aside className="xc-panel-tip">
+      <p>{TIPS[(first + offset) % TIPS.length]}</p>
+      <button type="button" className="xc-icon-btn" title="Another tip" aria-label="Another tip" onClick={() => setOffset(value => value + 1)}>↻</button>
+      <button type="button" className="xc-icon-btn" title="Hide this tip" aria-label="Hide this tip" onClick={() => setHidden(true)}><XcIcon name="close" /></button>
+    </aside>
   );
 }

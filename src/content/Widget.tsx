@@ -181,6 +181,7 @@ export function Widget() {
   const view = panelView({
     ls: limitsState,
     limits: state.limits,
+    limitHistory: state.limitHistory,
     health: state.health,
     failingSurfaces: surfaceStatuses.filter((s) => s.failing).map((s) => s.id),
     online,

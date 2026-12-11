@@ -120,3 +120,47 @@ body { margin: 0; font-family: var(--font-sans); background: var(--page); color:
 .xc-chip.is-line.is-quiet { color: var(--ink-3); }
 .xc-glance-meter { display: inline-flex; width: var(--width-glance-meter); height: var(--space-1); border-radius: var(--radius-pill); overflow: hidden; background: var(--track); }
 .xc-glance-meter > span { background: var(--neutral); border-radius: inherit; }
+
+/* Round 3 usage panel */
+.xc-panel-next { color: var(--ink-3); font-size: var(--text-label); }
+.xc-panel-limits, .xc-panel-limit-rows, .xc-panel-limit-row, .xc-panel-allowance,
+.xc-panel-wait-preview { display: flex; flex-direction: column; }
+.xc-panel-limits, .xc-panel-allowance, .xc-panel-chat, .xc-panel-wait-preview { font-size: var(--text-body); }
+.xc-panel-limits { padding: var(--space-3\.5) var(--space-3) var(--space-2); gap: var(--space-2); color: var(--ink-2); }
+.xc-panel-limit-rows { gap: var(--space-3\.5); }
+.xc-panel-limit-row { gap: var(--space-1\.5); }
+.xc-panel-limit-row > div:first-child, .xc-panel-allowance > div:first-child,
+.xc-panel-chat-head, .xc-panel-wait-preview > div, .xc-panel-ways li > div > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2);
+}
+.xc-panel-limit-rows:not(.is-compact) .xc-panel-limit-row > div > span:first-child { font-weight: 600; color: var(--ink); }
+.xc-panel-limit-rows.is-compact { border-top: 1px solid var(--line); padding-top: var(--space-2); gap: var(--space-1\.5); font-size: var(--text-label); }
+.xc-panel-meta { font-size: var(--text-label); line-height: 1.42; color: var(--ink-3); }
+.xc-panel-figure { display: flex; gap: var(--space-2); align-items: baseline; font-size: var(--text-figure); font-weight: 600; }
+.xc-panel-figure.is-warn, .xc-panel-runout { color: var(--warn-ink); }
+.xc-panel-figure.is-crit, .xc-panel-replies { color: var(--crit-ink); }
+.xc-panel-replies { font-size: var(--text-figure); }
+.xc-panel-meter { overflow: visible; }
+.xc-panel-meter:not(.is-row) { margin-top: var(--space-1\.5); }
+.xc-panel-meter > i { background: var(--fill-other); }
+.xc-panel-tick { position: absolute; inset-block: calc(-1 * var(--space-1)); width: var(--space-half); background: var(--ink); border-radius: var(--radius-pill); transform: translateX(-50%); }
+.xc-panel-meter.is-row .xc-panel-tick { inset-block: calc(-1 * var(--space-half)); background: var(--neutral); }
+.xc-panel-pace { text-align: center; font-size: var(--text-meta); color: var(--ink-3); }
+.xc-panel-allowance { gap: var(--space-1\.5); margin: 0 var(--space-half) var(--space-1); padding: var(--space-3) var(--space-3\.5); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.xc-panel-chat { gap: var(--space-2); color: var(--ink-2); }
+.xc-panel-chat-head > b:first-child { color: var(--ink); }
+.xc-panel-chat .xc-segs > span { flex: 1; }
+.xc-panel-chat .xc-segs i { width: 100%; }
+.xc-panel-chat.is-compact { padding-block: var(--space-2); font-size: var(--text-label); }
+.xc-panel-tip { display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3); color: var(--ink-2); font-size: var(--text-label); }
+.xc-panel-tip > p { flex: 1; line-height: 1.42; }
+.xc-panel-tip > .xc-icon-btn, .xc-panel-step { width: var(--height-chip); height: var(--height-chip); }
+.xc-panel-tip > .xc-icon-btn > svg { width: var(--text-label); height: var(--text-label); }
+.xc-panel-wait-preview { gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.xc-panel-wait-preview > div { font-size: var(--text-label); }
+.xc-panel-ways { gap: var(--space-2); padding: var(--space-3) var(--space-3\.5); }
+.xc-panel-ways li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-body); }
+.xc-panel-ways li > div { flex: 1; }
+.xc-panel-step { flex-shrink: 0; display: inline-grid; place-items: center; border: 1px solid var(--line-control); background: var(--surface); border-radius: var(--radius-pill); font-size: var(--text-meta); white-space: nowrap; }
+.xc-panel-updated:empty { display: none; }
+@media (max-width: 375px) { .xc-panel-next { display: none; } }

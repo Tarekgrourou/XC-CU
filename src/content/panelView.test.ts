@@ -33,6 +33,7 @@ function view(
   return panelView({
     ls,
     limits,
+    limitHistory: o.limitHistory,
     health: o.health ?? DEFAULT_HEALTH,
     failingSurfaces: o.failingSurfaces ?? [],
     online: o.online ?? true,
@@ -290,5 +291,47 @@ describe('composer line (board Light "Composer line")', () => {
     expect(view(CALM, { online: false }).line.label).toBe('Offline');
     expect(view(snap({ session: [64, NOW - MIN], weekly: 41 })).line).toMatchObject({ label: 'Session reset · updating…', time: '' });
     expect(view(CALM, { health: unreadable('http'), tokens: 160_000 }).line.chat).toBe('Heavy chat');
+  });
+});
+
+describe('Round 3 panel', () => {
+  it('shows equal limit rows and derives the allowance from the reset-aligned day', () => {
+    const now = NOW;
+    const limits = snap({ session: [22, now + 72 * MIN], weekly: 41, models: { opus: 18 } });
+    limits.weekly!.resetsAt = now + 6.5 * 24 * HOUR;
+    const panel = view(limits, { limitHistory: [{ ts: now, session: 22, weekly: 41 }] }).round3;
+    expect(panel).toMatchObject({ mode: 'calm', head: 'On track', nextReset: '18:12' });
+    expect(panel?.rows.map(row => row.value)).toEqual(['22%', '41%', '18%']);
+    expect(panel?.allowance).toMatchObject({ value: "Today's allowance is used", fill: 0 });
+  });
+
+  it('shows a daily budget with incomplete sampling and no invented daily spend', () => {
+    const panel = view(CALM, { limitHistory: [] }).round3;
+    expect(panel?.allowance?.value).toMatch(/^~\d+% a day$/);
+    expect(panel?.allowance?.fill).toBeNull();
+  });
+
+  it('shows the exact weekly usage with an estimated run-out', () => {
+    const panel = view(snap({ session: [38, NOW + 72 * MIN], weekly: 84 })).round3;
+    expect(panel).toMatchObject({ mode: 'warn', head: 'Weekly is running fast', figure: '84%' });
+    expect(panel?.runOut).toBe('At this pace you run out Fri ~08:00.');
+  });
+
+  it('shows measured replies left and avoids extrapolating fresh-chat cost', () => {
+    const panel = view(snap({ session: [96, NOW + 40 * MIN] }), {
+      chat: { page: 'chat', tokens: 152000, window: 200000, replyCost: 4 },
+    }).round3;
+    expect(panel).toMatchObject({ mode: 'crit', head: 'Session almost out', replies: '~1 more reply at this chat’s size.' });
+    expect(panel?.chatCost).toBe('Each reply here costs ~4% of your session.');
+  });
+
+  it('shows an exact countdown, with only the wait row while reset offers and credits are unknown', () => {
+    const panel = view(snap({ session: [100, NOW + 72 * MIN], weekly: 61 })).round3;
+    expect(panel).toMatchObject({ mode: 'reached', figure: '1h 12m', ways: ['Back at 18:12. Nothing to do.'] });
+    expect(panel?.detail).toContain('Weekly still has room: 61% used.');
+  });
+
+  it('keeps live projections hidden while offline', () => {
+    expect(view(CALM, { online: false }).round3).toBeNull();
   });
 });
