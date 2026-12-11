@@ -28,7 +28,7 @@ export function Modal({
   useModalFocus(dialogRef, onClose);
   return (
     <div className="fixed inset-0 z-[2147483002] flex items-center justify-center p-4" role="presentation">
-      <div className="absolute inset-0 animate-cu-fade bg-black/25" onClick={onClose} />
+      <div className="xc-scrim animate-cu-fade" onClick={onClose} />
       <div
         ref={dialogRef}
         role="dialog"

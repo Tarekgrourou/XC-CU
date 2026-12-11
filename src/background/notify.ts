@@ -257,7 +257,7 @@ export function registerNotificationClicks() {
     if (!id.startsWith('cu:')) return;
     void chrome.notifications.clear(id);
     if (id.startsWith('cu:monday-recap:')) {
-      await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#history' });
+      await chrome.tabs.create({ url: chrome.runtime.getURL('popup/index.html') + '#history' });
       return;
     }
     const target = /:tab-(\d+):\d+$/.exec(id)?.[1];

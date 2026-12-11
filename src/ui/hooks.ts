@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DAY, PANEL_EVENT_DAYS } from '../shared/constants';
 import { fetchEvents, FIELD_BY_KEY, normalizeHealth, normalizeSettings, normalizeUi, readStore } from '../shared/storage';
 import { limitsUnreadable } from '../shared/health';
 import { computeLimitsState, type LimitsState, type LimitsStateInput } from '../shared/limits-state';
+import { resolveTheme } from '../shared/theme';
 import type { EventsQuery, StoreState, ThemePref } from '../shared/types';
 
 function normalize(field: keyof StoreState, value: unknown): StoreState[keyof StoreState] {
@@ -180,11 +181,10 @@ export function useDocumentTheme(pref: ThemePref | undefined) {
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const dark = pref === 'dark' || (pref !== 'light' && osDark);
-  // design/tokens.css and base.css switch on data-theme (Auto is resolved here, from the OS).
-  useEffect(() => {
-    document.body.setAttribute('data-theme', dark ? 'dark' : 'light');
-  }, [dark]);
+  const theme = resolveTheme(pref, osDark);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 }
 
 /** navigator.onLine, live. */

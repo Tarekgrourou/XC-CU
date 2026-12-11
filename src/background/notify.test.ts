@@ -106,7 +106,7 @@ it('publishes the recap once on the first eligible check and opens History on cl
   expect(shown.map(item => item.title)).toEqual(['Your week with Claude']);
   registerNotificationClicks();
   await click(shown[0].id);
-  expect(openTab).toHaveBeenCalledWith({ url: 'popup.html#history' });
+  expect(openTab).toHaveBeenCalledWith({ url: 'popup/index.html#history' });
 });
 
 it('skips disabled, dismissed and empty weeks and supports a Tuesday catch-up', async () => {

@@ -9,6 +9,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--page); color:
 .xc-panel { width: var(--width-panel); box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1\.5); box-shadow: var(--shadow-panel); }
 .xc-popup { width: var(--width-popup); border-radius: var(--radius-popup); gap: var(--space-2); }
 .xc-section { background: var(--surface-sunken); border-radius: var(--radius-section); padding: var(--space-3\.5); display: flex; flex-direction: column; gap: var(--space-3); }
+.xc-scrim { position: absolute; inset: 0; background: var(--scrim); }
 .xc-foot { display: flex; justify-content: space-between; padding: 6px var(--space-3); font-size: var(--text-meta); line-height: 15px; color: var(--ink-meta); }
 
 /* Head pill — the corner pill, docked. Only part that takes colour. */
@@ -103,12 +104,12 @@ body { margin: 0; font-family: var(--font-sans); background: var(--page); color:
 
 /* Controls */
 .xc-toggle { width: 38px; height: 22px; box-sizing: border-box; padding: 2px; border-radius: var(--radius-pill); background: var(--line-control); display: inline-flex; justify-content: flex-start; border: 0; cursor: pointer; }
-.xc-toggle::after { content: ''; width: 18px; height: 18px; border-radius: var(--radius-pill); background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.xc-toggle::after { content: ''; width: var(--size-options-switch-knob); height: var(--size-options-switch-knob); border-radius: var(--radius-pill); background: var(--control-thumb); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
 .xc-toggle[aria-checked="true"] { background: var(--primary); justify-content: flex-end; }
 .xc-toggle[aria-checked="true"]::after { background: var(--on-primary); }
 .xc-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--surface-sunken); font-size: var(--text-label); font-weight: 600; color: var(--ink-3); }
 .xc-seg > span { padding: 6px 12px; border-radius: var(--radius-pill); }
-.xc-seg > span[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(24,24,27,0.08); }
+.xc-seg > span[aria-selected="true"] { background: var(--control-selected); color: var(--ink); box-shadow: 0 1px 2px rgba(24,24,27,0.08); }
 .xc-setting { display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
 .xc-setting + .xc-setting { border-top: 1px solid var(--line-soft); }
 .xc-setting > div { flex-grow: 1; display: flex; flex-direction: column; gap: 3px; }

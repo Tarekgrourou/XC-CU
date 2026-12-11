@@ -1,18 +1,4 @@
-/* Base for every surface: the third model grey (Haiku; Opus and Sonnet are --data-1 / --data-2 in
- * tokens.css), a reset scoped to .cu-root, and shared utility classes.
- * Colours, radii and type come from design/tokens.css (HANDOFF §7). */
-
-.cu-root {
-  --cu-data-3: #D4D4D8;
-  --cu-shadow-a: 0.08;
-  color-scheme: light;
-}
-
-.cu-root[data-theme='dark'] {
-  --cu-data-3: #3F3F46;
-  --cu-shadow-a: 0.35;
-  color-scheme: dark;
-}
+/* Scoped reset and shared utilities. Colours, radii and type come from design/tokens.css. */
 
 /* Scoped reset (Tailwind preflight is disabled — see tailwind.config.js). */
 /* :where() keeps the reset at zero specificity so Tailwind utilities always win. */

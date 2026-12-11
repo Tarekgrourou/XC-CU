@@ -98,7 +98,23 @@ function measurePage() {
   });
   const issues = [...document.querySelectorAll('[data-check]')].flatMap(el =>
     inspect(el).map(issue => el.textContent + ' — ' + issue));
-  document.querySelector('output').textContent = JSON.stringify({ rows, issues });
+  const dark = document.querySelector('[data-theme="dark"]');
+  const style = selector => getComputedStyle(dark.querySelector(selector));
+  const palette = {
+    scheme: getComputedStyle(dark).colorScheme,
+    surface: style('.xc-panel').backgroundColor,
+    section: style('.xc-section').backgroundColor,
+    hero: style('.xc-num').color,
+    heroSize: style('.xc-num').fontSize,
+    head: style('.xc-head').color,
+    criticalTint: style('.xc-head').backgroundColor,
+    progress: style('.xc-bar > i').backgroundColor,
+    primary: style('.is-primary').backgroundColor,
+    primaryInk: style('.is-primary').color,
+    secondary: style('.xc-btn:not(.is-primary)').backgroundColor,
+    secondaryLine: style('.xc-btn:not(.is-primary)').borderTopColor,
+  };
+  document.querySelector('output').textContent = JSON.stringify({ rows, issues, palette });
 }
 
 it('fits the board strings in Chromium with production layout CSS', async () => {
@@ -107,7 +123,18 @@ it('fits the board strings in Chromium with production layout CSS', async () => 
   try {
     const css = await Promise.all(['design/tokens', 'design/components', 'base'].map(name =>
       readFile(new URL(`../src/styles/${name}.css`, import.meta.url), 'utf8')));
-    const html = `<!doctype html><meta charset="utf-8"><style>${css.join('\n')} [data-row] .cu-line {width:max-content}</style><main class="cu-root" data-theme="light">${fixtures()}</main><output></output><script>(${measurePage.toString()})();</script>`;
+    const dark = `<div class="cu-root" data-theme="dark">
+      <div class="xc-panel">
+        <span class="xc-head is-crit">Session out until 17:40</span>
+        <span class="xc-num is-warn">84%</span>
+        <div class="xc-bar xc-panel-meter"><i></i></div>
+        <div class="xc-section">
+          <button class="xc-btn is-primary">Continue in new chat</button>
+          <button class="xc-btn">Open Settings</button>
+        </div>
+      </div>
+    </div>`;
+    const html = `<!doctype html><meta charset="utf-8"><style>${css.join('\n')} [data-row] .cu-line {width:max-content}</style><main class="cu-root" data-theme="light">${fixtures()}</main>${dark}<output></output><script>(${measurePage.toString()})();</script>`;
     const file = join(scratch, 'fit.html');
     await writeFile(file, html);
     const flags = ['--headless', '--disable-gpu', '--disable-background-networking', '--disable-breakpad', '--no-first-run'];
@@ -116,6 +143,20 @@ it('fits the board strings in Chromium with production layout CSS', async () => 
     const result = JSON.parse(stdout.match(/<output>([^<]+)<\/output>/)?.[1] ?? 'null');
     expect(result, 'browser fixture did not finish').toBeTruthy();
     expect(result.issues).toEqual([]);
+    expect(result.palette).toEqual({
+      scheme: 'dark',
+      surface: 'rgb(24, 24, 27)',
+      section: 'rgb(34, 34, 38)',
+      hero: 'rgb(251, 191, 36)',
+      heroSize: '56px',
+      head: 'rgb(252, 165, 165)',
+      criticalTint: 'rgba(239, 68, 68, 0.14)',
+      progress: 'rgb(161, 161, 170)',
+      primary: 'rgb(244, 244, 245)',
+      primaryInk: 'rgb(24, 24, 27)',
+      secondary: 'rgba(0, 0, 0, 0)',
+      secondaryLine: 'rgb(63, 63, 70)',
+    });
     expect(result.rows).toHaveLength(states.length * 6);
     for (const { forms, row, state } of result.rows) {
       const widths = Object.fromEntries(LINE_FORMS.map(key => [key, forms[key].width]));

@@ -123,6 +123,7 @@ const badge = { text: '' };
     onRemoved: event(),
     sendMessage: async () => undefined,
     update: async () => undefined,
-    create: ({ url }: { url: string }) => window.open(url, '_blank'),
+    create: ({ url }: { url: string }) =>
+      window.open(url.replace(/^\/(popup|options)\/index\.html(?=[?#]|$)/, '/$1.html'), '_blank'),
   },
 };

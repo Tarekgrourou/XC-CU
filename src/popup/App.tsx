@@ -109,7 +109,7 @@ export function App() {
           <>
             {recap && <RecapCard recap={recap}
               onDismiss={() => void chrome.storage.local.set({ [KEYS.recapDismissed]: recap.key }).catch(() => setToast('Could not dismiss recap'))}
-              onOptions={() => void chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#warn-me' })} />}
+              onOptions={() => void chrome.tabs.create({ url: chrome.runtime.getURL('options/index.html') + '#warn-me' })} />}
             <div className="xc-popup-range cu-num">
               <span>{history.from} – {history.to}</span>
               <Seg label="Range" value={range} onChange={setRange} options={RANGES.map(r => [r, `${r}D`])} small />

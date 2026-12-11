@@ -41,7 +41,7 @@ body {
 .xc-popup-range, .xc-popup-meta { font-size: var(--text-label); color: var(--ink-3); }
 
 .cu-seg > button { border: 0; background: transparent; color: inherit; font: inherit; padding: var(--space-1) var(--space-2\.5); border-radius: var(--radius-pill); cursor: pointer; }
-.cu-seg > button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pill); }
+.cu-seg > button[aria-selected="true"] { background: var(--control-selected); color: var(--ink); box-shadow: var(--shadow-pill); }
 .cu-seg.is-wide { flex: 1; }
 .cu-seg.is-wide > button { flex: 1; }
 .cu-seg.is-small { padding: var(--space-half); font-size: var(--text-meta); }
