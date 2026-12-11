@@ -1,12 +1,9 @@
-/* The toolbar popup (HANDOFF §6.3; boards Toolbar popup + Popup warning, dialog errors).
- * "How has it gone over time?" Head pill (the panel's words and colours, no action button) →
- * History | Models over 7D / 30D / 90D → footer. "Now" lives in the panel. Every health notice
- * shows here too (SPEC "Health in the popup"). Draws popup/popupView.ts; no decisions here. */
-
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CLAUDE_LOGIN, CLAUDE_NEW_CHAT, CLAUDE_ORIGIN, CLAUDE_TABS, CLAUDE_USAGE_PAGE } from '../claude/urls';
 import { panelView, type PanelView } from '../content/panelView';
 import { isOn } from '../features/registry';
+import { WARN_AT } from '../shared/constants';
+import { todayView } from '../shared/popup-today';
 import { BRAND } from '../shared/brand';
 import {
   healthActionLabel,
@@ -17,6 +14,7 @@ import {
   type HealthAction,
   type HealthIssue,
 } from '../shared/health';
+import { formatEstimatePct } from '../shared/format';
 import { formatClock } from '../shared/limits-state';
 import { sendToBackground, type RefreshResult } from '../shared/messaging';
 import { familyColor, familyLabel } from '../shared/models';
@@ -24,13 +22,13 @@ import { failingSurfaces, surfaceIssueFor } from '../shared/surfaces';
 import type { StoreState } from '../shared/types';
 import { useDocumentTheme, useLimitsState, useNow, useOnline, useStore } from '../ui/hooks';
 import { cx } from '../ui/primitives';
-import { SettingsView } from '../ui/SettingsView';
 import { Toast, useToast } from '../ui/Toast';
 import { XcIcon } from '../ui/XcIcon';
 import { withDebugOverrides } from './debug';
-import { historyView, modelsView, popupHead, popupSentence, RANGES, type HistoryView, type ModelsView, type PeakTone, type Range } from './popupView';
+import { historyView, popupHead, RANGES, type HistoryView, type Range } from './popupView';
 
-type Tab = 'history' | 'models';
+type Tab = 'today' | 'history';
+type TodayData = ReturnType<typeof todayView>;
 const TONE: Record<PanelView['head']['tone'], string> = { calm: '', warn: 'is-warn', crit: 'is-crit', hollow: 'is-hollow' };
 
 export function App() {
@@ -41,21 +39,20 @@ export function App() {
   const state = useMemo(() => (stored ? withDebugOverrides(stored, now) : null), [stored, minute]);
   const online = useOnline();
   const ls = useLimitsState(state, now);
-  const [tab, setTab] = useState<Tab>('history');
+  const [tab, setTab] = useState<Tab>('today');
   const [range, setRange] = useState<Range>(30);
-  const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast, hideToast] = useToast();
   useDocumentTheme(state?.settings.theme);
   const claudeTabs = useClaudeTabs();
 
-  const nearLimit = state?.settings.nearLimitPct ?? 80;
+  const nearLimit = state?.settings.nearLimitPct ?? WARN_AT;
   const history = useMemo(
-    () => (state ? historyView(state.events, state.limitHistory, range, minute * 60_000, nearLimit) : null),
-    [state?.events, state?.limitHistory, range, minute, nearLimit],
+    () => state ? historyView(state.events, state.limitHistory, range, now, nearLimit,
+      isOn(state.settings, 'replyCost') ? state.replyCosts : []) : null,
+    [state, range, now, nearLimit],
   );
-  const models = useMemo(() => (state ? modelsView(state.events, range, minute * 60_000) : null), [state?.events, range, minute]);
 
-  if (!state || !history || !models) return null;
+  if (!state || !history) return null;
 
   const refresh = async () => {
     const res = await sendToBackground<RefreshResult>({ type: 'cu/refresh' });
@@ -82,69 +79,64 @@ export function App() {
     trackingEnabled: state.settings.trackingEnabled,
     chat: { page: 'other', tokens: null, window: 200_000 },
   });
-  const head = popupHead(view, ls, state.limits?.fetchedAt ?? null, now);
+  const head = popupHead(view);
   const down = limitsUnreadable(state.health);
+  const today = todayView(online && !down ? ls : null, state.limitHistory, now, isOn(state.settings, 'paceIndicator'));
   const firstRun = view.firstRun && state.events.length === 0;
   // Every notice (problems first). When limits are unreadable the panel's own note leads.
   const surfaceIssue = surfaceIssueFor(failingSurfaces(state.surfaceHealth, claudeTabs));
   const issues = orderIssues(down ? [surfaceIssue, modelLimitIssue(state.limits)] : [healthIssue(state.health), surfaceIssue, modelLimitIssue(state.limits)]);
 
   return (
-    // Fits its content (up to Chrome's 600 px popup limit); the body scrolls.
     <div className="xc-panel xc-popup cu-popup">
-      <div className={cx('xc-head', TONE[head.tone])}>
-        <span className="xc-dot" aria-hidden="true" />
-        <span className="xc-text" role="status">
-          {head.text}
-        </span>
-        {head.ago && <span className="cu-head-ago cu-num">{head.ago}</span>}
-        {!firstRun && (
-          <button
-            type="button"
-            className="xc-icon-btn"
-            aria-label={showSettings ? 'Close settings' : 'Settings'}
-            aria-pressed={showSettings}
-            title={showSettings ? 'Close settings' : 'Settings'}
-            onClick={() => setShowSettings((s) => !s)}
-          >
-            <XcIcon name={showSettings ? 'close' : 'settings'} />
-          </button>
-        )}
-      </div>
+      <header className="xc-popup-header">
+        <span className="xc-popup-mark" title={BRAND.name} aria-label={BRAND.name}><XcIcon name="pulse" size={13} /></span>
+        <Seg label="View" value={tab} onChange={setTab} options={[['today', 'Today'], ['history', 'History']]} wide />
+        <button type="button" className="xc-icon-btn" aria-label="Settings" title="Settings"
+          onClick={() => void chrome.runtime.openOptionsPage()}>
+          <XcIcon name="settings" />
+        </button>
+      </header>
 
-      <div key={showSettings ? 'settings' : down ? 'down' : firstRun ? 'first' : tab} className="cu-popup-body cu-scroll animate-cu-fade">
-        {showSettings ? (
+      <div key={tab} className={cx('cu-popup-body', tab === 'today' && (firstRun || down || !online || issues.length > 0) && 'cu-scroll')}>
+        {tab === 'history' ? (
           <>
-            <SettingsView state={state} onToast={setToast} />
-            <button type="button" className="xc-btn is-wide" onClick={() => chrome.runtime.openOptionsPage()}>
-              All settings ↗
-            </button>
+            <div className="xc-popup-range cu-num">
+              <span>{history.from} – {history.to}</span>
+              <Seg label="Range" value={range} onChange={setRange} options={RANGES.map(r => [r, `${r}D`])} small />
+            </div>
+            <History h={history} nearLimit={nearLimit} />
           </>
-        ) : firstRun ? (
-          <FirstRun onOpen={openClaude} />
-        ) : down ? (
-          <Attention view={view} state={state} now={now} actionLabel={actionLabel} onAction={runAction} />
         ) : (
           <>
-            <div className="cu-popup-tabs">
-              <Seg label="View" value={tab} onChange={setTab} options={[['history', 'History'], ['models', 'Models']]} wide />
-              <Seg label="Range" value={range} onChange={setRange} options={RANGES.map((r) => [r, `${r}D`])} small />
+            <div className={cx('xc-head', TONE[head.tone])}>
+              <span className="xc-dot" aria-hidden="true" />
+              <span className="xc-text" role="status" title={head.text}>{head.text}</span>
             </div>
-            {tab === 'history' ? <History h={history} nearLimit={nearLimit} /> : <Models m={models} range={range} />}
-            {tab === 'history' && popupSentence(ls, now) && <p className="cu-popup-sentence">{popupSentence(ls, now)}</p>}
+            {firstRun ? <FirstRun onOpen={openClaude} /> : down || !online ? (
+              <Attention view={view} state={state} now={now} actionLabel={actionLabel} onAction={runAction} />
+            ) : <Today data={today} onUsage={() => runAction('usage-page')} />}
+            {!firstRun && issues.length > 0 && (
+              <details className="xc-popup-issues">
+                <summary>{issues.length === 1 ? issues[0].title : `${issues.length} notices`}</summary>
+                {issues.map(issue => <IssueNote key={issue.title} issue={issue} label={actionLabel(issue.action)} onAction={runAction} />)}
+              </details>
+            )}
           </>
         )}
-        {!showSettings && !firstRun && issues.map((i) => <IssueNote key={i.title} issue={i} label={actionLabel(i.action)} onAction={runAction} />)}
       </div>
 
-      {firstRun ? (
+      {tab === 'history' ? (
+        <p className="xc-foot xc-popup-footnote">
+          {history.replyCost && `One reply · ${history.replyCost} of a session on average. `}
+          Terminal Claude Code isn't visible here.
+        </p>
+      ) : firstRun ? (
         <span className="xc-foot">{BRAND.disclaimer}</span>
       ) : (
-        <div className="xc-foot" title={`${BRAND.name} · ${BRAND.disclaimer}`}>
+        <div className="xc-foot" title={BRAND.disclaimer}>
           <span>Stored only in this browser</span>
-          <button type="button" className="cu-foot-link" onClick={openClaude}>
-            Open claude.ai ↗
-          </button>
+          <button type="button" className="cu-foot-link" onClick={openClaude}>Open claude.ai</button>
         </div>
       )}
 
@@ -181,161 +173,120 @@ function Seg<T extends string | number>({
   );
 }
 
-function Card({ title, caption, children, foot }: { title: string; caption?: ReactNode; children: ReactNode; foot?: ReactNode }) {
-  return (
-    <section className="xc-section cu-chart" aria-label={title}>
-      <div className="cu-chart-top">
-        <b>{title}</b>
-        {caption && <span>{caption}</span>}
-      </div>
-      {children}
-      {foot && <div className="cu-chart-foot cu-num">{foot}</div>}
-    </section>
-  );
-}
-
-// ---- history -----------------------------------------------------------------------------
-
-const PEAK_FILL: Record<PeakTone, string> = { none: 'var(--line)', calm: 'var(--ink-2)', warn: 'var(--warn)', crit: 'var(--crit)' };
-
-function History({ h, nearLimit }: { h: HistoryView; nearLimit: number }) {
-  const maxDay = Math.max(1, ...h.days.map((d) => d.total));
-  const maxHour = Math.max(1, ...h.hours);
+function Today({ data, onUsage }: { data: TodayData; onUsage: () => void }) {
+  const { week, out, timeline } = data;
   return (
     <>
-      <div className="cu-stats cu-num">
-        {(
-          [
-            [h.stats.messages, 'messages'],
-            [h.stats.activeDays, 'active days'],
-            [h.stats.limitHits, 'limit hits'],
-            [h.stats.busiest, 'busiest hour'],
-          ] as const
-        ).map(([v, k]) => (
-          <div key={k}>
-            <b>{v}</b>
-            <span>{k}</span>
-          </div>
-        ))}
-      </div>
-
-      <Card
-        title="Peak session per day"
-        caption={h.peakCaption}
-        foot={
-          <>
-            <span>{h.from}</span>
-            <span>dashed 100% · dotted {nearLimit}%</span>
-            <span>{h.to}</span>
-          </>
-        }
-      >
-        <div className="cu-bars is-peaks" aria-hidden="true">
-          <i className="cu-rule is-full" />
-          <i className="cu-rule is-near" style={{ top: `${100 - nearLimit}%` }} />
-          {h.peaks.map((p) => (
-            <span key={p.key} style={{ height: `${Math.max(4, p.pct ?? 0)}%`, background: PEAK_FILL[p.tone] }} />
-          ))}
-        </div>
-      </Card>
-
-      <Card
-        title="Messages per day"
-        caption={
-          h.families.length > 0 && (
-            <span className="cu-legend">
-              {h.families.map((f) => (
-                <span key={f}>
-                  <i style={{ background: familyColor(f) }} />
-                  {familyLabel(f)}
-                </span>
-              ))}
-            </span>
-          )
-        }
-        foot={
-          <>
-            <span>{h.from}</span>
-            <span>{h.messagesCaption}</span>
-            <span>{h.to}</span>
-          </>
-        }
-      >
-        <div className="cu-bars is-stacked" aria-hidden="true">
-          {h.days.map((d) => (
-            <span key={d.key} style={{ height: `${(d.total / maxDay) * 100}%` }}>
-              {d.byFamily.map(([f, n]) => (
-                <i key={f} style={{ flexGrow: n, background: familyColor(f) }} />
-              ))}
-            </span>
-          ))}
-        </div>
-      </Card>
-
-      <Card
-        title="Time of day"
-        caption={h.hoursCaption}
-        foot={['00', '06', '12', '18', '23'].map((t) => (
-          <span key={t}>{t}</span>
-        ))}
-      >
-        <div className="cu-bars is-hours" aria-hidden="true">
-          {h.hours.map((n, i) => (
-            <span key={i} style={{ height: `${Math.max(4, (n / maxHour) * 100)}%`, background: i === h.busiestHour ? 'var(--data-1)' : 'var(--line-control)' }} />
-          ))}
-        </div>
-      </Card>
+      {out ? (
+        <>
+          <section className="xc-popup-countdown" aria-label="Time until reset">
+            {out.figure && <span className="xc-num cu-num is-crit">{out.figure}</span>}
+            <p>{out.timing} {out.others && `${out.others}.`}</p>
+          </section>
+          <section className="xc-section xc-popup-ways" aria-label="Ways back">
+            <span className="xc-cap">Ways back, cheapest first</span>
+            <div><span><b>1</b> Wait</span><span className="cu-num">{out.wait}</span></div>
+          </section>
+          <button type="button" className="xc-btn is-wide" onClick={onUsage}>Open Settings → Usage</button>
+        </>
+      ) : week ? <WeekCard week={week} /> : data.limits.length > 0 && (
+        <section className="xc-section xc-popup-card" aria-label="Limits"><OtherLimits rows={data.limits} /></section>
+      )}
+      {timeline.length > 0 && (
+        <section className="xc-popup-timeline" aria-label="Coming up">
+          <span className="xc-cap">Coming up</span>
+          <ol className={cx(!out && 'is-connected')}>
+            {(out ? timeline.slice(0, 3) : timeline).map(item => (
+              <li key={`${item.at}-${item.projected}`}>
+                <span className="cu-num">{item.when}</span>
+                <span className={cx(item.projected && 'xc-popup-runout')}>{item.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </>
   );
 }
 
-// ---- models ------------------------------------------------------------------------------
+function OtherLimits({ rows }: { rows: TodayData['limits'] }) {
+  return <div className="xc-popup-other">{rows.map(row => (
+    <span key={row.name}>{row.name} <b className="cu-num">{row.pct}</b>{row.reset && ` · resets ${row.reset}`}</span>
+  ))}</div>;
+}
 
-function Models({ m, range }: { m: ModelsView; range: Range }) {
-  if (m.total === 0) return <p className="cu-popup-sentence">No replies tracked in the last {range} days.</p>;
+function WeekCard({ week }: { week: NonNullable<TodayData['week']> }) {
+  const { strip, budget } = week;
+  const max = Math.max(1, budget?.planned ?? 0, ...(strip?.days.map(day => day.usedPct ?? 0) ?? []));
+  return (
+    <section className="xc-section xc-popup-card" aria-label="Week">
+      <div className="xc-popup-card-title">
+        <span><b>Weekly {week.value}</b> used</span>
+        {week.reset && <span className="xc-popup-meta cu-num">resets {week.reset}</span>}
+      </div>
+      {strip && (
+        <div className="xc-week-strip" aria-label="Weekly usage by day">
+          {strip.days.map((day, i) => {
+            const today = i === strip.todayIndex;
+            const future = i > strip.todayIndex;
+            const amount = future ? budget?.planned ?? day.plannedPct : day.usedPct;
+            const label = new Date(day.start).toLocaleDateString('en', { weekday: 'short' });
+            return (
+              <div key={day.start} className={cx(today && 'is-today', future && 'is-future')}
+                title={amount === null ? `${label} · no reading` : `${label} · ${formatEstimatePct(amount)} ${future ? 'planned' : 'used'}`}>
+                <div><i className={cx(amount === null && 'is-missing')} style={amount === null ? undefined : { height: `${Math.max(4, amount / max * 100)}%` }} /></div>
+                <span>{label}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {budget && (
+        <p className="xc-popup-budget">
+          {budget.exhausted ? <>Today's allowance is used. <b>Keep to {budget.perDay} a day</b> to last until {budget.until}.</>
+            : budget.leftToday !== null ? <>{budget.leftToday} left of {budget.perDay} for today.</>
+            : <>Today's allowance is {budget.perDay} until {budget.until}.</>}
+        </p>
+      )}
+      {week.other.length > 0 && <OtherLimits rows={week.other} />}
+    </section>
+  );
+}
+
+function History({ h, nearLimit }: { h: HistoryView; nearLimit: number }) {
+  const maxDay = Math.max(1, ...h.days.map(day => day.total));
   return (
     <>
-      <div className="cu-share">
-        <span>Share of messages · last {range} days</span>
-        <div className="cu-share-bar" aria-hidden="true">
-          {m.share.map((s) => (
-            <i key={s.family} style={{ flexGrow: Math.max(s.pct, 1), background: familyColor(s.family) }} />
-          ))}
-        </div>
-        <div className="cu-share-legend cu-num">
-          {m.share.map((s) => (
-            <span key={s.family}>
-              <b>{familyLabel(s.family)}</b> {s.pct}%
+      <div className="cu-stats cu-num">
+        <div><b>{h.stats.messages}</b><span>messages</span></div>
+        <div><b>{h.stats.activeDays}</b><span>days you used Claude</span></div>
+        <div><b>{h.stats.nearDays}</b><span>days at {nearLimit}%+</span></div>
+      </div>
+      <section className="xc-section xc-popup-card" aria-label="Messages per day">
+        <div className="xc-popup-card-title"><b>Messages per day</b><span>{h.hoursCaption}</span></div>
+        <div className="cu-bars is-stacked" aria-label="Daily messages by model">
+          {h.days.map(day => (
+            <span key={day.key} title={`${day.key} · ${day.total} messages`} style={{ height: `${day.total / maxDay * 100}%` }}>
+              {day.byFamily.map(([family, n]) => <i key={family} style={{ flexGrow: n, background: familyColor(family) }} />)}
             </span>
           ))}
         </div>
-      </div>
-
-      <section className="xc-section cu-models" aria-label="By model">
-        <div className="cu-models-row is-head">
-          <span>Model</span>
-          <span>Msgs</span>
-          <span>~In</span>
-          <span>~Out</span>
-        </div>
-        {m.rows.map((r) => (
-          <div key={r.label} className="cu-models-item">
-            <div className="cu-models-row cu-num">
-              <b>
-                <i style={{ background: familyColor(r.family) }} />
-                {r.label}
-              </b>
-              <span>{r.msgs}</span>
-              <span>{r.input}</span>
-              <span>{r.output}</span>
-            </div>
-            <div className="cu-models-share" aria-hidden="true">
-              <i style={{ width: `${r.share}%`, background: familyColor(r.family) }} />
-            </div>
-            <span className="cu-models-note cu-num">{r.note}</span>
+        {h.share.length > 0 && (
+          <div className="cu-legend cu-num">
+            {h.share.map(({ family, pct }) => <span key={family}>
+              <i style={{ background: familyColor(family) }} />{family === 'other' ? 'Other' : familyLabel(family)} <b>{pct}%</b>
+            </span>)}
           </div>
-        ))}
-        <span className="cu-models-note">Tokens are estimates from text length. Files, images and project knowledge are not counted.</span>
+        )}
+      </section>
+      <section className="xc-popup-sources" aria-label="Where it went">
+        <b>Where it went</b>
+        <span className="xc-cap">Seen in this browser</span>
+        <div>
+          <span>Chat</span>
+          <div className="xc-bar is-row" aria-hidden="true"><i style={{ width: h.share.length ? '100%' : '0%' }} /></div>
+          <span className="cu-num">{h.stats.messages} messages</span>
+        </div>
       </section>
     </>
   );

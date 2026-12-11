@@ -122,6 +122,9 @@
   --space-2\.5: 10px;
   --space-half: 2px;
   --width-popup: 360px;
+  --height-popup: 600px;
+  --height-week-strip: 58px;
+  --height-history-chart: 78px;
   --height-chip: 22px;
   --height-composer-chip: 24px;
   --height-action-chip: 28px;

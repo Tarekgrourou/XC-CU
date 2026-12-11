@@ -82,6 +82,7 @@ const badge = { text: '' };
     getURL: (p: string) => `/${p}`,
     sendMessage,
     onMessage,
+    openOptionsPage: async () => { window.open('/options.html', '_blank'); },
     onInstalled: event(),
     onStartup: event(),
   },
