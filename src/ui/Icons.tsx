@@ -41,20 +41,6 @@ export const TrashIcon = (p: P) => (
   </Base>
 );
 
-export const AlertIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M8 2.2 14.3 13H1.7L8 2.2Z" />
-    <path d="M8 6.5v3" />
-    <circle cx="8" cy="11.3" r="0.6" fill="currentColor" stroke="none" />
-  </Base>
-);
-
-export const CloseIcon = (p: P) => (
-  <Base {...p}>
-    <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
-  </Base>
-);
-
 export const BellIcon = (p: P) => (
   <Base {...p}>
     <path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3L4 11Z" />
@@ -63,16 +49,3 @@ export const BellIcon = (p: P) => (
 );
 
 /** A quarter-filled ring: "Fresh" context use. */
-export const CopyIcon = (p: P) => (
-  <Base {...p}>
-    <rect x="5.2" y="5.2" width="8" height="8" rx="1.5" />
-    <path d="M10.8 5.2V3.8a1.3 1.3 0 0 0-1.3-1.3H4a1.3 1.3 0 0 0-1.3 1.3v5.5A1.3 1.3 0 0 0 4 10.6h1.2" />
-  </Base>
-);
-
-export const SparkIcon = (p: P) => (
-  <Base {...p}>
-    <path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8l4.5-1.3L8 2.2Z" />
-  </Base>
-);
-

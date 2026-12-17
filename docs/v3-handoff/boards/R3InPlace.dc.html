@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU round 3 · The whole app, in place</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1300px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 28px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · IN PLACE</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Weekly is running fast, in a heavy chat</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 560px; text-align: right">Everything XC-CU adds to the page, in one moment. Four touch points, one sentence, one button.</span>
+  </div>
+
+  <div style="position: relative; height: 960px; border-radius: 16px; border: 1px solid #D4D4D8; background: #FFFFFF; overflow: hidden; box-shadow: 0 24px 60px rgba(24,24,27,0.10); display: flex; flex-direction: column">
+    <!-- browser bar -->
+    <div style="height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #ECECEE; border-bottom: 1px solid #DCDCE1">
+      <span style="display: flex; gap: 7px"><span style="width: 11px; height: 11px; border-radius: 999px; background: #D4D4D8"></span><span style="width: 11px; height: 11px; border-radius: 999px; background: #D4D4D8"></span><span style="width: 11px; height: 11px; border-radius: 999px; background: #D4D4D8"></span></span>
+      <span style="flex-grow: 1; height: 28px; border-radius: 999px; background: #FFFFFF; display: flex; align-items: center; padding: 0 14px; font-size: 12px; color: #52525B; white-space: nowrap">claude.ai/chat/…</span>
+      <span style="position: relative; width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #FFFFFF; border: 1px solid #DCDCE1">
+        <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="#E4E4E7" stroke-width="5"/><circle cx="16" cy="16" r="12" fill="none" stroke="#D97706" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="84 100" transform="rotate(-90 16 16)"/></svg>
+        <span style="position: absolute; right: -7px; bottom: -5px; height: 16px; min-width: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 999px; background: #B45309; color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">84</span>
+        <span style="position: absolute; left: -34px; top: 1px; width: 24px; height: 24px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">4</span>
+      </span>
+    </div>
+
+    <div style="flex-grow: 1; display: flex; min-height: 0">
+      <!-- sidebar -->
+      <div style="width: 260px; flex-shrink: 0; box-sizing: border-box; padding: 14px 10px; background: #F8F8F7; border-right: 1px solid #E4E4E7; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #3F3F46">
+        <sc-for list="{{ nav }}" as="n" hint-placeholder-count="6">
+          <div style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #D4D4D8"></span>{{ n }}</div>
+        </sc-for>
+        <div style="position: relative; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+          <span style="flex-grow: 1">Usage</span>
+          <span style="height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 999px; background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E; font-size: 12px; font-weight: 600; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 999px; background: #D97706"></span>Weekly 84%</span>
+          <span style="position: absolute; right: -40px; top: 5px; width: 24px; height: 24px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">1</span>
+        </div>
+        <span style="padding: 18px 10px 6px; font-size: 12px; color: #71717A">Recents</span>
+        <sc-for list="{{ recents }}" as="r" hint-placeholder-count="10">
+          <div style="height: 30px; display: flex; align-items: center; padding: 0 10px"><span style="height: 9px; width: {{ r }}; border-radius: 999px; background: #E4E4E7"></span></div>
+        </sc-for>
+      </div>
+
+      <!-- main -->
+      <div style="position: relative; flex-grow: 1">
+        <div style="position: absolute; left: 150px; top: 40px; width: 660px; display: flex; flex-direction: column; gap: 22px">
+          <div style="align-self: flex-end; max-width: 420px; padding: 12px 16px; border-radius: 16px; background: #F4F4F5; display: flex; flex-direction: column; gap: 7px">
+            <span style="height: 9px; width: 360px; border-radius: 999px; background: #D4D4D8"></span><span style="height: 9px; width: 220px; border-radius: 999px; background: #D4D4D8"></span>
+          </div>
+          <sc-for list="{{ reply }}" as="w" hint-placeholder-count="12">
+            <span style="height: 9px; width: {{ w }}; border-radius: 999px; background: #E4E4E7"></span>
+          </sc-for>
+        </div>
+
+        <!-- composer -->
+        <div style="position: absolute; left: 150px; bottom: 24px; width: 660px; display: flex; flex-direction: column; gap: 8px">
+          <div style="height: 112px; box-sizing: border-box; padding: 16px 18px; border-radius: 22px; border: 1px solid #DCDCE1; background: #FFFFFF; box-shadow: 0 4px 14px rgba(24,24,27,0.05); display: flex; flex-direction: column; justify-content: space-between">
+            <span style="font-size: 15px; color: #71717A">Reply to Claude…</span>
+            <div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; font-size: 12px; color: #52525B"><span>Opus 5.5</span><span style="width: 32px; height: 32px; border-radius: 10px; background: #D4D4D8"></span></div>
+          </div>
+          <div style="position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 12px">
+            <span style="display: flex; align-items: center; gap: 8px; color: #92400E; font-weight: 500">
+              <span style="position: relative; width: 36px; height: 4px; border-radius: 999px; background: #EDEDF0"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: 84%; border-radius: 999px; background: #D97706"></span></span>
+              Weekly 84% used · out Fri ~08:00
+            </span>
+            <span style="color: #3F3F46">Heavy chat · <b style="color: #18181B">Continue in new chat</b></span>
+            <span style="position: absolute; left: -40px; top: -3px; width: 24px; height: 24px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">2</span>
+          </div>
+        </div>
+
+        <!-- panel -->
+        <div style="position: absolute; right: 16px; bottom: 192px; width: 340px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.14)">
+          <span style="position: absolute; left: -40px; top: 10px; width: 24px; height: 24px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">3</span>
+          <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 999px; background: #FEF3C7; border: 1px solid #FDE68A; white-space: nowrap">
+            <span style="width: 8px; height: 8px; border-radius: 999px; background: #D97706"></span>
+            <span style="font-size: 13px; font-weight: 600; color: #92400E">Weekly is running fast</span>
+          </div>
+          <div style="padding: 12px 12px 6px; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 13px; font-weight: 600; color: #3F3F46">Weekly limit</span>
+            <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 56px; line-height: 52px; font-weight: 600; letter-spacing: -0.04em; color: #B45309">84%</span><span style="font-size: 15px; font-weight: 600; color: #B45309">used</span></div>
+            <div style="position: relative; height: 8px; margin-top: 4px; border-radius: 999px; background: #EDEDF0">
+              <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 84%; border-radius: 999px; background: #D97706"></div>
+              <div style="position: absolute; left: 47%; top: -5px; width: 2px; height: 18px; border-radius: 2px; background: #18181B"></div>
+            </div>
+            <span style="font-size: 13px; line-height: 19px; color: #3F3F46; padding-top: 4px">Resets Mon 09:00. <b style="color: #B45309">At this pace you run out Fri ~08:00.</b></span>
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #52525B; padding-top: 4px"><span>Session 38% · Opus weekly 62%</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+            <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">This chat</span><span style="font-size: 12px; font-weight: 600; color: #B45309">Heavy</span></div>
+            <span style="font-size: 13px; line-height: 19px; color: #3F3F46">Each reply here costs <b style="color: #18181B">~4% of your session</b>, four times a fresh chat.</span>
+            <button style="height: 40px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Continue in new chat</button>
+          </div>
+          <div style="display: flex; gap: 10px; padding: 8px 12px 10px; font-size: 12px; line-height: 17px; color: #3F3F46">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#52525B" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+            <span>Haiku uses less of your weekly limit. Switch in the model menu.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{ legend }}" as="g" hint-placeholder-count="4">
+      <div style="display: flex; gap: 12px">
+        <span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">{{ g.n }}</span>
+        <div style="display: flex; flex-direction: column; gap: 3px">
+          <span style="font-size: 13px; font-weight: 600">{{ g.t }}</span>
+          <span style="font-size: 12px; line-height: 17px; color: #3F3F46">{{ g.d }}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const nav = ['New chat', 'Search', 'Chats', 'Projects', 'Artifacts', 'Code'];
+    const recents = ['78%', '64%', '88%', '52%', '70%', '84%', '46%', '66%', '74%', '58%'];
+    const reply = ['100%', '96%', '88%', '92%', '60%', '0%', '98%', '94%', '90%', '72%', '0%', '86%'];
+    const legend = [
+      { n: '1', t: 'Sidebar row · the door', d: 'Names the most urgent limit. Click opens the panel.' },
+      { n: '2', t: 'Composer line · the glance', d: 'Same sentence, a 36 px bar, and the chat\u2019s next step.' },
+      { n: '3', t: 'Panel · now', d: 'Status, limit, this chat\u2019s cost per reply, one tip. One button.' },
+      { n: '4', t: 'Ring icon · any tab', d: 'The toolbar icon fills like the bar; the number appears once it turns amber.' }
+    ];
+    return { nav, recents, reply, legend };
+  }
+}
+</script>
+</body>
+</html>

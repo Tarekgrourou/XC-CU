@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU round 3 · Flows</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 920px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 32px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · FLOWS</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">First run, starting fresh, being told</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 560px; text-align: right">The three moments outside the panel. Each one says what will happen before it happens.</span>
+  </div>
+
+  <div style="display: flex; gap: 48px; align-items: flex-start">
+
+    <!-- first run -->
+    <div style="width: 340px; display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">FIRST RUN · PANEL OPENS ONCE BY ITSELF</span>
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+        <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 999px; background: #F5F5F7; border: 1px solid #DCDCE1; white-space: nowrap">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #A1A1AA"></span>
+          <span style="font-size: 13px; font-weight: 600">Welcome to XC-CU</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 12px 6px">
+          <span style="font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em">See how much of Claude you've used, and when it comes back.</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+          <sc-for list="{{ tour }}" as="t" hint-placeholder-count="3">
+            <div style="display: flex; gap: 12px">
+              <span style="width: 22px; height: 22px; flex-shrink: 0; border-radius: 999px; background: #FFFFFF; border: 1px solid #D4D4D8; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">{{ t.n }}</span>
+              <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 600">{{ t.t }}</span><span style="font-size: 12px; line-height: 17px; color: #3F3F46">{{ t.d }}</span></div>
+            </div>
+          </sc-for>
+        </div>
+        <button style="margin: 4px 4px 0; height: 40px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Got it</button>
+        <span style="padding: 6px 12px 8px; font-size: 11px; line-height: 16px; color: #52525B; text-align: center">Everything stays in this browser. Unofficial, not affiliated with Anthropic.</span>
+      </div>
+    </div>
+
+    <!-- continue dialog -->
+    <div style="width: 520px; display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">CONTINUE IN NEW CHAT · DIALOG</span>
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 30px 70px rgba(24,24,27,0.16)">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Continue in new chat</span>
+            <span style="font-size: 13px; line-height: 19px; color: #3F3F46">This chat is Heavy. A new chat that starts from this summary costs about <b style="color: #18181B">4 times less</b> per reply.</span>
+          </div>
+          <span style="width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #52525B"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #F5F5F7; font-size: 13px">
+          <span style="color: #52525B">This chat</span><b>~152K tokens</b>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <span style="color: #52525B">New chat</span><b>~4.2K tokens</b>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600">Summary to start from</span><span style="color: #52525B">you can edit it</span></div>
+          <div style="padding: 14px 16px; border-radius: 14px; border: 1px solid #D4D4D8; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 19px">
+            <sc-for list="{{ draft }}" as="d" hint-placeholder-count="4">
+              <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 600; color: #52525B">{{ d.h }}</span><span style="color: #18181B">{{ d.t }}</span></div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+          <sc-for list="{{ opts }}" as="o" hint-placeholder-count="2">
+            <label style="display: flex; align-items: center; gap: 10px"><span style="width: 16px; height: 16px; box-sizing: border-box; border-radius: 5px; background: {{ o.bg }}; border: 1.5px solid #18181B; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" aria-hidden="true" style="opacity: {{ o.on }}"><path d="M5 12l5 5 9-10"/></svg></span>{{ o.t }} <span style="color: #52525B">{{ o.c }}</span></label>
+          </sc-for>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px">
+          <button style="height: 40px; padding: 0 18px; border-radius: 999px; border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: #3F3F46">Cancel</button>
+          <button style="height: 40px; padding: 0 20px; border-radius: 999px; border: 0; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">Open new chat with summary</button>
+        </div>
+        <span style="font-size: 12px; color: #52525B; text-align: right">The summary goes into the message box. You press Send.</span>
+      </div>
+    </div>
+
+    <!-- notifications -->
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">NOTIFICATIONS · THE HEAD SENTENCE</span>
+      <sc-for list="{{ notes }}" as="n" hint-placeholder-count="4">
+        <div style="display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E4E4E7; box-shadow: 0 6px 16px rgba(24,24,27,0.08)">
+          <span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: #18181B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+          <div style="display: flex; flex-direction: column; gap: 3px">
+            <span style="font-size: 13px; font-weight: 600">{{ n.title }}</span>
+            <span style="font-size: 12px; line-height: 17px; color: #3F3F46">{{ n.body }}</span>
+          </div>
+        </div>
+      </sc-for>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B">At most one per limit per window. Clicking opens claude.ai with the panel open. The offer reminder fires once, the day before it expires.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tour = [
+      { n: '1', t: 'Under the message box', d: 'Your most urgent limit in one line. Grey means fine, amber or red means look.' },
+      { n: '2', t: 'Usage in the sidebar', d: 'Opens this panel: your limits, ways back when you run low, and this chat\u2019s cost.' },
+      { n: '3', t: 'The toolbar icon', d: 'Today and History from any tab.' }
+    ];
+    const draft = [
+      { h: 'GOAL', t: 'Redesign the XC-CU extension UI so first-time users understand it in 3 seconds.' },
+      { h: 'DECIDED', t: '"Used" on every %, one reset date, status words, ways back cheapest first.' },
+      { h: 'OPEN', t: 'Field names for resets and credits from Settings \u2192 Usage.' },
+      { h: 'FILES', t: 'canvas.json, R3Panel, R3Popup (artifact links kept).' }
+    ];
+    const opts = [
+      { t: 'Add the last 2 messages in full', c: '~1.8K', bg: '#18181B', on: '1' },
+      { t: 'Keep links to artifacts', c: '', bg: '#18181B', on: '1' }
+    ];
+    const notes = [
+      { title: 'Weekly is running fast', body: '84% used. At this pace you run out Fri ~08:00, 3 days before the reset.' },
+      { title: 'Session almost out', body: '96% used. About 1 more reply at your current chat\u2019s size. Back at 17:40.' },
+      { title: 'Session is back', body: 'Your 5-hour limit reset at 17:40. You can send again.' },
+      { title: 'Your free reset expires tomorrow', body: 'Use it in claude.ai Settings \u2192 Usage before Dec 10, 23:00, or it\u2019s gone.' }
+    ];
+    return { tour, draft, opts, notes };
+  }
+}
+</script>
+</body>
+</html>

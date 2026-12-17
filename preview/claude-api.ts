@@ -263,8 +263,14 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return conv ? openTimeline(conv) : new Response(null, { status: 400 });
   }
   if (p === `${RPC}PerformAction`) {
-    const [conv, humanId, assistantId] = uuidsIn(await bodyBytes(input, init));
-    if (conv && humanId && assistantId) void performSend(conv, humanId, assistantId, 'Harness message');
+    const bytes = await bodyBytes(input, init);
+    const [conv, humanId, assistantId] = uuidsIn(bytes);
+    // A snapshot request keeps its text, so it lands in the chat; the RPC path still answers in
+    // prose, which exercises Continue's "reply unreadable" state (REST answers with a snapshot).
+    const raw = new TextDecoder().decode(bytes);
+    const at = raw.indexOf('Please create a Conversation Memory Snapshot');
+    const text = at >= 0 ? raw.slice(at) : 'Harness message';
+    if (conv && humanId && assistantId) void performSend(conv, humanId, assistantId, text);
     return new Response(new Uint8Array(0), { status: 200, headers: { 'content-type': 'application/proto' } });
   }
   const m = /^\/api\/organizations\/[^/]+\/chat_conversations\/([^/]+)(\/completion)?$/.exec(p);
