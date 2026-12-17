@@ -9,7 +9,14 @@ XC-CU is an unofficial Chrome extension for claude.ai. See how much of your sess
 - **Continue in new chat.** Generate a summary in your browser, edit it, and place it in a new chat as an unsent draft.
 - **Limit reminders and draft recovery.** Enable Chrome notifications for usage thresholds and resets. If you reach a limit, the extension can keep a local backup of the text in your message box.
 
-## Install from source
+## Install in Chrome
+
+1. Open the [latest release](https://github.com/Tarekgrourou/XC-CU/releases/latest) and download the `XC-CU-…-chrome.zip` file under **Assets**.
+2. Extract the ZIP to a folder you want to keep.
+3. Open `chrome://extensions`, turn on **Developer mode**, and choose **Load unpacked**. Select the extracted folder containing `manifest.json`.
+4. Sign in to claude.ai and refresh any open tabs. Use the sidebar usage row to open the panel, or pin XC-CU in Chrome to open Today and History from its toolbar icon.
+
+### Build from source
 
 You’ll need Git, Node.js 18 or later with npm, and Chrome 111 or later.
 
@@ -20,9 +27,7 @@ npm ci
 npm run build
 ```
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Choose **Load unpacked** and select the `dist` folder inside `XC-CU`.
-3. Sign in to claude.ai, or refresh an existing tab. Click the usage row in the sidebar to open the panel, or pin XC-CU in Chrome and click its toolbar icon to open Today and History.
+Follow the Chrome loading steps above and select the `dist` folder inside `XC-CU`.
 
 After rebuilding, click **Reload** on the extension card and refresh claude.ai. The build runs TypeScript checks, Vitest, and a layout test in Chrome or Chromium. If the layout test can’t locate your browser, set `CHROME_BIN` to its executable path and rerun the build.
 
