@@ -2,6 +2,11 @@ import { DAY, HOUR } from './constants';
 
 const MIN = 60_000;
 
+/** "1 message", "3 messages" */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
 /** 42m · 3h 5m · 1d 17h · <1m */
 export function formatDuration(ms: number): string {
   if (ms <= 0) return 'now';
@@ -58,10 +63,6 @@ export function formatAgo(ts: number | null | undefined, now: number): string {
 export function formatHour(h: number): string {
   const d = new Date(2000, 0, 1, h);
   return d.toLocaleTimeString(undefined, { hour: 'numeric' });
-}
-
-export function formatHourRange(h: number): string {
-  return `${formatHour(h)}–${formatHour((h + 1) % 24)}`;
 }
 
 export function formatDay(ts: number, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }): string {

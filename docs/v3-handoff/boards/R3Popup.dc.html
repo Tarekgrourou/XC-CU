@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU round 3 · Popup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 920px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 32px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · POPUP</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Today and History</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 620px; text-align: right">Two tabs, each inside Chrome's 600 px popup limit (dashed). Today is where you stand and what's coming. History is where it went.</span>
+  </div>
+
+  <div style="display: flex; gap: 48px; align-items: flex-start">
+
+    <!-- Today, running fast -->
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">TODAY · RUNNING FAST</span>
+      <div style="width: 360px; height: 600px; box-sizing: border-box; outline: 1px dashed #A1A1AA; outline-offset: 6px; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 20px; padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+        <div style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 8px">
+          <span style="width: 24px; height: 24px; border-radius: 7px; background: #18181B; display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+          <div style="flex-grow: 1; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F5F5F7">
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(24,24,27,0.10); font-size: 12px; font-weight: 600; white-space: nowrap">Today</span>
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #3F3F46">History</span>
+          </div>
+          <span style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #3F3F46"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
+        </div>
+        <div style="height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 999px; background: #FEF3C7; border: 1px solid #FDE68A; white-space: nowrap">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #D97706"></span>
+          <span style="font-size: 13px; font-weight: 600; color: #92400E">Weekly is running fast</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: #F5F5F7">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 13px"><span style="font-weight: 600">Weekly <span style="color: #B45309">84%</span> <span style="font-weight: 400; color: #52525B">used</span></span><span style="font-size: 11px; color: #52525B">resets Mon 09:00</span></div>
+          <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; align-items: end; height: 58px">
+            <sc-for list="{{ week }}" as="d" hint-placeholder-count="7">
+              <div style="display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 100%">
+                <div style="width: 100%; height: {{ d.h }}; border-radius: 4px; background: {{ d.c }}; border: {{ d.b }}; box-sizing: border-box"></div>
+                <span style="font-size: 11px; color: #52525B; font-weight: {{ d.w }}">{{ d.d }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <span style="font-size: 12px; line-height: 17px; color: #3F3F46">Today's allowance is used. <b style="color: #B45309">Keep to ~4% a day</b> to last until Monday.</span>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #3F3F46; padding-top: 6px; border-top: 1px solid #E6E6E9"><span>Session <b style="color: #18181B">38%</b> · resets 17:40</span><span>Opus wk <b style="color: #18181B">62%</b></span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 0; padding: 6px 14px 4px">
+          <span style="font-size: 11px; font-weight: 600; color: #71717A; padding-bottom: 8px">COMING UP</span>
+          <sc-for list="{{ coming }}" as="c" hint-placeholder-count="5">
+            <div style="display: flex; gap: 12px; align-items: stretch">
+              <div style="width: 10px; display: flex; flex-direction: column; align-items: center">
+                <span style="width: 8px; height: 8px; margin-top: 5px; box-sizing: border-box; border-radius: 999px; background: {{ c.dot }}; border: 1.5px solid {{ c.ring }}"></span>
+                <span style="flex-grow: 1; width: 1px; background: {{ c.rail }}"></span>
+              </div>
+              <span style="width: 64px; flex-shrink: 0; font-size: 12px; line-height: 18px; color: #52525B; padding-bottom: 9px">{{ c.when }}</span>
+              <span style="font-size: 12px; line-height: 18px; color: {{ c.ink }}; font-weight: {{ c.weight }}; padding-bottom: 9px">{{ c.what }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+          <div style="padding: 10px 12px; border-radius: 14px; border: 1px solid #E6E6E9; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #52525B">Free resets</span><span style="font-size: 15px; font-weight: 600">1</span><span style="font-size: 11px; color: #52525B">expires Dec 10</span></div>
+          <div style="padding: 10px 12px; border-radius: 14px; border: 1px solid #E6E6E9; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: #52525B">Usage credits</span><span style="font-size: 15px; font-weight: 600">$42.10</span><span style="font-size: 11px; color: #52525B">Off · $12 of $50 used</span></div>
+        </div>
+        <div style="margin-top: auto; display: flex; justify-content: space-between; padding: 4px 8px 4px; font-size: 11px; color: #71717A"><span>Stored only in this browser</span><span style="color: #3F3F46; font-weight: 600">Open claude.ai</span></div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">HISTORY · 30 DAYS</span>
+      <div style="width: 360px; height: 600px; box-sizing: border-box; outline: 1px dashed #A1A1AA; outline-offset: 6px; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 20px; padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+        <div style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 8px">
+          <span style="width: 24px; height: 24px; border-radius: 7px; background: #18181B; display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+          <div style="flex-grow: 1; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F5F5F7">
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #3F3F46">Today</span>
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(24,24,27,0.10); font-size: 12px; font-weight: 600; white-space: nowrap">History</span>
+          </div>
+          <span style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #3F3F46"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center; padding: 0 8px">
+          <span style="font-size: 12px; color: #52525B; flex-grow: 1">Nov 5 – Dec 4</span>
+          <span style="display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: #F5F5F7; font-size: 11px">
+            <span style="padding: 4px 10px; color: #3F3F46">7D</span><span style="padding: 4px 10px; border-radius: 999px; background: #FFFFFF; font-weight: 600; box-shadow: 0 1px 2px rgba(24,24,27,0.10)">30D</span><span style="padding: 4px 10px; color: #3F3F46">90D</span>
+          </span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 8px">
+          <sc-for list="{{ stats }}" as="t" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 17px; font-weight: 600">{{ t.v }}</span><span style="font-size: 11px; line-height: 14px; color: #52525B">{{ t.k }}</span></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: #F5F5F7">
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600">Messages per day</span><span style="color: #52525B">busiest 11:00</span></div>
+          <div style="height: 78px; display: flex; align-items: flex-end; gap: 3px">
+            <sc-for list="{{ bars }}" as="b" hint-placeholder-count="30">
+              <div style="flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%">
+                <div style="height: {{ b.h3 }}; background: #D4D4D8; border-radius: 2px 2px 0 0"></div>
+                <div style="height: {{ b.h2 }}; background: #71717A"></div>
+                <div style="height: {{ b.h1 }}; background: #18181B"></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 12px; font-size: 11px; color: #3F3F46">
+            <sc-for list="{{ models }}" as="m" hint-placeholder-count="3">
+              <span style="display: flex; align-items: center; gap: 5px"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{ m.c }}"></span>{{ m.n }} <b>{{ m.p }}</b></span>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 0">
+          <span style="font-size: 12px; font-weight: 600">Where it went</span>
+          <span style="font-size: 11px; font-weight: 600; color: #71717A">CLAUDE REPORTS · THIS WEEK</span>
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span>Claude Code and apps</span><span><b>34%</b> of weekly</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span>Cowork</span><span style="color: #52525B">not limited</span></div>
+          <span style="font-size: 11px; font-weight: 600; color: #71717A; padding-top: 4px">SEEN IN THIS BROWSER</span>
+          <sc-for list="{{ seen }}" as="s" hint-placeholder-count="2">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 12px"><span style="width: 52px">{{ s.n }}</span><span style="flex-grow: 1; height: 4px; border-radius: 999px; background: #EDEDF0; position: relative"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.w }}; border-radius: 999px; background: #18181B"></span></span><span style="width: 92px; text-align: right">{{ s.v }}</span></div>
+          </sc-for>
+        </div>
+        <div style="margin-top: auto; padding: 4px 8px; font-size: 11px; line-height: 15px; color: #52525B">One reply ≈ 2% of a session on average. Terminal Claude Code isn't visible here.</div>
+      </div>
+    </div>
+
+    <!-- Today, out -->
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">TODAY · OUT</span>
+      <div style="width: 360px; height: 600px; box-sizing: border-box; outline: 1px dashed #A1A1AA; outline-offset: 6px; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 20px; padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+        <div style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 8px">
+          <span style="width: 24px; height: 24px; border-radius: 7px; background: #18181B; display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+          <div style="flex-grow: 1; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F5F5F7">
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(24,24,27,0.10); font-size: 12px; font-weight: 600; white-space: nowrap">Today</span>
+            <span style="flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #3F3F46">History</span>
+          </div>
+          <span style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #3F3F46"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
+        </div>
+        <div style="height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 999px; background: #FEE2E2; border: 1px solid #FECACA; white-space: nowrap">
+          <span style="width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span>
+          <span style="font-size: 13px; font-weight: 600; color: #991B1B">Session out until 17:40</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 4px">
+          <span style="font-size: 56px; line-height: 52px; font-weight: 600; letter-spacing: -0.04em; color: #B91C1C">1h 12m</span>
+          <span style="font-size: 13px; color: #3F3F46">until your session is back. Weekly 61% · Opus weekly 40%.</span>
+        </div>
+        <div style="display: flex; flex-direction: column; padding: 4px 14px; border-radius: 16px; background: #F5F5F7">
+          <span style="font-size: 11px; font-weight: 600; color: #71717A; padding: 8px 0 2px">WAYS BACK, CHEAPEST FIRST</span>
+          <sc-for list="{{ ladder }}" as="w" hint-placeholder-count="3">
+            <div style="display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: {{ w.line }}; font-size: 13px"><span><b>{{ w.n }}</b> <span style="color: #3F3F46">{{ w.t }}</span></span><span style="font-size: 12px; color: #52525B">{{ w.v }}</span></div>
+          </sc-for>
+        </div>
+        <button style="height: 40px; border: 1px solid #D4D4D8; border-radius: 999px; background: #FFFFFF; color: #18181B; font: 600 13px Inter, sans-serif">Open Settings → Usage</button>
+        <div style="display: flex; flex-direction: column; padding: 6px 14px 0">
+          <span style="font-size: 11px; font-weight: 600; color: #71717A; padding-bottom: 8px">COMING UP</span>
+          <sc-for list="{{ coming2 }}" as="c" hint-placeholder-count="3">
+            <div style="display: flex; gap: 12px; font-size: 12px; line-height: 18px; padding-bottom: 7px"><span style="width: 64px; color: #52525B">{{ c.when }}</span><span style="color: {{ c.ink }}; font-weight: {{ c.weight }}">{{ c.what }}</span></div>
+          </sc-for>
+        </div>
+        <div style="margin-top: auto; display: flex; justify-content: space-between; padding: 4px 8px 4px; font-size: 11px; color: #71717A"><span>Stored only in this browser</span><span style="color: #3F3F46; font-weight: 600">Open claude.ai</span></div>
+      </div>
+    </div>
+
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 22px; padding-top: 30px">
+      <sc-for list="{{ notes }}" as="n" hint-placeholder-count="4">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 2px solid #18181B">
+          <span style="font-size: 13px; font-weight: 600">{{ n.t }}</span>
+          <span style="font-size: 12px; line-height: 18px; color: #3F3F46">{{ n.d }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const week = [
+      { d: 'Mon', h: '62%', c: '#52525B', b: '0', w: '400' },
+      { d: 'Tue', h: '88%', c: '#52525B', b: '0', w: '400' },
+      { d: 'Wed', h: '100%', c: '#18181B', b: '0', w: '700' },
+      { d: 'Thu', h: '14%', c: 'transparent', b: '1.5px dashed #A1A1AA', w: '400' },
+      { d: 'Fri', h: '14%', c: 'transparent', b: '1.5px dashed #A1A1AA', w: '400' },
+      { d: 'Sat', h: '14%', c: 'transparent', b: '1.5px dashed #A1A1AA', w: '400' },
+      { d: 'Sun', h: '14%', c: 'transparent', b: '1.5px dashed #A1A1AA', w: '400' }
+    ];
+    const limits = [
+      { name: 'Weekly', pct: '84%', ink: '#B45309', fill: '#D97706' },
+      { name: 'Session · 5-hour', pct: '38%', ink: '#18181B', fill: '#52525B' },
+      { name: 'Opus weekly', pct: '62%', ink: '#18181B', fill: '#52525B' }
+    ];
+    const line = '#DCDCE1';
+    const coming = [
+      { when: '17:40', what: 'Session resets', ink: '#18181B', weight: '400', dot: '#FFFFFF', ring: '#71717A', rail: line },
+      { when: 'Fri ~08:00', what: 'Weekly runs out at this pace', ink: '#B45309', weight: '600', dot: '#D97706', ring: '#D97706', rail: line },
+      { when: 'Mon 09:00', what: 'Weekly and Opus weekly reset', ink: '#18181B', weight: '400', dot: '#FFFFFF', ring: '#71717A', rail: line },
+      { when: 'Dec 10', what: 'Your free reset expires', ink: '#18181B', weight: '400', dot: '#FFFFFF', ring: '#71717A', rail: line }
+    ];
+    const stats = [
+      { v: '302', k: 'messages' },
+      { v: '21', k: 'days you used Claude' },
+      { v: '2', k: 'days at 80%+' }
+    ];
+    const seed = [5, 9, 3, 0, 12, 7, 15, 6, 11, 8, 2, 0, 14, 10, 18, 4, 9, 13, 7, 0, 16, 11, 5, 9, 14, 8, 0, 12, 15, 10];
+    const bars = seed.map((v, i) => {
+      const opus = Math.round(v * (i % 4 === 0 ? 0.45 : 0.3));
+      const haiku = Math.round(v * 0.1);
+      const sonnet = v - opus - haiku;
+      const pc = x => (x / 18 * 100) + '%';
+      return { h1: pc(opus), h2: pc(sonnet), h3: pc(haiku) };
+    });
+    const models = [
+      { n: 'Opus', p: '34%', c: '#18181B' },
+      { n: 'Sonnet', p: '57%', c: '#71717A' },
+      { n: 'Haiku', p: '9%', c: '#D4D4D8' }
+    ];
+    const seen = [
+      { n: 'Chat', w: '88%', v: '212 messages' },
+      { n: 'Design', w: '12%', v: '29 messages' }
+    ];
+    const ladder = [
+      { n: '1', t: 'Wait', v: 'back at 17:40', line: '0' },
+      { n: '2', t: 'Free reset', v: 'save it · back in 1h 12m', line: '1px solid #E6E6E9' },
+      { n: '3', t: 'Usage credits', v: 'Off · $42.10 left', line: '1px solid #E6E6E9' }
+    ];
+    const coming2 = [
+      { when: '17:40', what: 'Session back', ink: '#18181B', weight: '600' },
+      { when: 'Mon 09:00', what: 'Weekly resets', ink: '#18181B', weight: '400' },
+      { when: 'Dec 10', what: 'Free reset expires', ink: '#18181B', weight: '400' }
+    ];
+    const notes = [
+      { t: 'Coming up is new', d: 'Every date that matters in one list: resets, a run-out if one is likely, and offers that expire. The run-out is the only amber line and always carries "~".' },
+      { t: 'The week, with a daily allowance', d: 'Seven columns from reset to reset: what each day took, today in ink, the days left drawn dashed at the size you can afford. One sentence says the allowance.' },
+      { t: 'A verdict on the free reset', d: 'Out for 1h 12m? “Save it.” Weekly out for days and the offer expires first? “Use it now”, and only then is the button primary.' },
+      { t: 'History is one screen', d: 'Three numbers, one chart with the model split in its legend, and where it went. No scrolling at 600 px.' }
+    ];
+    return { week, limits, coming, stats, bars, models, seen, ladder, coming2, notes };
+  }
+}
+</script>
+</body>
+</html>

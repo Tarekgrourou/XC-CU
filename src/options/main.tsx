@@ -2,37 +2,40 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles/options.css';
 import { useDocumentTheme, useStore } from '../ui/hooks';
-import { BRAND, STRINGS } from '../shared/brand';
-import { GaugeIcon } from '../ui/Icons';
-import { SettingsView } from '../ui/SettingsView';
+import { BRAND } from '../shared/brand';
+import { SETTINGS_GROUPS, SettingsView } from '../ui/SettingsView';
+import { Toast, useToast } from '../ui/Toast';
+import { XcIcon } from '../ui/XcIcon';
 
 function Options() {
-  const state = useStore();
-  const [toast, setToast] = useState<string | null>(null);
+  const state = useStore('all');
+  const [toast, setToast, hideToast] = useToast();
+  const [section, setSection] = useState(() => window.location.hash.slice(1) || SETTINGS_GROUPS[0].id);
   useDocumentTheme(state?.settings.theme);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3_000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
+  useEffect(() => {
+    const sync = () => setSection(window.location.hash.slice(1) || SETTINGS_GROUPS[0].id);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const version = chrome.runtime.getManifest?.().version;
   return (
-    <main className="mx-auto max-w-xl space-y-3 px-4 py-10">
-      <header className="mb-6 flex items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white">
-          <GaugeIcon size={20} strokeWidth={1.7} />
-        </span>
-        <div>
-          <h1 className="text-xl font-semibold text-ink">{STRINGS.settingsTitle}</h1>
-          <p className="text-xs text-ink-3">Changes apply instantly to every open claude.ai tab. {BRAND.disclaimer}.</p>
+    <main className="xc-options-page">
+      <aside className="xc-options-sidebar">
+        <div className="xc-options-brand">
+          <span><XcIcon name="pulse" /></span>
+          <h1>{BRAND.name}<span className="sr-only"> settings</span></h1>
         </div>
-      </header>
-      {state ? <SettingsView state={state} onToast={setToast} /> : null}
-      {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 flex justify-center">
-          <div className="animate-cu-in rounded-lg bg-ink px-3 py-1.5 text-xs text-surface shadow-pill">{toast}</div>
-        </div>
-      )}
+        <nav aria-label="Settings">
+          {SETTINGS_GROUPS.map(group => (
+            <a key={group.id} href={`#${group.id}`} aria-current={section === group.id ? 'location' : undefined}>{group.label}</a>
+          ))}
+        </nav>
+        <p>{BRAND.disclaimer}.{version && ` Version ${version}`}</p>
+      </aside>
+      {state && <SettingsView state={state} onToast={setToast} />}
+      <Toast toast={toast} onHide={hideToast} placement="options" />
     </main>
   );
 }

@@ -2,62 +2,65 @@ import type { FeatureId, Settings, SyncHealth, UiState } from './types';
 
 /** chrome.storage.local keys. */
 export const KEYS = {
-  events: 'cu.events',
+  /** Tracked replies before v2 step 2 (one array). The v4 migration moves them to IndexedDB and
+   * removes the key; while the migration is pending, replies are still kept here. */
+  legacyEvents: 'cu.events',
+  /** EventsInfo: bumped after every change to the tracked replies, so open views read them again */
+  eventsInfo: 'cu.eventsInfo',
+  /** MigrationMarker of the v4 migration */
+  migration: 'cu.migration',
+  /** ReplyCostSample[]: the last valid measured reply costs (shared/replyCost.ts) */
+  replyCosts: 'cu.replyCosts',
+  /** SurfaceHealth: failing surfaces per open claude.ai tab, for the popup (shared/surfaces.ts) */
+  surfaceHealth: 'cu.surfaceHealth',
   conversations: 'cu.conversations',
   limits: 'cu.limits',
   limitHistory: 'cu.limitHistory',
   settings: 'cu.settings',
   ui: 'cu.ui',
+  welcomePending: 'cu.welcomePending',
   orgId: 'cu.orgId',
   health: 'cu.health',
   notified: 'cu.notified',
-  /** Bumped by the background after every chat-index write; UIs re-query on change. */
-  indexVersion: 'cu.indexVersion',
-  /** progress of "Index all chats" (features/chat-index/backfill.ts) */
-  indexBackfill: 'cu.indexBackfill',
-  /** per-family fit summaries for the replies-left estimate (samples themselves live in IndexedDB) */
-  calibration: 'cu.calibration',
+  resetReminders: 'cu.resetReminders',
+  recapDismissed: 'cu.recapDismissed',
+  recapNotified: 'cu.recapNotified',
   /** recent replies seen and the last notification result (shared/diagnostics.ts) */
   diagnostics: 'cu.diagnostics',
 } as const;
+
+/** chrome.storage keys of features removed in v2 step 1; the v4 migration deletes them. */
+export const LEGACY_V3_KEYS = ['cu.indexVersion', 'cu.indexBackfill', 'cu.calibration'] as const;
 
 /** window.postMessage channel between the page-world interceptor and the content script. */
 export const PAGE_CHANNEL = '__claude_usage_ext__';
 
 export const DEFAULT_FEATURES: Record<FeatureId, boolean> = {
   contextMeter: true,
-  compression: true,
-  chatIndex: true,
-  autoTagging: true,
-  tokenDetector: true,
   paceIndicator: true,
-  focusMode: true,
-  replyForecast: true,
+  replyCost: true,
 };
 
 /** Current shape of stored settings; normalizeSettings migrates older ones. */
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 5;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,
-  theme: 'auto',
-  // New installs start on the Minimal display preset (shared/display.ts): badge + sidebar row.
-  pillMode: 'off',
-  nearLimitPct: 80,
-  showSidebarItem: true,
-  trackingEnabled: true,
   showBadge: true,
+  showSidebarItem: true,
+  composerLine: true,
+  showDailyAllowance: true,
+  nearLimitPct: 80,
+  theme: 'auto',
+  features: DEFAULT_FEATURES,
   notifyLimits: true,
   notifyReset: true,
-  showChatHint: true,
-  features: DEFAULT_FEATURES,
-  focusAutoHideMs: 5000,
-  focusAlwaysShow: false,
-  showCategories: false,
-  showOrganize: true,
-  composerLine: false,
-  composerLineStyle: 'text',
-  composerLineItems: { session: true, context: true, repliesLeft: false, weekly: false },
+  notifyFreeResetExpiry: true,
+  notifyMondayRecap: true,
+  continueTailMessages: 2,
+  showPanelTips: true,
+  hiddenTips: [],
+  trackingEnabled: true,
   showDebug: false,
 };
 
@@ -70,25 +73,20 @@ export const DEFAULT_HEALTH: SyncHealth = {
 export const LIMITS_FAILURES_TO_WARN = 3;
 export const STREAM_FAILURES_TO_WARN = 2;
 
-/** Limit notifications fire once per window at each of these. */
-export const NOTIFY_THRESHOLDS = [80, 95] as const;
-/** A reset is announced only if the window had reached this. */
-export const NOTIFY_RESET_FROM = 80;
+/* Notification thresholds: shared/limits-state.ts notifyThresholds (near-limit setting, 95, 100). */
 
-/** Long-chat hint below the Growing level: history re-read on every reply is already costly here. */
-export const LONG_CHAT_TOKENS = 50_000;
 /* Context windows per model live in shared/models.ts (CONTEXT_WINDOWS / DEFAULT_CONTEXT_WINDOW). */
 
 export const DEFAULT_UI: UiState = {
-  position: null,
   collapsed: true,
-  view: 'overview',
 };
-
-export const DEFAULT_POSITION = { right: 20, bottom: 20 };
 
 export const RETENTION_DAYS = 400;
 export const MAX_EVENTS = 25_000;
+/** Pruning deletes the oldest replies in transactions of this many. */
+export const PRUNE_BATCH = 500;
+/** The claude.ai panel reads this many days of replies (session + weekly windows), plus the open chat's. */
+export const PANEL_EVENT_DAYS = 8;
 export const MAX_CONVERSATIONS = 3_000;
 export const MAX_LIMIT_SAMPLES = 3_000;
 
@@ -100,7 +98,9 @@ export const WARN_AT = 80;
 export const DANGER_AT = 95;
 
 /** Toolbar badge colours, matching --cu-meter / --cu-caution / --cu-danger (light). */
-export const BADGE_COLORS = { neutral: '#3D3D3A', caution: '#A87F12', danger: '#B0243A' } as const;
+/** Toolbar badge colours: the light-theme --ink-3 / --warn / --crit from design/tokens.css (the
+ * service worker can't read CSS; keep in step with tokens.json). */
+export const BADGE_COLORS = { neutral: '#52525B', caution: '#D97706', danger: '#DC2626' } as const;
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;

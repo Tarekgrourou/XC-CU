@@ -21,16 +21,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export const STRINGS = {
   panelTitle: BRAND.name,
-  popupTitle: BRAND.name,
   settingsTitle: `${BRAND.name} settings`,
-  sidebarRow: BRAND.shortName,
+  sidebarRow: 'Usage',
   sidebarRowTitle: (status: string) => `${BRAND.shortName} — ${status}`,
   sidebarToggle: `${BRAND.shortName} in sidebar`,
-  sidebarToggleHint: "Below Claude's nav: session %, status, and the chat index. Click it to open the panel",
-  pillLabel: (sessionPct: number | null) =>
-    sessionPct === null
-      ? `Open ${BRAND.shortName}`
-      : `${BRAND.shortName}: session ${sessionPct}% used. Open panel`,
+  pillLabel: (status: string) => `${BRAND.shortName}: ${status}. Open panel`,
   testNotificationTitle: `${BRAND.name} notifications are on`,
   exportFormat: `${BRAND.fileSlug}-export`,
   exportFileName: (ext: 'json' | 'csv') => `${BRAND.fileSlug}-${today()}.${ext}`,

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU round 3 · Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1480px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 32px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · SETTINGS</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">One page, grouped by question</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 600px; text-align: right">Opened from the popup's gear. Every switch says what you'll see, not which feature runs. Changes apply right away; there is no Save.</span>
+  </div>
+
+  <div style="flex-grow: 1; display: flex; border-radius: 16px; border: 1px solid #D4D4D8; background: #FAFAFA; overflow: hidden; box-shadow: 0 24px 60px rgba(24,24,27,0.08)">
+    <div style="width: 260px; flex-shrink: 0; box-sizing: border-box; padding: 28px 18px; border-right: 1px solid #E6E6E9; display: flex; flex-direction: column; gap: 4px">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 22px">
+        <span style="width: 30px; height: 30px; border-radius: 9px; background: #18181B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+        <span style="font-size: 16px; font-weight: 600">XC-CU</span>
+      </div>
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="6">
+        <span style="height: 34px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; font-size: 13px; background: {{ n.bg }}; font-weight: {{ n.w }}; color: #18181B">{{ n.t }}</span>
+      </sc-for>
+      <span style="margin-top: auto; padding: 0 12px; font-size: 11px; line-height: 16px; color: #71717A">Unofficial. Not affiliated with Anthropic. Version 3.0.0</span>
+    </div>
+
+    <div style="flex-grow: 1; padding: 36px 48px; display: flex; gap: 40px; overflow: hidden">
+      <div style="width: 680px; display: flex; flex-direction: column; gap: 18px">
+        <sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
+          <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 18px; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px">
+            <span style="font-size: 14px; font-weight: 600">{{ g.title }}</span>
+            <sc-for list="{{ g.items }}" as="i" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 16px; padding-top: 12px; border-top: 1px solid #F0F0F2">
+                <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-size: 13px">{{ i.label }}</span>
+                  <span style="font-size: 12px; line-height: 17px; color: #52525B">{{ i.hint }}</span>
+                </div>
+                <sc-if value="{{ i.toggle }}" hint-placeholder-val="{{ true }}">
+                  <span style="width: 36px; height: 22px; flex-shrink: 0; box-sizing: border-box; padding: 2px; border-radius: 999px; background: {{ i.tBg }}; display: flex; justify-content: {{ i.tSide }}; white-space: nowrap"><span style="width: 18px; height: 18px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(24,24,27,0.2)"></span></span>
+                </sc-if>
+                <sc-if value="{{ i.seg }}" hint-placeholder-val="{{ false }}">
+                  <span style="display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: #F5F5F7; font-size: 12px">
+                    <sc-for list="{{ i.seg }}" as="s" hint-placeholder-count="3">
+                      <span style="padding: 4px 11px; border-radius: 999px; background: {{ s.bg }}; font-weight: {{ s.w }}; box-shadow: {{ s.sh }}">{{ s.t }}</span>
+                    </sc-for>
+                  </span>
+                </sc-if>
+                <sc-if value="{{ i.value }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size: 12px; font-weight: 600; color: #3F3F46">{{ i.value }}</span>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 18px">
+        <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 18px; padding: 18px 22px; display: flex; flex-direction: column; gap: 12px">
+          <span style="font-size: 14px; font-weight: 600">Your data</span>
+          <span style="font-size: 13px; line-height: 19px; color: #3F3F46">Stored only in this browser. <b style="color: #18181B">1,204 replies</b> tracked since Oct 12. Nothing is sent anywhere except claude.ai itself.</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button style="height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #D4D4D8; background: #FFFFFF; font: 600 12px Inter, sans-serif; color: #18181B">Export my data</button>
+            <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; font: 600 12px Inter, sans-serif; color: #B91C1C">Clear tracked data…</button>
+          </div>
+        </div>
+        <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 18px; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 14px; font-weight: 600">Needs attention</span>
+          <span style="font-size: 13px; line-height: 19px; color: #3F3F46">Nothing right now. If claude.ai changes and a surface can't find its place, it's listed here with what to do.</span>
+          <a href="#" style="font-size: 12px; color: #3F3F46">Show debug info</a>
+        </div>
+        <div style="padding: 0 6px; font-size: 12px; line-height: 18px; color: #52525B">Settings you change are never overwritten by updates or automatic analysis.</div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const nav = [
+      { t: 'Show my usage', bg: '#EDEDF0', w: '600' },
+      { t: 'Warn me', bg: 'transparent', w: '400' },
+      { t: 'This chat', bg: 'transparent', w: '400' },
+      { t: 'Tips', bg: 'transparent', w: '400' },
+      { t: 'Your data', bg: 'transparent', w: '400' },
+      { t: 'Needs attention', bg: 'transparent', w: '400' }
+    ];
+    const on = { toggle: true, tBg: '#18181B', tSide: 'flex-end', seg: false, value: '' };
+    const off = { toggle: true, tBg: '#D4D4D8', tSide: 'flex-start', seg: false, value: '' };
+    const seg = (opts, pick) => opts.map(t => ({ t, bg: t === pick ? '#FFFFFF' : 'transparent', w: t === pick ? '600' : '400', sh: t === pick ? '0 1px 2px rgba(24,24,27,0.12)' : 'none' }));
+    const groups = [
+      { title: 'Show my usage', items: [
+        { label: 'Under the message box', hint: 'One line: "Session 22% used · resets 17:40". Grey while on track.', ...on },
+        { label: 'In Claude\u2019s sidebar', hint: 'A Usage row that opens the panel.', ...on },
+        { label: 'On the toolbar icon', hint: 'A ring that fills with the most urgent limit; the number shows once it turns amber.', ...on },
+        { label: 'Today\u2019s allowance', hint: 'Weekly left, spread over the days to the reset, in the panel and popup.', ...on },
+        { label: 'Corner pill', hint: 'Shows by itself only when the two above have no room.', toggle: false, seg: false, value: 'Automatic' }
+      ] },
+      { title: 'Warn me', items: [
+        { label: 'Turn amber at', hint: 'Red from 95% whatever you pick.', toggle: false, value: '', seg: seg(['70%', '80%', '90%'], '80%') },
+        { label: 'Notifications', hint: 'At your warning level, at 95%, and when a limit is out.', ...on },
+        { label: 'When a limit comes back', hint: 'Only after you ran low.', ...on },
+        { label: 'Before a free reset expires', hint: 'Once, the day before.', ...on },
+        { label: 'Monday recap', hint: 'A short summary of last week, as a notification and at the top of History.', ...on }
+      ] },
+      { title: 'This chat', items: [
+        { label: 'Chat size and cost per reply', hint: 'Fresh, Growing, Heavy or Near limit, with ~tokens.', ...on },
+        { label: 'Continue in new chat adds', hint: 'Full messages from the end of the chat, after the summary.', toggle: false, value: '', seg: seg(['0', '2', '4'], '2') }
+      ] },
+      { title: 'Tips', items: [
+        { label: 'Show a tip in the panel', hint: 'One at a time, new each day. 3 hidden \u00b7 show them again.', ...on }
+      ] }
+    ];
+    return { nav, groups };
+  }
+}
+</script>
+</body>
+</html>

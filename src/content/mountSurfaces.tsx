@@ -4,10 +4,10 @@
  * reported by name). The toolbar badge lives in the background and is only listed here. */
 
 import { createRoot } from 'react-dom/client';
-import css from '../styles/content.css?inline';
+import { applyStyles } from './shadowStyles';
 import { largestGap } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
-import { composerRowOccupied, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type MainNav } from './claudeDom';
+import { composerRowOccupied, OWN_HOST_ATTR, findComposerFooterAnchor, findSidebarAnchor, placeSidebarHost, removeSidebarHost, type ComposerFooter, type SidebarAnchorFound } from './claudeDom';
 import { ComposerLine } from './ComposerLine';
 import { extensionAlive } from '../shared/messaging';
 import { SidebarRows } from './SidebarRows';
@@ -18,22 +18,11 @@ import { Widget } from './Widget';
 const WIDGET_HOST_ID = 'claude-usage-ext-root';
 const COMPOSER_MARK = 'data-cu-composer';
 
-function applyStyles(shadow: ShadowRoot) {
-  try {
-    // Constructable sheets aren't subject to the page's style-src CSP.
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = css;
-    shadow.appendChild(style);
-  }
-}
-
 /** A shadow host with a React root rendering `render(host)`; created once per surface. */
 function shadowHost(render: (host: HTMLElement) => JSX.Element): HTMLElement {
   const el = document.createElement('div');
+  // Marks every host of ours (panel, row, composer line), so a click in one doesn't fold the panel.
+  el.setAttribute(OWN_HOST_ATTR, '');
   const shadow = el.attachShadow({ mode: 'open' });
   applyStyles(shadow);
   const mount = document.createElement('div');
@@ -96,6 +85,8 @@ function layoutComposerHost() {
     width: `${width}px`,
   });
   if (host.getAttribute('data-width') !== String(width)) host.setAttribute('data-width', String(width));
+  const rowWidth = String(Math.round(r.width));
+  if (host.getAttribute('data-row-width') !== rowWidth) host.setAttribute('data-row-width', rowWidth);
 }
 
 function mountComposerLine({ row }: ComposerFooter) {
@@ -134,11 +125,11 @@ export function startSurfaces(settings: Settings): (next: Settings) => void {
     });
   }
 
-  surfaces.register<MainNav>({
+  surfaces.register<SidebarAnchorFound>({
     id: 'sidebarRow',
     enabled: (s) => s.showSidebarItem,
     find: findSidebarAnchor,
-    mount: (nav) => placeSidebarHost(getSidebarHost(), nav, () => surfaces.check('sidebarRow')),
+    mount: (found) => placeSidebarHost(getSidebarHost(), found, () => surfaces.check('sidebarRow')),
     unmount: removeSidebarHost,
   });
 

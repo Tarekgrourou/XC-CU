@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { resolveTheme } from '../shared/theme';
 import type { ThemePref } from '../shared/types';
 import { detectClaudeDark, watchClaudeTheme } from './claudeDom';
 
@@ -6,5 +7,5 @@ import { detectClaudeDark, watchClaudeTheme } from './claudeDom';
 export function useClaudeDark(pref: ThemePref | undefined): boolean {
   const [pageDark, setPageDark] = useState(detectClaudeDark);
   useEffect(() => watchClaudeTheme(setPageDark), []);
-  return pref === 'dark' ? true : pref === 'light' ? false : pageDark;
+  return resolveTheme(pref, pageDark) === 'dark';
 }

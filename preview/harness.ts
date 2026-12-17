@@ -1,3 +1,5 @@
+import { parseUsageApi, parseUsageExtras } from '../src/shared/limits';
+import defaultToolbarIcon from '../public/icons/icon32.png?url';
 /* Runs the real background + content script against a mock Claude page. */
 import './mock-chrome';
 import './seed-run';
@@ -5,11 +7,7 @@ import { sendFromComposer, switchModel, toggleTransport } from './claude-api';
 import '../src/injected/interceptor';
 import '../src/background/index';
 import '../src/content/index';
-import { syncChatList } from '../src/features/chat-index/sync';
-import { PAGE_CHANNEL } from '../src/shared/constants';
-
-// Index sync waits for a visible tab; this lets tests (and the Sync button) run it on demand.
-(window as unknown as { __cuSync: typeof syncChatList }).__cuSync = syncChatList;
+import { KEYS, PAGE_CHANNEL } from '../src/shared/constants';
 import { LONG_CHAT_ID, seedData } from './seed';
 
 const send = (msg: unknown) => (window as any).chrome.runtime.sendMessage(msg);
@@ -19,6 +17,10 @@ const $ = (id: string) => document.getElementById(id)!;
 
 $('theme').addEventListener('click', () => {
   html.dataset.mode = html.dataset.mode === 'dark' ? 'light' : 'dark';
+});
+
+$('welcome-fixture').addEventListener('click', () => {
+  void chrome.storage.local.set({ [KEYS.welcomePending]: true });
 });
 
 $('simulate').addEventListener('click', () => {
@@ -106,30 +108,41 @@ $('chin-toggle').addEventListener('click', () => {
   $('chin-toggle').textContent = broken ? 'Fix chin' : 'Break chin';
 });
 
-// Like React re-rendering the main group: it's replaced wholesale; our row (outside it) must stay put, once.
+const navList = () => $('frame-peek-popover');
+const navItems = () => [...navList().children].filter((el) => el.hasAttribute('data-nav-item')) as HTMLElement[];
+
+// Like React re-rendering the nav list: every child is replaced and anything it doesn't know (our row) is dropped;
+// the registry must put our row back after the anchor, once.
 $('rerender').addEventListener('click', () => {
-  const group = $('grp-main');
-  group.replaceWith(group.cloneNode(true));
+  const nav = navList();
+  nav.replaceChildren(...[...nav.children].filter((el) => !el.hasAttribute('data-cu-sidebar')).map((el) => el.cloneNode(true)));
 });
 
-// "More" renders after the rest (the race that used to move our row between Design and More).
+// The lists paint after the top items (data-first-paint): our row must stay under the last top item either way.
 $('more-late').addEventListener('click', () => {
-  const more = $('more');
-  const spacer = more.nextElementSibling;
-  more.remove();
-  setTimeout(() => $('grp-main').insertBefore(more, spacer), 600);
+  const recents = $('recents');
+  const rows = [...recents.children];
+  recents.setAttribute('data-first-paint', 'pending');
+  rows.forEach((r) => r.remove());
+  setTimeout(() => {
+    recents.append(...rows);
+    recents.setAttribute('data-first-paint', 'released');
+  }, 600);
 });
 
-// "Edit sidebar…": reorder and hide native items; our row must still follow the last one.
+// "Edit sidebar…": reorder and hide top-level items; our row must still follow the last one.
 let edits = 0;
 $('edit-sidebar').addEventListener('click', () => {
-  const group = $('grp-main');
-  const items = [...group.children].filter((el) => !el.classList.contains('spacer'));
+  const items = navItems();
   edits += 1;
-  if (edits % 3 === 1) group.insertBefore(items[items.length - 1], items[0]); // move the last item to the top
-  else if (edits % 3 === 2) (items[0] as HTMLElement).style.display = 'none'; // hide one
-  else items.forEach((el) => ((el as HTMLElement).style.display = '')); // show all again
+  if (edits % 3 === 1) navList().insertBefore(items[items.length - 1], items[0]); // move the last item to the top
+  else if (edits % 3 === 2) items[items.length - 1].remove(); // remove the (new) last one
+  else location.reload(); // back to the original order
 });
+
+// The nav itself narrowed to an icon rail (the row must become the icon), and a squashed anchor row (the row must be rejected).
+$('rail').addEventListener('click', () => $('sidebar').classList.toggle('rail'));
+$('squash').addEventListener('click', () => document.querySelector('.sb-panel')!.classList.toggle('squash'));
 
 $('side-panel').addEventListener('click', () => $('sidepanel').classList.toggle('hidden'));
 
@@ -137,9 +150,57 @@ $('popup-toggle').addEventListener('click', () => {
   $('popup-frame').classList.toggle('hidden');
 });
 
+document.addEventListener('mock-icon', event => {
+  const icon = (event as CustomEvent).detail;
+  const canvas = $('ring') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 32, 32);
+  if (icon.imageData) ctx.putImageData(icon.imageData[32], 0, 0);
+  canvas.style.background = icon.path ? `url(${defaultToolbarIcon}) center / contain` : '';
+});
+document.addEventListener('mock-title', event => {
+  $('toolbar-preview').title = (event as CustomEvent<string>).detail;
+});
+
 document.addEventListener('mock-badge-color', (e) => {
   $('badge').style.background = (e as CustomEvent<string>).detail;
 });
 document.addEventListener('mock-badge', (e) => {
-  $('badge').textContent = (e as CustomEvent<string>).detail || '—';
+  const text = (e as CustomEvent<string>).detail;
+  $('badge').textContent = text;
+  $('badge').hidden = !text;
+});
+
+// The fixture selects a cents-based adapter explicitly. Production usage never reads it.
+const creditFixture = document.getElementById('credit-fixture');
+let creditMode = 0;
+creditFixture?.addEventListener('click', async () => {
+  creditMode = (creditMode + 1) % 4;
+  const now = Date.now();
+  const hour = 3_600_000;
+  const spending = creditMode === 3;
+  const out = creditMode !== 1;
+  const extras = creditMode === 0 ? {} : {
+    free_reset: { count: 1, expires_at: now + 2 * hour },
+    usage_credits: {
+      currency: 'USD', enabled: spending, spending,
+      spending_since: now - 3.5 * hour, spent_since_cents: 340,
+      balance_cents: spending ? 3870 : 4210, month_spent_cents: spending ? 1540 : 1200, month_cap_cents: 5000,
+      free_credit: { amount_cents: 2000, expires_at: now + 7 * 24 * hour },
+    },
+  };
+  const snapshot = parseUsageApi({
+    five_hour: { utilization: out ? 100 : 38, resets_at: now + 72 * 60_000 },
+    seven_day: { utilization: out ? 61 : 84, resets_at: now + 4 * 24 * hour },
+    ...extras,
+  }, now, parseUsageExtras);
+  if (snapshot) await (window as any).chrome.runtime.sendMessage({ type: 'cu/limits', snapshot });
+  creditFixture.textContent = `Credits: ${['missing', 'off', 'out', 'spending'][creditMode]}`;
+});
+
+document.getElementById('recap-fixture')?.addEventListener('click', () => {
+  const frame = $('popup-frame') as HTMLIFrameElement;
+  const recap = !frame.src.includes('recap=1');
+  frame.src = recap ? '/popup.html?recap=1#history' : '/popup.html';
+  frame.classList.remove('hidden');
 });

@@ -1,0 +1,187 @@
+/* XC-CU theme tokens. Light defaults; dark uses R3Dark. */
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --page: #F1F1F3;
+  --surface: #FFFFFF;
+  --button-surface: var(--surface);
+  --surface-sunken: #F5F5F7;
+  --options-surface: #FAFAFA;
+  --line: #E6E6E9;
+  --line-soft: #ECECEF;
+  --line-head: #DCDCE1;
+  --line-control: #D4D4D8;
+  --control-selected: var(--surface);
+  --control-thumb: var(--on-primary);
+  --track: #EDEDF0;
+  --ink: #18181B;
+  --ink-2: #3F3F46;
+  --ink-3: #52525B;
+  --ink-meta: #71717A;
+  --neutral: #A1A1AA;
+  --fill-other: #52525B;
+  --primary: #18181B;
+  --on-primary: #FFFFFF;
+  --warn: #D97706;
+  --warn-ink: #B45309;
+  --warn-tint: #FEF3C7;
+  --warn-line: #FDE68A;
+  --warn-on-tint: #92400E;
+  --crit: #DC2626;
+  --crit-ink: #B91C1C;
+  --crit-tint: #FEE2E2;
+  --crit-line: #FECACA;
+  --crit-on-tint: #991B1B;
+  --data-1: #18181B;
+  --data-2: #A1A1AA;
+  --cu-data-3: #D4D4D8;
+  --scrim: rgba(24,24,27,0.28);
+  --shadow-panel: 0 18px 44px rgba(24,24,27,0.09);
+  --shadow-pill: 0 6px 16px rgba(24,24,27,0.08);
+  --shadow-lockout: 0 10px 26px rgba(24,24,27,0.10);
+  --shadow-dialog: 0 30px 70px rgba(24,24,27,0.30);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #1E1E21;
+  --surface: #18181B;
+  --button-surface: transparent;
+  --surface-sunken: #222226;
+  --options-surface: var(--surface-sunken);
+  --line: #2E2E33;
+  --line-soft: #33333A;
+  --line-head: #3A3A41;
+  --line-control: #3F3F46;
+  --control-selected: var(--line-control);
+  --control-thumb: var(--ink);
+  --track: #2A2A2E;
+  --ink: #F4F4F5;
+  --ink-2: #D4D4D8;
+  --ink-3: #A1A1AA;
+  --ink-meta: #8E8E96;
+  --neutral: #8E8E96;
+  --fill-other: #A1A1AA;
+  --primary: #F4F4F5;
+  --on-primary: #18181B;
+  --warn: #F59E0B;
+  --warn-ink: #FBBF24;
+  --warn-tint: rgba(245,158,11,0.14);
+  --warn-line: rgba(245,158,11,0.30);
+  --warn-on-tint: #FCD34D;
+  --crit: #EF4444;
+  --crit-ink: #F87171;
+  --crit-tint: rgba(239,68,68,0.14);
+  --crit-line: rgba(239,68,68,0.32);
+  --crit-on-tint: #FCA5A5;
+  --data-1: #F4F4F5;
+  --data-2: #71717A;
+  --cu-data-3: #3F3F46;
+  --scrim: rgba(0,0,0,0.55);
+  --shadow-panel: 0 18px 44px rgba(0,0,0,0.40);
+  --shadow-pill: 0 6px 16px rgba(0,0,0,0.30);
+  --shadow-lockout: var(--shadow-pill);
+  --shadow-dialog: 0 30px 70px rgba(0,0,0,0.55);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="auto"] {
+    color-scheme: dark;
+    --page: #1E1E21;
+    --surface: #18181B;
+    --button-surface: transparent;
+    --surface-sunken: #222226;
+    --options-surface: var(--surface-sunken);
+    --line: #2E2E33;
+    --line-soft: #33333A;
+    --line-head: #3A3A41;
+    --line-control: #3F3F46;
+    --control-selected: var(--line-control);
+    --control-thumb: var(--ink);
+    --track: #2A2A2E;
+    --ink: #F4F4F5;
+    --ink-2: #D4D4D8;
+    --ink-3: #A1A1AA;
+    --ink-meta: #8E8E96;
+    --neutral: #8E8E96;
+    --fill-other: #A1A1AA;
+    --primary: #F4F4F5;
+    --on-primary: #18181B;
+    --warn: #F59E0B;
+    --warn-ink: #FBBF24;
+    --warn-tint: rgba(245,158,11,0.14);
+    --warn-line: rgba(245,158,11,0.30);
+    --warn-on-tint: #FCD34D;
+    --crit: #EF4444;
+    --crit-ink: #F87171;
+    --crit-tint: rgba(239,68,68,0.14);
+    --crit-line: rgba(239,68,68,0.32);
+    --crit-on-tint: #FCA5A5;
+    --data-1: #F4F4F5;
+    --data-2: #71717A;
+    --cu-data-3: #3F3F46;
+    --scrim: rgba(0,0,0,0.55);
+    --shadow-panel: 0 18px 44px rgba(0,0,0,0.40);
+    --shadow-pill: 0 6px 16px rgba(0,0,0,0.30);
+    --shadow-lockout: var(--shadow-pill);
+    --shadow-dialog: 0 30px 70px rgba(0,0,0,0.55);
+  }
+}
+/* XC-CU build: `:host` added so these reach inside the content script's shadow roots (HANDOFF §11). */
+:root, :host {
+  --space-1: 4px;
+  --space-1\.5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-3\.5: 14px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius-pill: 999px;
+  --radius-panel: 26px;
+  --radius-popup: 24px;
+  --radius-section: 18px;
+  --radius-small: 12px;
+  --radius-tile: 14px;
+  --radius-card: 16px;
+  --space-2\.5: 10px;
+  --space-half: 2px;
+  --width-popup: 360px;
+  --width-continue: 520px;
+  --height-continue-summary: 220px;
+  --height-popup: 600px;
+  --height-week-strip: 58px;
+  --height-history-chart: 78px;
+  --height-history-chart-with-recap: 52px;
+  --height-chip: 22px;
+  --height-composer-chip: 24px;
+  --height-action-chip: 28px;
+  --height-pill: 34px;
+  --height-badge: 18px;
+  --height-button: 40px;
+  --height-button-small: 36px;
+  --text-meta: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-group-title: 14px;
+  --text-figure: 15px;
+  --text-stat: 17px;
+  --text-countdown: 20px;
+  --text-hero: 56px;
+  --leading-hero: 52px;
+  --width-options: 1480px;
+  --width-options-sidebar: 260px;
+  --size-options-switch-knob: 18px;
+  --size-options-brand: 30px;
+  --height-options-nav: 34px;
+  --width-panel: 340px;
+  --width-glance-meter: 36px;
+  --height-head: 44px;
+  --height-bar: 8px;
+  --height-bar-row: 4px;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.t-hero, .t-hero-compact { font-family: var(--font-sans); font-size: var(--text-hero); line-height: var(--leading-hero); font-weight: 600; letter-spacing: -0.04em; }
+.t-figure { font-family: var(--font-sans); font-size: var(--text-figure); line-height: 20px; font-weight: 600; }
+.t-title { font-family: var(--font-sans); font-size: var(--text-stat); line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.t-body { font-family: var(--font-sans); font-size: var(--text-body); line-height: 19px; font-weight: 400; }
+.t-body-strong { font-family: var(--font-sans); font-size: var(--text-body); line-height: 19px; font-weight: 600; }
+.t-label { font-family: var(--font-sans); font-size: var(--text-label); line-height: 17px; font-weight: 400; }
+.t-meta { font-family: var(--font-sans); font-size: var(--text-meta); line-height: 15px; font-weight: 400; }

@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import { usageLevel, nearLimit } from '../shared/display';
-import { familyColor, familyLabel } from '../shared/models';
-import type { ModelFamily } from '../shared/types';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -22,11 +20,9 @@ export function pctTextTone(pct: number): string {
   return level === 'danger' ? 'text-danger' : level === 'warn' ? 'text-caution' : 'text-ink';
 }
 
-/** One primary action per view: clay fill. Everything else is `buttonSecondary`. */
-export const buttonPrimary =
-  'flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90';
-export const buttonSecondary =
-  'flex items-center justify-center gap-1.5 rounded-lg border border-line/15 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-line/5';
+/** Shared actions use the design system's size, contrast, and focus treatment. */
+export const buttonPrimary = 'xc-btn is-primary';
+export const buttonSecondary = 'xc-btn';
 
 export function Meter({ value, className, tone }: { value: number | null; className?: string; tone?: string }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
@@ -86,30 +82,9 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
   );
 }
 
-export function Divider({ className }: { className?: string }) {
-  return <div className={cx('h-px w-full bg-line/10', className)} />;
-}
-
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <section className={cx('rounded-xl border border-line/10 bg-surface p-4', className)}>{children}</section>
-  );
-}
-
-export function Swatch({ family, className }: { family: ModelFamily; className?: string }) {
-  return <span className={cx('inline-block h-2 w-2 shrink-0 rounded-full', className)} style={{ background: familyColor(family) }} />;
-}
-
-export function Legend({ families }: { families: ModelFamily[] }) {
-  return (
-    <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {families.map((f) => (
-        <li key={f} className="flex items-center gap-1.5 text-2xs text-ink-2">
-          <Swatch family={f} />
-          {familyLabel(f)}
-        </li>
-      ))}
-    </ul>
   );
 }
 

@@ -39,10 +39,10 @@ export interface SurfaceMeta {
 
 export const SURFACES: SurfaceMeta[] = [
   { id: 'badge', label: 'Toolbar badge', enabled: (s) => s.showBadge, fallback: 'Chrome always has the toolbar icon' },
-  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the floating pill takes over' },
-  { id: 'pill', label: 'Floating pill', enabled: () => true, fallback: 'Always on the page body; hidden while the sidebar row shows' },
+  { id: 'sidebarRow', label: 'Sidebar row', enabled: (s) => s.showSidebarItem, fallback: 'Nothing; the corner pill takes over when the composer line is not showing either' },
+  { id: 'pill', label: 'Corner pill', enabled: () => true, fallback: 'On the page body; only when neither the sidebar row nor the composer line shows' },
   { id: 'panel', label: 'Panel', enabled: () => true, fallback: 'Always on the page body' },
-  { id: 'composerLine', label: 'Composer line', enabled: (s) => s.composerLine, fallback: 'Nothing' },
+  { id: 'composerLine', label: 'Composer line', enabled: (s) => s.composerLine, fallback: 'Nothing; the corner pill takes over when the sidebar row is not showing either' },
 ];
 
 export const surfaceLabel = (id: SurfaceId) => SURFACES.find((s) => s.id === id)?.label ?? id;
@@ -61,51 +61,73 @@ export const SURFACE_FAIL_AFTER_MS = 5_000;
 
 /** The "Needs attention" notice for failing surfaces, or null. */
 export function surfaceIssue(statuses: SurfaceStatus[]): HealthIssue | null {
-  const failing = statuses.filter((s) => s.failing);
+  return surfaceIssueFor(statuses.filter((s) => s.failing).map((s) => s.id));
+}
+
+/** The same notice from failing surface ids (the popup reads them from cu.surfaceHealth). */
+export function surfaceIssueFor(ids: SurfaceId[]): HealthIssue | null {
+  const failing = SURFACES.filter((s) => ids.includes(s.id));
   if (!failing.length) return null;
-  const names = failing.map((s) => surfaceLabel(s.id));
+  const names = failing.map((s) => s.label);
   return {
     level: 'warn',
     title: `${names.join(', ')} unavailable: Claude's page layout changed`,
     detail: "It stays hidden rather than appearing in the wrong place. Everything else keeps working; an update to this extension will bring it back.",
+    action: 'reload',
   };
+}
+
+/** Failing surfaces per claude.ai tab (cu.surfaceHealth; written by the background, per tab id). */
+export type SurfaceHealth = Record<string, { failing: SurfaceId[]; at: number }>;
+
+/** A tab reported its failing surfaces: an empty list removes the tab. */
+export function nextSurfaceHealth(prev: SurfaceHealth, tabId: number, failing: SurfaceId[], now: number): SurfaceHealth {
+  const next = { ...prev };
+  const known = SURFACES.map((s) => s.id).filter((id) => failing.includes(id));
+  if (known.length) next[String(tabId)] = { failing: known, at: now };
+  else delete next[String(tabId)];
+  return next;
+}
+
+/** A tab closed or left claude.ai. */
+export function dropSurfaceTab(prev: SurfaceHealth, tabId: number): SurfaceHealth {
+  if (!(String(tabId) in prev)) return prev;
+  const next = { ...prev };
+  delete next[String(tabId)];
+  return next;
+}
+
+/** Surfaces failing in a claude.ai tab that is still open (`openTabIds`: tabs on claude.ai now). */
+export function failingSurfaces(health: SurfaceHealth, openTabIds: number[]): SurfaceId[] {
+  const open = new Set(openTabIds.map(String));
+  const all = new Set(Object.entries(health).flatMap(([tab, t]) => (open.has(tab) ? t.failing : [])));
+  return SURFACES.map((s) => s.id).filter((id) => all.has(id));
 }
 
 // ---- composer line: what fits --------------------------------------------------------
 
-export type ComposerItemId = 'session' | 'context' | 'repliesLeft' | 'weekly';
-export const COMPOSER_ITEMS: ComposerItemId[] = ['session', 'context', 'repliesLeft', 'weekly'];
+/** The board widths describe the whole composer row. Its actual free gap can be much smaller. */
+export const COMPOSER_MIN_PX = 220;
+export const LINE_FORMS = ['full', 'link', 'untimed', 'compact', 'label'] as const;
+export type LineForm = (typeof LINE_FORMS)[number];
+export type LineWidths = Readonly<Record<LineForm, number>>;
 
-export interface MeasuredItem {
-  id: ComposerItemId;
-  /** full text, and its rendered width in px */
-  width: number;
-  /** shorter forms of the session item, used when nothing else fits: "Session 6%", then "6%" */
-  shortWidth?: number;
-  tinyWidth?: number;
+export function fitComposerLine(widths: LineWidths, available: number, rowWidth: number, hasChatLink = true): LineForm | 'none' {
+  if (rowWidth < COMPOSER_MIN_PX) return 'none';
+  if ((!hasChatLink || rowWidth > 460) && widths.full <= available) return 'full';
+  if (rowWidth > 340 && widths.link <= available) return 'link';
+  if ((!hasChatLink || rowWidth > 260) && widths.untimed <= available) return 'untimed';
+  if (widths.compact <= available) return 'compact';
+  return widths.label <= available ? 'label' : 'none';
 }
 
-export type ComposerFit =
-  | { kind: 'items'; ids: ComposerItemId[] }
-  /** only the session %: "Session 6%", or just "6%" when `tiny` */
-  | { kind: 'session-only'; tiny: boolean }
-  | { kind: 'none' };
-
-/**
- * Degrades in steps: all items → drop items from the end → only the session % ("Session 6%",
- * then "6%") → nothing.
- * `separator` is the width between items, `extra` any fixed width (e.g. the bar).
- */
-export function fitComposerLine(items: MeasuredItem[], available: number, separator: number, extra = 0): ComposerFit {
-  for (let n = items.length; n > 0; n--) {
-    const shown = items.slice(0, n);
-    const width = shown.reduce((sum, i) => sum + i.width, 0) + separator * (n - 1) + extra;
-    if (width <= available) return { kind: 'items', ids: shown.map((i) => i.id) };
-  }
-  const session = items.find((i) => i.id === 'session');
-  if (session?.shortWidth !== undefined && session.shortWidth + extra <= available) return { kind: 'session-only', tiny: false };
-  if (session?.tinyWidth !== undefined && session.tinyWidth + extra <= available) return { kind: 'session-only', tiny: true };
-  return { kind: 'none' };
+export function composerLineCopy(line: { label: string; time: string; chat: string | null; continueLink?: boolean }, form: LineForm) {
+  const short = form === 'compact' || form === 'label';
+  const used = !short && line.label.endsWith('%') ? ' used' : '';
+  const timed = form === 'full' || form === 'link';
+  const when = timed && line.time ? ` · ${line.time}` : '';
+  const link = (line.chat || line.continueLink) && form !== 'label' ? (short ? 'Continue' : 'Continue in new chat') : null;
+  return { chip: line.label + used + when, chat: form === 'full' ? line.chat : null, link };
 }
 
 // ---- composer line: where it goes ----------------------------------------------------

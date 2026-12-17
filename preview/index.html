@@ -11,28 +11,32 @@
       [data-mode='dark'] { --bg: #262624; --side: #1f1e1d; --ink: #faf9f5; --ink2: #c2c0b6; --ink3: #9c9a92; --line: rgba(222,220,209,.14); --card: #30302e; }
       * { box-sizing: border-box; }
       body { margin: 0; font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); height: 100vh; display: flex; }
-      /* Mirrors claude.ai's current sidebar: aside[aria-label=Sidebar] > [data-testid=sidebar] panel; collapsing
-         shrinks the aside to a 32px rail and hides the 256px panel (opacity 0), which shows again as an overlay on hover. */
+      /* Mirrors claude.ai's sidebar (Dec 2026, trimmed): nav[aria-label=Navigation][data-nav-list] holding New, Search,
+         the top-level [data-nav-item] rows (icon outside the label link, absolute hover controls), then the lists
+         (div[data-lists] > section[data-section] …, recents painted late). Collapsing shrinks the aside to a 32px rail and
+         hides the panel (opacity 0), which shows again as an overlay ("peek") on hover; "Rail 64px" narrows the nav itself. */
       aside#sidebar { width: 256px; flex-shrink: 0; position: relative; background: var(--side); border-right: 1px solid var(--line); }
       aside#sidebar .sb-panel { position: absolute; inset: 0 auto 0 0; width: 256px; padding: 12px 8px; display: flex; flex-direction: column; background: var(--side); transition: opacity .15s; overflow: hidden; }
       aside#sidebar.collapsed { width: 32px; }
       aside#sidebar.collapsed .sb-panel { opacity: 0; pointer-events: none; }
       aside#sidebar.collapsed:hover .sb-panel { opacity: 1; pointer-events: auto; box-shadow: 4px 0 24px rgba(0,0,0,.12); z-index: 5; }
+      aside#sidebar.rail { width: 64px; }
+      aside#sidebar.rail .sb-panel { width: 64px; }
+      aside#sidebar.rail .row span:not([data-cds]), aside#sidebar.rail .sec-title, aside#sidebar.rail .brand { display: none; }
       .sb-panel .brand { font: 600 18px Georgia, serif; padding: 6px 10px 14px; }
-      .sb-panel .grp > a, .sb-panel .grp > button, .sb-panel .grp > div > a, .sb-panel .item-group > a, .sb-panel .section a { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ink2); text-decoration: none; width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
-      .sb-panel .grp > * + * { margin-top: 2px; }
-      .sb-panel .grp > a:hover, .sb-panel .grp > button:hover, .sb-panel .section a:hover { background: rgba(127,127,127,.1); color: var(--ink); }
+      .sb-panel nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1; }
+      .sb-panel .row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ink2); text-decoration: none; width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; position: relative; flex-shrink: 0; }
+      .sb-panel .row:hover { background: rgba(127,127,127,.1); color: var(--ink); }
+      .sb-panel .row a { color: inherit; text-decoration: none; min-width: 0; }
+      .sb-panel [data-nav-item] > a { flex: 1; }
+      .sb-panel [data-cds='Icon'] { display: flex; }
       .sb-panel svg { width: 18px; height: 18px; flex-shrink: 0; }
       .sb-panel span { white-space: nowrap; overflow: hidden; }
-      .sb-panel .grp.main { margin-top: 2px; }
-      .sb-panel .spacer { height: 6px; margin-top: 0 !important; }
-      .sb-panel .item-group { position: relative; border-radius: 8px; }
-      .sb-panel .item-group:hover { background: rgba(127,127,127,.1); }
-      .sb-panel .item-plus { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ink2); font-size: 16px; line-height: 1; cursor: pointer; display: none; }
-      .sb-panel .item-group:hover .item-plus { display: block; }
-      .sb-panel .section { margin-top: 14px; }
-      .sb-panel .section h3 { margin: 0; }
-      .sb-panel .section h3 button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--ink3); padding: 0 10px 6px; cursor: pointer; }
+      .sb-panel .row i { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: none; font-style: normal; }
+      .sb-panel .row:hover i { display: block; }
+      .sb-panel .row i button { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--ink2); font-size: 15px; line-height: 1; cursor: pointer; }
+      .sb-panel .sec-title { font-size: 12px; color: var(--ink3); padding: 14px 10px 6px; }
+      .sb-panel.squash [data-nav-item='customize'] { height: 14px; overflow: hidden; }
       #sidepanel { position: fixed; top: 0; right: 0; width: 520px; height: 100vh; background: var(--card); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.08); display: flex; align-items: center; justify-content: center; color: var(--ink3); z-index: 3; }
       #sidepanel.hidden { display: none; }
       main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
@@ -56,32 +60,40 @@
       .composer { margin: 0; width: min(680px, 90%); min-height: 110px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; color: var(--ink3); box-shadow: 0 2px 12px rgba(0,0,0,.04); }
       .tools { position: fixed; top: 12px; right: 12px; display: flex; gap: 6px; align-items: center; font-size: 12px; }
       .tools button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
-      .tools .badge { padding: 4px 8px; border-radius: 6px; background: #c96442; color: #fff; }
-      #popup-frame { position: fixed; top: 52px; right: 12px; width: 400px; height: 580px; border: 0; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
+      .tools #toolbar-preview { position: relative; display: inline-flex; margin-right: 8px; }
+      .tools #ring { width: 28px; height: 28px; }
+      .tools .badge { position: absolute; bottom: -3px; right: -8px; border-radius: 999px; padding: 1px 4px; color: white; font-size: 11px; }
+      #popup-frame { position: fixed; top: 52px; right: 12px; width: 360px; height: 600px; border: 0; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
       .hidden { display: none; }
     </style>
   </head>
   <body>
-    <aside id="sidebar" aria-label="Sidebar">
+    <aside id="sidebar">
       <div class="sb-panel" data-testid="sidebar">
         <div class="brand">Claude</div>
-        <div class="grp" id="grp-top">
-          <a href="/new"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z"/></svg><span>New</span></a>
-          <button type="button"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M9 3a6 6 0 1 0 3.7 10.7l3.3 3.3 1.4-1.4-3.3-3.3A6 6 0 0 0 9 3Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg><span>Search</span></button>
-        </div>
-        <!-- The main navigation group: items are reorderable/hideable ("Edit sidebar…"), "More" can render late. -->
-        <div class="grp main" id="grp-main">
-          <div><a href="/cowork/projects"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></svg><span>Projects</span></a></div>
-          <div class="item-group"><a href="/artifacts"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 4h5v5H4V4Zm7 0h5v5h-5V4ZM4 11h5v5H4v-5Zm7 0h5v5h-5v-5Z"/></svg><span>Artifacts</span></a><button type="button" class="item-plus" aria-label="New artifact">+</button></div>
-          <a href="/artifacts/design"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a7 7 0 0 0 0 14c1 0 1.5-.6 1.5-1.4 0-.9-.7-1.2-.7-2 0-.8.6-1.3 1.5-1.3H14a3 3 0 0 0 3-3C17 5.8 13.9 3 10 3Z"/></svg><span>Design</span></a>
-          <button type="button" id="more"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 9h2v2H5V9Zm4 0h2v2H9V9Zm4 0h2v2h-2V9Z"/></svg><span>More</span></button>
-          <div class="spacer"></div>
-        </div>
-        <div class="section">
-          <h3><button type="button" data-group-toggle aria-expanded="true">Recents</button></h3>
-          <a href="/chat/33333333-3333-4333-8333-333333333333"><span>Inventory organization</span></a>
-          <a href="/chat/aaaaaaaa-0000-4000-8000-000000000003"><span>Logo color palette</span></a>
-        </div>
+        <!-- claude.ai, Dec 2026 (trimmed). Our row goes after the last top-level [data-nav-item] ("customize"). -->
+        <nav aria-label="Navigation" id="frame-peek-popover" data-nav-list>
+          <a href="/new" class="row" data-action="new" data-row><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z"/></svg><span>New</span></a>
+          <button type="button" class="row" data-action="search" data-row><svg viewBox="0 0 20 20" fill="currentColor"><path d="M9 3a6 6 0 1 0 3.7 10.7l3.3 3.3 1.4-1.4-3.3-3.3A6 6 0 0 0 9 3Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg><span>Search</span></button>
+          <span></span>
+          <div class="row" data-nav-item="projects" data-row><span data-cds="Icon"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></svg></span><a href="/cowork/projects"><span>Projects</span></a><i class="contents not-italic"><button type="button" aria-label="Projects options">+</button></i></div>
+          <div class="row" data-nav-item="artifacts-chorus" data-row><span data-cds="Icon"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M4 4h5v5H4V4Zm7 0h5v5h-5V4ZM4 11h5v5H4v-5Zm7 0h5v5h-5v-5Z"/></svg></span><a href="/artifacts"><span>Artifacts</span></a><i class="contents not-italic"><button type="button" aria-label="Artifacts options">+</button></i></div>
+          <div class="row" data-nav-item="scheduled" data-row><span data-cds="Icon"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm-1 3h2v4.4l3 1.8-1 1.7-4-2.4V6Z"/></svg></span><a href="/scheduled"><span>Scheduled</span></a><i class="contents not-italic"><button type="button" aria-label="Scheduled options">⋯</button></i></div>
+          <div class="row" data-nav-item="design" data-row><span data-cds="Icon"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3a7 7 0 0 0 0 14c1 0 1.5-.6 1.5-1.4 0-.9-.7-1.2-.7-2 0-.8.6-1.3 1.5-1.3H14a3 3 0 0 0 3-3C17 5.8 13.9 3 10 3Z"/></svg></span><a href="/artifacts/design"><span>Design</span></a><i class="contents not-italic"><button type="button" aria-label="Design options">⋯</button></i></div>
+          <div class="row" data-nav-item="customize" data-row><span data-cds="Icon"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M8 3h4v3h3v4h-3v7H8v-7H5V6h3V3Z"/></svg></span><a href="/plugins"><span>Plugins</span></a><i class="contents not-italic"><button type="button" aria-label="Plugins options">⋯</button></i></div>
+          <span data-copy-unwrap style="display: contents"></span>
+          <div data-lists="true" data-kind="cowork">
+            <section data-section="pinned"><div class="sec-title">Pinned</div>
+              <div class="row" data-row><a href="/chat/aaaaaaaa-0000-4000-8000-000000000003"><span>Logo color palette</span></a><i><button type="button" aria-label="More options">⋯</button></i></div>
+            </section>
+            <div data-testid="sidebar-recents" data-first-paint="released" id="recents">
+              <section data-section="cowork-state-done"><div class="sec-title">Recents</div>
+              <div class="row" data-row><a href="/chat/33333333-3333-4333-8333-333333333333"><span>Inventory organization</span></a><i><button type="button" aria-label="More options">⋯</button></i></div>
+              <div class="row" data-row><a href="/cowork/setup"><span>Cowork setup</span></a><i><button type="button" aria-label="More options">⋯</button></i></div>
+              </section>
+            </div>
+          </div>
+        </nav>
       </div>
     </aside>
     <div id="sidepanel" class="hidden">Artifact panel</div>
@@ -101,20 +113,25 @@
     </main>
 
     <div class="tools">
-      <span>badge <span id="badge" class="badge">—</span></span>
+      <span id="toolbar-preview"><canvas id="ring" width="32" height="32"></canvas><span id="badge" class="badge" hidden></span></span>
       <button id="theme">Toggle dark</button>
+      <button id="welcome-fixture">First run</button>
       <button id="simulate">Simulate message</button>
       <button id="long-chat">Long chat</button>
       <button id="stream">Stream reply</button>
       <button id="switch-model" title="Change the open chat's model, like claude.ai's model picker">Model: Sonnet</button>
       <button id="transport" title="Which transport sends use: claude.ai's current RPC, or the old REST completion">Transport: RPC</button>
       <button id="cross">Cross 95%</button>
+      <button id="credit-fixture">Credits: missing</button>
       <button id="break">Break limits</button>
       <button id="reseed">Reseed</button>
       <button id="popup-toggle">Popup</button>
+      <button id="recap-fixture">Monday recap</button>
       <button id="collapse">Sidebar</button>
       <button id="rerender">Re-render nav</button>
-      <button id="more-late">"More" late</button>
+      <button id="more-late">Lists late</button>
+      <button id="rail">Rail 64px</button>
+      <button id="squash">Squash row</button>
       <button id="edit-sidebar">Edit sidebar</button>
       <button id="chin-toggle" title="Remove the row under the composer, as if Claude's layout changed">Break chin</button>
       <button id="side-panel">Side panel</button>

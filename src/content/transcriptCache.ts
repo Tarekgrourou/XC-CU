@@ -1,5 +1,5 @@
 /* One transcript fetch per chat serves every feature that needs it: size
- * seeding, auto-tagging, the token analyzer and local snapshots. Transcripts
+ * seeding and local snapshots. Transcripts
  * stay in this content script's memory and are never persisted. */
 
 import { useEffect, useState } from 'react';

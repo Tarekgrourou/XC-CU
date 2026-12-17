@@ -1,0 +1,180 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R3Glance</title>
+<style>body{margin:0}*{font-family:Inter,"Segoe UI",Arial,sans-serif !important}button{display:flex;align-items:center;justify-content:center;box-sizing:border-box}</style></head>
+<body><template id="board">
+
+<div style="width: 1600px; height: 1200px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 40px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · GLANCE</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Quiet until it matters</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 680px; text-align: right">On track, every glance surface is plain grey text: no chip, no dot. Colour and a chip appear only when a limit needs you, so the colour itself becomes the signal.</span>
+  </div>
+
+  <div style="display: flex; gap: 48px; align-items: flex-start">
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">COMPOSER LINE · THE MAIN GLANCE</span>
+      <sc-for list="{{ states }}" as="s" hint-placeholder-count="4">
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <div style="height: 46px; box-sizing: border-box; padding: 13px 18px; border-radius: 18px; background: #FFFFFF; border: 1px solid #E4E4E7; font-size: 14px; color: #71717A">Reply to Claude…</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 12px; min-height: 24px">
+            <span style="display: flex; align-items: center; gap: 8px; height: 24px; box-sizing: border-box; padding: {{ s.pad }}; border-radius: 999px; background: {{ s.bg }}; border: {{ s.border }}; color: {{ s.ink }}; font-weight: {{ s.weight }}; white-space: nowrap">
+              <span style="position: relative; width: 36px; height: 4px; border-radius: 999px; background: {{ s.track }}"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.pct }}; border-radius: 999px; background: {{ s.fill }}"></span></span>
+              {{ s.line }}
+            </span>
+            <span style="color: #3F3F46">{{ s.chat }} <b style="color: #18181B">{{ s.link }}</b></span>
+          </div>
+          <span style="font-size: 11px; color: #71717A; padding: 0 8px">{{ s.note }}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="width: 500px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">NARROW WINDOWS · DROP FROM THE END</span>
+      <sc-for list="{{ fits }}" as="f" hint-placeholder-count="4">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 11px; color: #71717A">{{ f.w }}</span>
+          <div style="width: {{ f.px }}; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 10px; background: #FFFFFF; border: 1px dashed #D4D4D8; font-size: 12px; white-space: nowrap">
+            <span style="display: flex; align-items: center; gap: 7px; height: 22px; padding: 0 9px; border-radius: 999px; background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E; font-weight: 500; white-space: nowrap"><span style="width: 6px; height: 6px; border-radius: 999px; background: #D97706"></span>{{ f.a }}</span>
+            <b style="color: #18181B">{{ f.b }}</b>
+          </div>
+        </div>
+      </sc-for>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B">Order: the chat words, then "· when", then "used", then the chat link. Never abbreviations like "Wk". Under ~220 px the line hides and the corner pill takes over.</span>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 48px; align-items: flex-start">
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">SIDEBAR ROW · EXPANDED, RAIL, HOVER</span>
+      <div style="display: flex; gap: 16px; align-items: flex-start">
+        <div style="width: 270px; box-sizing: border-box; padding: 10px; border-radius: 16px; background: #F8F8F7; border: 1px solid #E4E4E7; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #3F3F46">
+          <sc-for list="{{ states }}" as="b" hint-placeholder-count="4">
+            <div style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+              <span style="flex-grow: 1">Usage</span>
+              <span style="height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: {{ b.chipPad }}; border-radius: 999px; background: {{ b.bg }}; border: {{ b.border }}; color: {{ b.chipInk }}; font-size: 12px; font-weight: {{ b.weight }}; white-space: nowrap">{{ b.chip }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="width: 52px; box-sizing: border-box; padding: 6px 0; border-radius: 16px; background: #F8F8F7; border: 1px solid #E4E4E7; display: flex; flex-direction: column; align-items: center">
+          <sc-for list="{{ states }}" as="b" hint-placeholder-count="4">
+            <span style="position: relative; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+              <span style="position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 999px; background: {{ b.rail }}; border: 1.5px solid #F8F8F7"></span>
+            </span>
+          </sc-for>
+        </div>
+        <div style="width: 240px; padding: 12px 14px; border-radius: 12px; background: #18181B; color: #F4F4F5; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 10px 24px rgba(24,24,27,0.18)">
+          <span style="font-size: 12px; font-weight: 600">Weekly 84% used</span>
+          <span style="font-size: 12px; line-height: 17px; color: #D4D4D8">At this pace out Fri ~08:00. Resets Mon 09:00. Click for details.</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">TOOLBAR ICON · THE RING IS THE METER</span>
+      <div style="display: flex; gap: 22px">
+        <sc-for list="{{ states }}" as="t" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="position: relative; width: 44px; height: 44px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E4E7; display: flex; align-items: center; justify-content: center">
+              <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="#E4E4E7" stroke-width="4.5"/><circle cx="16" cy="16" r="12" fill="none" stroke="{{ t.ring }}" stroke-width="4.5" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ t.dash }} 100" transform="rotate(-90 16 16)"/></svg>
+              <span style="position: absolute; right: -6px; bottom: -4px; height: 18px; min-width: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: {{ t.badge }}; color: #FFFFFF; font-size: 11px; font-weight: 600; display: {{ t.badgeShow }}; align-items: center; justify-content: center">{{ t.num }}</span>
+            </div>
+            <span style="font-size: 11px; color: #52525B">{{ t.word }}</span>
+          </div>
+        </sc-for>
+      </div>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B; width: 320px">The icon itself fills like the bar. On track it's a grey ring with no badge text. Amber or red adds the number; out shows minutes until back ("72m"). Tooltip: the full sentence.</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">CORNER PILL · FALLBACK ONLY</span>
+      <sc-for list="{{ pills }}" as="p" hint-placeholder-count="3">
+        <div style="align-self: flex-start; height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; background: {{ p.bg }}; border: 1px solid {{ p.line }}; color: {{ p.ink }}; font-size: 12px; font-weight: 500; box-shadow: 0 6px 16px rgba(24,24,27,0.08); white-space: nowrap">
+          <span style="width: 6px; height: 6px; border-radius: 999px; background: {{ p.dot }}"></span>{{ p.t }}
+        </div>
+      </sc-for>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B; width: 300px">The composer sentence, word for word. It shows only when neither the sidebar row nor the composer line has room.</span>
+    </div>
+  </div>
+</div>
+</template><div id="root"></div>
+<script>
+class DCLogic { constructor(){ this.props = {}; } }
+function look(scope, expr){
+  expr = expr.trim();
+  if (expr === 'true') return true; if (expr === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+  if (/^'.*'$/.test(expr)) return expr.slice(1, -1);
+  return expr.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
+}
+function fill(str, scope){
+  return str.replace(/\{\{([^}]+)\}\}/g, (m, e) => { const v = look(scope, e); return v == null ? '' : String(v); });
+}
+function expand(node, scope){
+  const outNodes = [];
+  if (node.nodeType === 3) { outNodes.push(document.createTextNode(fill(node.nodeValue, scope))); return outNodes; }
+  if (node.nodeType !== 1) return outNodes;
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'sc-for') {
+    const m = (node.getAttribute('list') || '').match(/\{\{([^}]+)\}\}/);
+    const list = m ? look(scope, m[1]) : [];
+    const as = node.getAttribute('as') || 'item';
+    (list || []).forEach((item, i) => {
+      const s = Object.assign(Object.create(scope), { [as]: item, index: i });
+      node.childNodes.forEach(c => outNodes.push(...expand(c, s)));
+    });
+    return outNodes;
+  }
+  if (tag === 'sc-if') {
+    const m = (node.getAttribute('value') || '').match(/\{\{([^}]+)\}\}/);
+    const v = m ? look(scope, m[1]) : false;
+    const truthy = Array.isArray(v) ? v.length > 0 : !!v;
+    if (truthy) node.childNodes.forEach(c => outNodes.push(...expand(c, scope)));
+    return outNodes;
+  }
+  const el = document.createElementNS(node.namespaceURI, node.localName);
+  for (const a of node.attributes) el.setAttribute(a.name, fill(a.value, scope));
+  node.childNodes.forEach(c => expand(c, scope).forEach(n => el.appendChild(n)));
+  outNodes.push(el);
+  return outNodes;
+}
+
+class Component extends DCLogic {
+  renderVals() {
+    const states = [
+      { line: 'Session 22% used · resets 17:40', chat: '', link: '', pct: '22%', fill: '#A1A1AA', track: '#E4E4E7',
+        bg: 'transparent', border: '0', pad: '0', ink: '#52525B', weight: '400', note: 'On track: grey text, no chip. Nothing to look at, so nothing shouts.',
+        chip: '22%', chipPad: '0', chipInk: '#71717A', rail: 'transparent', num: '22', badge: '#71717A', word: 'On track', ring: '#71717A', dash: 22, badgeShow: 'none' },
+      { line: 'Weekly 84% used · out Fri ~08:00', chat: 'Heavy chat ·', link: 'Continue in new chat', pct: '84%', fill: '#D97706', track: '#FDE68A',
+        bg: '#FEF3C7', border: '1px solid #FDE68A', pad: '0 10px', ink: '#92400E', weight: '500', note: 'Running fast or near limit: amber chip, the run-out, and the chat\u2019s next step when Heavy.',
+        chip: 'Weekly 84%', chipPad: '0 9px', chipInk: '#92400E', rail: '#D97706', num: '84', badge: '#B45309', word: 'Near limit', ring: '#D97706', dash: 84, badgeShow: 'flex' },
+      { line: 'Session 96% used · ~1 reply left', chat: '', link: 'Continue in new chat', pct: '96%', fill: '#DC2626', track: '#FECACA',
+        bg: '#FEE2E2', border: '1px solid #FECACA', pad: '0 10px', ink: '#991B1B', weight: '500', note: 'Almost out: replies left at this chat\u2019s size, the most useful number left.',
+        chip: 'Session 96%', chipPad: '0 9px', chipInk: '#991B1B', rail: '#DC2626', num: '96', badge: '#B91C1C', word: 'Almost out', ring: '#DC2626', dash: 96, badgeShow: 'flex' },
+      { line: 'Session out · back at 17:40', chat: 'Free reset available ·', link: 'Settings → Usage', pct: '100%', fill: '#DC2626', track: '#FECACA',
+        bg: '#FEE2E2', border: '1px solid #FECACA', pad: '0 10px', ink: '#991B1B', weight: '500', note: 'Out: when it\u2019s back, and the cheapest way back sooner if one exists.',
+        chip: 'Back 17:40', chipPad: '0 9px', chipInk: '#991B1B', rail: '#DC2626', num: '72m', badge: '#B91C1C', word: 'Out', ring: '#DC2626', dash: 100, badgeShow: 'flex' }
+    ];
+    const fits = [
+      { w: '600 px', px: '480px', a: 'Weekly 84% used · out Fri ~08:00', b: 'Heavy chat · Continue in new chat' },
+      { w: '460 px', px: '420px', a: 'Weekly 84% used · out Fri ~08:00', b: 'Continue in new chat' },
+      { w: '340 px', px: '320px', a: 'Weekly 84% used', b: 'Continue in new chat' },
+      { w: '260 px', px: '240px', a: 'Weekly 84%', b: 'Continue' }
+    ];
+    const pills = [
+      { t: 'Session 22% used · resets 17:40', bg: '#FFFFFF', line: '#DCDCE1', ink: '#3F3F46', dot: '#A1A1AA' },
+      { t: 'Weekly 84% used · out Fri ~08:00', bg: '#FEF3C7', line: '#FDE68A', ink: '#92400E', dot: '#D97706' },
+      { t: 'Session out · back at 17:40', bg: '#FEE2E2', line: '#FECACA', ink: '#991B1B', dot: '#DC2626' }
+    ];
+    return { states, fits, pills };
+  }
+}
+
+const vals = new Component().renderVals();
+const tpl = document.getElementById('board').content;
+const root = document.getElementById('root');
+tpl.childNodes.forEach(c => expand(c, vals).forEach(n => root.appendChild(n)));
+</script></body></html>

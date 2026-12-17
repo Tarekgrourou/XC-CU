@@ -1,22 +1,20 @@
 /* Service worker: the single writer for tracked data (so several claude.ai tabs
  * can't interleave read-modify-write cycles), plus the toolbar badge. */
 
-import {
-  BADGE_COLORS,
-  DAY,
-  KEYS,
-  MAX_CONVERSATIONS,
-  MAX_EVENTS,
-  MAX_LIMIT_SAMPLES,
-  RETENTION_DAYS,
-} from '../shared/constants';
-import { isOn } from '../features/registry';
-import { usageLevel } from '../shared/display';
-import { effectiveWindow, mergeLimits } from '../shared/limits';
+import { creditsState } from '../shared/usage-extras';
+import { toolbarState } from '../shared/toolbar';
+import { setToolbar } from './toolbar';
+import { CLAUDE_TABS } from '../claude/urls';
+import { KEYS, MAX_CONVERSATIONS, MAX_LIMIT_SAMPLES } from '../shared/constants';
+import { limitsUnreadable } from '../shared/health';
+import { mergeLimits } from '../shared/limits';
+import { computeLimitsState } from '../shared/limits-state';
+import { addReplyCost, completePairing, startPairing, type PendingReply, type ReplyCostSample } from '../shared/replyCost';
 import type { BackgroundMessage, RefreshResult, TabMessage } from '../shared/messaging';
 import { conversationContextTokens, tokensFromChars } from '../shared/estimate';
 import { familyOf } from '../shared/models';
-import { clearUsageData, getSettings, normalizeHealth, normalizeSettings } from '../shared/storage';
+import { dropSurfaceTab, nextSurfaceHealth, type SurfaceHealth, type SurfaceId } from '../shared/surfaces';
+import { clearUsageData, getSettings, normalizeHealth } from '../shared/storage';
 import type {
   CompletionReport,
   ConversationMeta,
@@ -26,22 +24,10 @@ import type {
   SyncHealth,
   UsageEvent,
 } from '../shared/types';
-import { completeWithLimits, recordReply, resetCalibration } from './calibration';
 import { recordSeenReply } from './diagnostics';
-import { insertByTime, isDuplicate } from './events';
-import { clearAll, getChat, getSnapshot, putSnapshot } from './chatDb';
-import {
-  analyzeChat,
-  applyOrganizeChanges,
-  editChat,
-  markOpened,
-  organizeUndoState,
-  queryChats,
-  sanitizeChanges,
-  syncList,
-  undoLastOrganize,
-} from './chatIndex';
-import { checkResets, checkThresholds, registerNotificationClicks, testNotification } from './notify';
+import { getSnapshot, putSnapshot } from './chatDb';
+import { appendEvent, clearEvents, isRecorded, latestEventTs, publishEventsInfo, queryEvents, runMigration, setMigrationGate } from './eventStore';
+import { checkMondayRecap, checkResets, checkThresholds, registerNotificationClicks, setResetReminder, testNotification } from './notify';
 
 // ---- serialized writes -------------------------------------------------------
 
@@ -51,6 +37,12 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   queue = run.catch(() => undefined);
   return run;
 }
+
+// ---- v4 migration (settings v4, IndexedDB v5 events store) --------------------------
+// First in the queue at every start, so no reply is recorded before it has run.
+const migration = serial(() => runMigration());
+setMigrationGate(migration);
+void serial(() => publishEventsInfo()).catch(() => undefined);
 
 // ---- health ------------------------------------------------------------------
 
@@ -101,12 +93,18 @@ async function track(report: CompletionReport) {
   const settings = await getSettings();
   if (!settings.trackingEnabled) return recordSeenReply({ ...seen, outcome: 'paused' });
 
-  const raw = await chrome.storage.local.get([KEYS.events, KEYS.conversations, KEYS.limits]);
-  const events: UsageEvent[] = raw[KEYS.events] ?? [];
   // Each reply once: two tabs on the same chat, or a re-check, report the same message id.
-  if (report.messageId && isDuplicate(events, report.messageId)) return;
+  if (report.messageId && (await isRecorded(report.messageId))) return;
   await recordSeenReply({ ...seen, outcome: 'tracked' });
-  const previousReplyAt = events.length ? events[events.length - 1].ts : null;
+  const raw = await chrome.storage.local.get([KEYS.conversations, KEYS.limits]);
+  // Reply cost: pair this reply with the session reading we had just before it (v1.2 rules).
+  pendingReply = startPairing({
+    pending: pendingReply,
+    startedAt: report.startedAt,
+    finishedAt: report.finishedAt,
+    limits: raw[KEYS.limits] ?? null,
+    previousReplyAt: await latestEventTs().catch(() => null),
+  });
   const conversations: Record<string, ConversationMeta> = raw[KEYS.conversations] ?? {};
   const family = familyOf(report.model);
   const now = report.finishedAt;
@@ -136,19 +134,7 @@ async function track(report: CompletionReport) {
   const inputTokens = report.contextTokens ?? history + report.promptTokens + report.attachmentTokens + report.toolTokens;
   const outputTokens = report.responseTokens + report.thinkingTokens;
 
-  if (isOn(settings, 'replyForecast')) {
-    recordReply({
-      startedAt: report.startedAt,
-      finishedAt: now,
-      family,
-      contextTokens: inputTokens,
-      outputTokens,
-      limits: raw[KEYS.limits] ?? null,
-      previousReplyAt,
-    });
-  }
-
-  insertByTime(events, {
+  const event: UsageEvent = {
     id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     ts: now,
     conversationId: report.conversationId,
@@ -159,7 +145,7 @@ async function track(report: CompletionReport) {
     durationMs: Math.max(0, report.finishedAt - report.startedAt),
     kind: report.kind,
     ...(report.messageId ? { messageId: report.messageId } : {}),
-  });
+  };
 
   conversations[report.conversationId] = {
     ...withoutLegacy(conv),
@@ -172,10 +158,8 @@ async function track(report: CompletionReport) {
     unmeasuredFiles: (conv.unmeasuredFiles ?? 0) + report.unmeasuredFiles,
   };
 
-  await chrome.storage.local.set({
-    [KEYS.events]: pruneEvents(events, now),
-    [KEYS.conversations]: pruneConversations(conversations),
-  });
+  await appendEvent(event, now);
+  await chrome.storage.local.set({ [KEYS.conversations]: pruneConversations(conversations) });
 }
 
 /**
@@ -214,17 +198,25 @@ async function seedConversation(id: string, m: { contextTokens: number; model: s
   await chrome.storage.local.set({ [KEYS.conversations]: pruneConversations(conversations) });
 }
 
-function pruneEvents(events: UsageEvent[], now: number): UsageEvent[] {
-  const cutoff = now - RETENTION_DAYS * DAY;
-  const kept = (events[0]?.ts ?? now) < cutoff ?events.filter((e) => e.ts >= cutoff) : events;
-  return kept.length > MAX_EVENTS ? kept.slice(kept.length - MAX_EVENTS) : kept;
-}
-
 function pruneConversations(convs: Record<string, ConversationMeta>) {
   const list = Object.values(convs);
   if (list.length <= MAX_CONVERSATIONS) return convs;
   list.sort((a, b) => b.lastSeen - a.lastSeen);
   return Object.fromEntries(list.slice(0, MAX_CONVERSATIONS).map((c) => [c.id, c]));
+}
+
+// ---- reply cost ----------------------------------------------------------------
+// The pending pair lives in this worker's memory, as in v1.2: if the worker sleeps between the
+// reply and the next limits read, that one sample is dropped (HANDOFF §11).
+let pendingReply: PendingReply | null = null;
+
+async function completeReplyCost(limits: LimitsSnapshot) {
+  const { pending, sample } = completePairing(pendingReply, limits);
+  pendingReply = pending;
+  if (!sample) return;
+  const raw = await chrome.storage.local.get(KEYS.replyCosts);
+  const list: ReplyCostSample[] = raw[KEYS.replyCosts] ?? [];
+  await chrome.storage.local.set({ [KEYS.replyCosts]: addReplyCost(list, sample) });
 }
 
 // ---- limits ------------------------------------------------------------------
@@ -248,36 +240,78 @@ async function saveLimits(snapshot: LimitsSnapshot) {
     [KEYS.limitHistory]: history.length > MAX_LIMIT_SAMPLES ? history.slice(-MAX_LIMIT_SAMPLES) : history,
   });
   if (snapshot.source === 'api') await limitsOk();
-  if (isOn(await getSettings(), 'replyForecast')) await completeWithLimits(merged).catch(() => undefined);
+  await completeReplyCost(merged).catch(() => undefined);
   await updateBadge();
   await checkThresholds(merged);
 }
 
 // ---- badge -------------------------------------------------------------------
 
-async function updateBadge() {
-  const raw = await chrome.storage.local.get([KEYS.limits]);
-  const settings = await getSettings();
-  const limits: LimitsSnapshot | null = raw[KEYS.limits] ?? null;
-  const session = effectiveWindow(limits?.session ?? null, Date.now());
-  if (!settings.showBadge || !session) {
-    await chrome.action.setBadgeText({ text: '' });
-    return;
-  }
-  const pct = Math.round(session.utilization);
-  // Same colour meanings as the UI tokens: neutral progress, mustard warning, red critical.
-  const level = usageLevel(pct, settings.nearLimitPct);
-  const color = level === 'danger' ? BADGE_COLORS.danger : level === 'warn' ? BADGE_COLORS.caution : BADGE_COLORS.neutral;
-  await chrome.action.setBadgeBackgroundColor({ color });
-  await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' });
-  await chrome.action.setBadgeText({ text: `${pct}%` });
+// Startup, alarms and storage notifications can overlap. Apply snapshots in request order.
+let toolbarQueue: Promise<void> = Promise.resolve();
+function updateBadge() {
+  const refresh = async () => {
+    const raw = await chrome.storage.local.get([KEYS.limits, KEYS.health]);
+    const settings = await getSettings();
+    if (!settings.showBadge) return setToolbar(null);
+    const now = Date.now();
+    const limits: LimitsSnapshot | null = raw[KEYS.limits] ?? null;
+    const health = normalizeHealth(raw[KEYS.health]);
+    let failure: string | null = null;
+    if (limitsUnreadable(health)) {
+      failure = health.limits.reason === 'signed-out' ? 'Signed out of claude.ai' : "Couldn't read your limits";
+    }
+    const state = computeLimitsState({ limits, now, nearLimitPct: settings.nearLimitPct });
+    const spending = creditsState(limits?.usageExtras, state.hero, now);
+    await setToolbar(toolbarState(state, now, Boolean(spending), failure));
+  };
+  toolbarQueue = toolbarQueue.catch(() => undefined).then(refresh);
+  return toolbarQueue;
+}
+
+/** A stored reset passed with no reading after it: ask an open claude.ai tab for one (once per reset). */
+let resetReadFor = 0;
+async function readAfterReset(limits: LimitsSnapshot | null, now: number) {
+  if (!limits) return;
+  const passed = [limits.session, limits.weekly, ...limits.modelWeekly]
+    .map((w) => w?.resetsAt ?? 0)
+    .filter((t) => t > limits.fetchedAt && t <= now);
+  const latest = Math.max(0, ...passed);
+  if (!latest || latest === resetReadFor) return;
+  resetReadFor = latest;
+  await refreshFromTabs();
 }
 
 // ---- refresh relay -----------------------------------------------------------
 
 async function claudeTabs() {
-  return chrome.tabs.query({ url: 'https://claude.ai/*' });
+  return chrome.tabs.query({ url: CLAUDE_TABS });
 }
+
+// ---- surface health (for the popup) ----------------------------------------------
+
+async function readSurfaceHealth(): Promise<SurfaceHealth> {
+  const raw = await chrome.storage.local.get(KEYS.surfaceHealth);
+  return raw[KEYS.surfaceHealth] ?? {};
+}
+
+async function writeSurfaceHealth(prev: SurfaceHealth, next: SurfaceHealth) {
+  if (next !== prev && JSON.stringify(next) !== JSON.stringify(prev)) await chrome.storage.local.set({ [KEYS.surfaceHealth]: next });
+}
+
+async function reportSurfaces(tabId: number, failing: SurfaceId[]) {
+  const prev = await readSurfaceHealth();
+  await writeSurfaceHealth(prev, nextSurfaceHealth(prev, tabId, failing, Date.now()));
+}
+
+async function dropSurfaces(tabId: number) {
+  const prev = await readSurfaceHealth();
+  await writeSurfaceHealth(prev, dropSurfaceTab(prev, tabId));
+}
+
+// A closed tab is dropped here. A tab that left claude.ai can't be seen without the "tabs"
+// permission, so the popup counts only tabs still open on claude.ai (failingSurfaces).
+chrome.tabs.onRemoved.addListener((tabId) => void serial(() => dropSurfaces(tabId)));
 
 async function refreshFromTabs(): Promise<RefreshResult> {
   const tabs = await claudeTabs();
@@ -297,7 +331,7 @@ async function refreshFromTabs(): Promise<RefreshResult> {
 
 // ---- wiring ------------------------------------------------------------------
 
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendResponse) => {
   switch (msg?.type) {
     case 'cu/track':
       serial(() => track(msg.report)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
@@ -324,35 +358,19 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       void chrome.runtime.openOptionsPage();
       sendResponse({ ok: true });
       return false;
+    case 'cu/claim-welcome':
+      serial(async () => {
+        const pending = (await chrome.storage.local.get(KEYS.welcomePending))[KEYS.welcomePending] === true;
+        if (pending) await chrome.storage.local.remove(KEYS.welcomePending);
+        return pending;
+      }).then(sendResponse, () => sendResponse(false));
+      return true;
+    case 'cu/reset-reminder':
+      serial(() => setResetReminder(msg, sender.tab?.id))
+        .then(ok => sendResponse({ ok }), () => sendResponse({ ok: false }));
+      return true;
     case 'cu/test-notification':
       testNotification().then(sendResponse, (e) => sendResponse({ at: Date.now(), kind: 'test', ok: false, error: String(e) }));
-      return true;
-    case 'cu/index/sync-list':
-      serial(() => syncList(msg.items)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/analyze':
-      serial(() => analyzeChat(msg.chat)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/opened':
-      serial(() => markOpened(msg.id)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/edit':
-      serial(() => editChat(msg.edit)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-      return true;
-    case 'cu/index/organize-apply':
-      serial(() => applyOrganizeChanges(sanitizeChanges(msg.changes))).then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/organize-undo':
-      serial(undoLastOrganize).then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/organize-undo-state':
-      organizeUndoState().then(sendResponse, () => sendResponse(null));
-      return true;
-    case 'cu/index/query':
-      queryChats().then(sendResponse, () => sendResponse([]));
-      return true;
-    case 'cu/index/get':
-      getChat(msg.id).then(sendResponse, () => sendResponse(null));
       return true;
     case 'cu/snapshot/save':
       serial(() => putSnapshot(msg.snapshot)).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
@@ -360,14 +378,20 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
     case 'cu/snapshot/get':
       getSnapshot(msg.chatId).then(sendResponse, () => sendResponse(null));
       return true;
-    case 'cu/calibration/reset':
-      serial(resetCalibration).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    case 'cu/surfaces/report':
+      if (sender.tab?.id === undefined) return false;
+      serial(() => reportSurfaces(sender.tab!.id!, Array.isArray(msg.failing) ? msg.failing : [])).then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false }),
+      );
+      return true;
+    case 'cu/events/query':
+      queryEvents(msg.query ?? {}).then(sendResponse, () => sendResponse([]));
       return true;
     case 'cu/clear':
       serial(async () => {
         await clearUsageData();
-        await clearAll().catch(() => undefined);
-        await chrome.storage.local.set({ [KEYS.indexVersion]: Date.now() });
+        await clearEvents();
         await updateBadge();
       }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
@@ -375,16 +399,20 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
   return false;
 });
 
-chrome.runtime.onInstalled.addListener(async () => {
-  const raw = await chrome.storage.local.get(KEYS.settings);
-  await chrome.storage.local.set({ [KEYS.settings]: normalizeSettings(raw[KEYS.settings]) });
+// Settings are written by the v4 migration (after its copy check), not here.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason === 'install') await chrome.storage.local.set({ [KEYS.welcomePending]: true });
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
   await updateBadge();
+  await serial(() => checkMondayRecap());
 });
 
 chrome.runtime.onStartup.addListener(() => {
   chrome.alarms.create('cu-badge', { periodInMinutes: 1 });
+  // Tab ids don't survive a browser restart: open tabs report again when they load.
+  void chrome.storage.local.remove(KEYS.surfaceHealth);
   void updateBadge();
+  void serial(() => checkMondayRecap()).catch(() => undefined);
 });
 
 // Countdowns roll windows over to 0% even when no tab is open.
@@ -394,11 +422,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   void serial(async () => {
     const raw = await chrome.storage.local.get(KEYS.limits);
     await checkResets(raw[KEYS.limits] ?? null);
+    await readAfterReset(raw[KEYS.limits] ?? null, Date.now());
+    await checkMondayRecap();
   });
 });
 
 registerNotificationClicks();
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && KEYS.settings in changes) void updateBadge();
+  if (area === 'local' && (KEYS.settings in changes || KEYS.health in changes)) void updateBadge();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../shared/constants';
-import { fitComposerLine, largestGap, surfaceIssue, validateComposerRow, type MeasuredItem } from '../shared/surfaces';
+import { composerLineCopy, fitComposerLine, largestGap, surfaceIssue, validateComposerRow } from '../shared/surfaces';
 import type { Settings } from '../shared/types';
 import { attachHost, createSurfaceRegistry, type AnchorResult } from './surfaces';
 
@@ -160,23 +160,90 @@ describe('composer line placement and degradation', () => {
     expect(largestGap({ left: 0, right: 100 }, [{ left: 0, right: 100 }])).toBeNull();
   });
 
-  const items: MeasuredItem[] = [
-    { id: 'session', width: 170, shortWidth: 80, tinyWidth: 24 },
-    { id: 'context', width: 80 },
-    { id: 'weekly', width: 70 },
-  ];
+  const widths = { full: 420, link: 330, untimed: 235, compact: 145, label: 96 };
 
-  it('shows everything when it fits, then drops items from the end', () => {
-    expect(fitComposerLine(items, 400, 18)).toEqual({ kind: 'items', ids: ['session', 'context', 'weekly'] });
-    expect(fitComposerLine(items, 300, 18)).toEqual({ kind: 'items', ids: ['session', 'context'] });
-    expect(fitComposerLine(items, 180, 18)).toEqual({ kind: 'items', ids: ['session'] });
+  it.each([
+    [600, 'full'], [460, 'link'], [340, 'untimed'], [260, 'compact'], [220, 'compact'], [219, 'none'],
+  ] as const)('chooses the board copy at %i px', (row, expected) => {
+    expect(fitComposerLine(widths, row, row)).toBe(expected);
   });
 
-  it('then shows only the session % ("Session 6%", then "6%"), then nothing', () => {
-    expect(fitComposerLine(items, 120, 18)).toEqual({ kind: 'session-only', tiny: false });
-    expect(fitComposerLine(items, 60, 18)).toEqual({ kind: 'session-only', tiny: true });
-    expect(fitComposerLine(items, 20, 18)).toEqual({ kind: 'none' });
-    expect(fitComposerLine(items, 60, 18, 36)).toEqual({ kind: 'session-only', tiny: true });
-    expect(fitComposerLine(items, 50, 18, 36)).toEqual({ kind: 'none' });
+  it('also respects the measured gap, including an exact fit', () => {
+    expect(fitComposerLine(widths, 145, 768)).toBe('compact');
+    expect(fitComposerLine(widths, 144, 768)).toBe('label');
+    expect(fitComposerLine(widths, 95, 768)).toBe('none');
+  });
+
+  it('keeps timing on a narrow row when there is no chat link competing for space', () => {
+    const solo = { full: 198, link: 198, untimed: 118, compact: 92, label: 92 };
+    expect(fitComposerLine(solo, 220, 220, false)).toBe('full');
+    expect(fitComposerLine(solo, 130, 260, false)).toBe('untimed');
+    expect(fitComposerLine(solo, 220, 219, false)).toBe('none');
+  });
+
+  it('drops chat words, timing, used, and finally the link', () => {
+    const line = { label: 'Weekly 84%', time: 'out Fri ~08:00', chat: 'Heavy chat' };
+    expect(composerLineCopy(line, 'full')).toEqual({ chip: 'Weekly 84% used · out Fri ~08:00', chat: 'Heavy chat', link: 'Continue in new chat' });
+    expect(composerLineCopy(line, 'link')).toEqual({ chip: 'Weekly 84% used · out Fri ~08:00', chat: null, link: 'Continue in new chat' });
+    expect(composerLineCopy(line, 'untimed').chip).toBe('Weekly 84% used');
+    expect(composerLineCopy(line, 'compact')).toEqual({ chip: 'Weekly 84%', chat: null, link: 'Continue' });
+    expect(composerLineCopy(line, 'label')).toEqual({ chip: 'Weekly 84%', chat: null, link: null });
+    expect(composerLineCopy({ label: 'Offline', time: '', chat: null }, 'full')).toEqual({ chip: 'Offline', chat: null, link: null });
+  });
+});
+
+describe('sidebar row in the registry', () => {
+  /** The sidebar row's controller shape: find → anchor or not; mount places the host right after
+   * the anchor and runs the placement check, throwing when it fails (claudeDom.placeSidebarHost). */
+  function sidebar(opts: { anchor: () => boolean; placementProblem?: () => string | null }) {
+    let t = 0;
+    const doc = new FakeNode();
+    const nav = new FakeNode();
+    doc.appendChild(nav);
+    const host = new FakeNode(true);
+    let failed: string | null = null;
+    const registry = createSurfaceRegistry({ settings: () => ({ ...DEFAULT_SETTINGS, showSidebarItem: true }), now: () => t, failAfterMs: 5_000 });
+    registry.register<FakeNode>({
+      id: 'sidebarRow',
+      enabled: (s) => s.showSidebarItem,
+      find: () => {
+        if (!opts.anchor()) return { kind: 'missing', note: 'no top-level nav item in the sidebar' };
+        return failed ? { kind: 'invalid', note: `mount failed: ${failed}` } : { kind: 'found', anchor: nav };
+      },
+      mount: (n) => {
+        attachHost(doc, n, host, 'data-cu-sidebar');
+        const problem = opts.placementProblem?.() ?? null;
+        if (problem) {
+          failed = problem;
+          throw new Error(problem);
+        }
+      },
+      unmount: () => host.remove(),
+    });
+    const st = () => registry.statuses().find((s) => s.id === 'sidebarRow')!;
+    return { doc, registry, st, advance: (ms: number) => (t += ms) };
+  }
+
+  it('hides the row when the anchor disappears', () => {
+    let present = true;
+    const env = sidebar({ anchor: () => present });
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(1);
+    present = false;
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0);
+    expect(env.st().state).toBe('anchor-missing');
+  });
+
+  it('removes a row that fails the placement check, reports it at once, and keeps reporting it', () => {
+    const env = sidebar({ anchor: () => true, placementProblem: () => 'row is squashed (12px high)' });
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0); // never left on the page
+    expect(env.st()).toMatchObject({ state: 'invalid', failing: true, note: 'mount failed: row is squashed (12px high)' });
+    expect(surfaceIssue(env.registry.statuses())).not.toBeNull();
+    // later checks don't re-insert it, and it stays reported (no 5 s grace period again)
+    env.registry.check();
+    expect(env.doc.querySelectorAll()).toHaveLength(0);
+    expect(env.st()).toMatchObject({ state: 'invalid', failing: true });
   });
 });

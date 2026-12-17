@@ -9,7 +9,8 @@ let s = 42;
 const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 
 export function seedData(force = false) {
-  if (!force && localStorage.getItem(`mockchrome:${KEYS.events}`)) return;
+  // Seeded once (limits stay; cu.events is moved into IndexedDB by the v4 migration on load).
+  if (!force && localStorage.getItem(`mockchrome:${KEYS.limits}`)) return;
   const now = Date.now();
   const events: UsageEvent[] = [];
   const conversations: Record<string, ConversationMeta> = {};
@@ -109,7 +110,8 @@ export function seedData(force = false) {
   };
 
   const put = (k: string, v: unknown) => localStorage.setItem(`mockchrome:${k}`, JSON.stringify(v));
-  put(KEYS.events, events);
+  // Written as v1.x stored it, so every reseed runs the v4 migration (cu.events → IndexedDB).
+  put(KEYS.legacyEvents, events);
   put(KEYS.conversations, conversations);
   put(KEYS.limits, limits);
   put(KEYS.limitHistory, limitHistory);

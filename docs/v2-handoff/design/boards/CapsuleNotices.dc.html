@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU · Edge states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1480px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 40px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px; flex-shrink: 0">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">CAPSULE · SCREEN</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Edge states and notifications</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 720px; text-align: right">Every state that isn't a plain number. Each one says what happened in the head, keeps the last good data visible, and offers at most one way out.</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 40px">
+    <sc-for list="{{ cards }}" as="c" hint-placeholder-count="7">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 12px; font-weight: 600; color: #52525B">{{ c.caption }}</span>
+        <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+          <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; border-radius: 999px; background: {{ c.headBg }}; border: 1px solid {{ c.headLine }}">
+            <span style="width: 8px; height: 8px; box-sizing: border-box; flex-shrink: 0; border-radius: 999px; background: {{ c.dot }}; border: {{ c.dotRing }}"></span>
+            <span style="flex-grow: 1; font-size: 13px; font-weight: 500; color: {{ c.headInk }}">{{ c.head }}</span>
+            <button aria-label="Collapse panel" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ c.headInk }}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <button aria-label="Settings" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ c.headInk }}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 6px">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end">
+              <span style="font-size: {{ c.heroSize }}; line-height: 52px; font-weight: 600; letter-spacing: -0.03em; color: {{ c.heroInk }}">{{ c.hero }}</span>
+              <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-bottom: 3px">
+                <span style="font-size: 13px; font-weight: 600">{{ c.label }}</span>
+                <span style="font-size: 12px; color: #52525B">{{ c.reset }}</span>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 5px">
+              <div style="position: relative; height: 8px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ c.usedW }}; border-radius: 999px; background: {{ c.fill }}"></div>
+              </div>
+              <div style="position: relative; height: 2px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ c.timeW }}; border-radius: 999px; background: #A1A1AA"></div>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: #52525B">{{ c.footL }}</span><span style="font-weight: 600; color: {{ c.footInk }}">{{ c.footR }}</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: {{ c.noteBg }}; border: {{ c.noteLine }}">
+            <span style="font-size: 13px; font-weight: 600">{{ c.noteTitle }}</span>
+            <span style="font-size: 12px; line-height: 18px; color: #3F3F46">{{ c.noteBody }}</span>
+            <sc-if value="{{ c.hasBtn }}" hint-placeholder-val="{{ false }}">
+              <button style="height: 38px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">{{ c.btn }}</button>
+            </sc-if>
+          </div>
+          <div style="display: flex; justify-content: space-between; padding: 6px 12px; font-size: 11px; color: #71717A"><span>{{ c.metaL }}</span><span>{{ c.metaR }}</span></div>
+        </div>
+      </div>
+    </sc-for>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">DESKTOP NOTIFICATIONS</span>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 24px; background: #DADADF">
+        <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="3">
+          <div style="display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.94); box-shadow: 0 8px 24px rgba(24,24,27,0.12)">
+            <span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: #18181B; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+            </span>
+            <div style="display: flex; flex-direction: column; gap: 3px">
+              <span style="font-size: 11px; color: #71717A">XC-CU · Google Chrome</span>
+              <span style="font-size: 13px; font-weight: 600">{{ t.title }}</span>
+              <span style="font-size: 12px; line-height: 17px; color: #3F3F46">{{ t.body }}</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B">Plain title with the number, body with the time and one next step. Clicking brings the claude.ai tab forward. Each fires once per limit window.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const H = {
+      calm: { headBg: '#F5F5F7', headLine: '#DCDCE1', headInk: '#18181B', dot: '#A1A1AA', dotRing: '0' },
+      hollow: { headBg: '#F5F5F7', headLine: '#DCDCE1', headInk: '#52525B', dot: 'transparent', dotRing: '1.5px solid #A1A1AA' },
+      warn: { headBg: '#FEF3C7', headLine: '#FDE68A', headInk: '#92400E', dot: '#D97706', dotRing: '0' },
+      crit: { headBg: '#FEE2E2', headLine: '#FECACA', headInk: '#991B1B', dot: '#DC2626', dotRing: '0' }
+    };
+    const note = { noteBg: '#F5F5F7', noteLine: '0' };
+    const dashed = { noteBg: '#FFFFFF', noteLine: '1px dashed #D4D4D8' };
+    const card = (o) => ({ heroSize: '56px', heroInk: '#18181B', fill: '#18181B', footInk: '#18181B', metaL: 'Stored locally', metaR: 'Synced 2m ago', hasBtn: !!o.btn, ...note, ...o });
+    const cards = [
+      card({ caption: 'LIMIT REACHED', ...H.crit, head: 'Session limit reached', hero: '100%', heroInk: '#B91C1C', label: 'Session · 5h', reset: 'resets in 27m',
+        usedW: '100%', fill: '#DC2626', timeW: '91%', footL: '4h 33m of 5h passed', footR: 'Back in 27m', footInk: '#B91C1C',
+        noteTitle: 'Nothing to do but wait', noteBody: 'Weekly still has 29% left. You can write your next message now and send it after 17:40.', ...dashed }),
+      card({ caption: 'JUST RESET · NO NEW READING YET', ...H.calm, head: 'Session reset · updating…', hero: '—', heroSize: '48px', heroInk: '#71717A', label: 'Session · 5h', reset: 'new window',
+        usedW: '0%', timeW: '0%', footL: 'Window started 17:40', footR: 'Checking claude.ai', footInk: '#52525B',
+        noteTitle: 'Never a false 0%', noteBody: 'The old number is gone and the new one isn’t read yet, so the hero shows a dash for up to 5 seconds.', metaR: 'Updating…' }),
+      card({ caption: 'SIGNED OUT', ...H.hollow, head: 'Signed out of claude.ai', hero: '—', heroSize: '48px', heroInk: '#71717A', label: 'Limits', reset: 'not available',
+        usedW: '0%', timeW: '0%', footL: 'Last synced 2h ago', footR: '', noteTitle: 'Sign in to see your limits', noteBody: 'XC-CU reads limits from your claude.ai session. History stays here.', btn: 'Sign in', metaR: 'Paused' }),
+      card({ caption: 'LIMITS UNREADABLE', ...H.warn, head: 'Couldn’t read your limits', hero: '22%', heroInk: '#71717A', label: 'Session · 5h', reset: 'last known 16:42',
+        usedW: '22%', fill: '#C4C4CA', timeW: '44%', footL: 'Last known, 18m ago', footR: '', noteTitle: 'Showing last known values', noteBody: 'claude.ai answered with an error three times in a row. Reloading the tab usually fixes it.', btn: 'Reload this page', metaR: 'Needs attention' }),
+      card({ caption: 'OFFLINE', ...H.hollow, head: 'Offline', hero: '22%', heroInk: '#71717A', label: 'Session · 5h', reset: 'resets in 2h 49m',
+        usedW: '22%', fill: '#A1A1AA', timeW: '44%', footL: 'Last known, 4m ago', footR: '', noteTitle: 'Picks up when you’re back', noteBody: 'Countdowns keep running from the last reading. No action needed.', ...dashed, metaR: 'Offline' }),
+      card({ caption: 'PART OF THE PAGE CHANGED', ...H.calm, head: 'All limits on track', hero: '22%', label: 'Session · 5h', reset: 'resets in 2h 49m',
+        usedW: '22%', timeW: '44%', footL: '44% of window passed', footR: 'On track for ~50%',
+        noteTitle: 'Composer line is hidden', noteBody: 'Claude changed the area under the message box, so XC-CU hides it instead of drawing it in the wrong place. Everything else works; an update brings it back.', ...dashed }),
+      card({ caption: 'NEW CHAT · NO CONTEXT YET', ...H.calm, head: 'All limits on track', hero: '22%', label: 'Session · 5h', reset: 'resets in 2h 49m',
+        usedW: '22%', timeW: '44%', footL: '44% of window passed', footR: 'On track for ~50%',
+        noteTitle: 'This chat', noteBody: 'New chat. Its size shows after the first reply.' })
+    ];
+    const toasts = [
+      { title: 'Weekly limit at 80%', body: 'At this pace it runs out Friday, before the Monday reset. Sonnet stretches it further.' },
+      { title: 'Session limit reached', body: 'Back at 17:40, in 40m.' },
+      { title: 'Session limit reset', body: 'You’re back to a full 5-hour window.' }
+    ];
+    return { cards, toasts };
+  }
+}
+</script>
+</body>
+</html>

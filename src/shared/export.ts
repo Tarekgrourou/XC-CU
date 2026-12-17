@@ -1,7 +1,5 @@
 import { STRINGS } from './brand';
-import { sendToBackground } from './messaging';
 import { readStore } from './storage';
-import type { ChatRecord } from './types';
 
 function download(filename: string, type: string, body: string) {
   const url = URL.createObjectURL(new Blob([body], { type }));
@@ -15,8 +13,7 @@ function download(filename: string, type: string, body: string) {
 }
 
 export async function exportJson(): Promise<void> {
-  const { events, conversations, limits, limitHistory, settings } = await readStore();
-  const chatIndex = (await sendToBackground<ChatRecord[]>({ type: 'cu/index/query' })) ?? [];
+  const { events, conversations, limits, limitHistory, settings } = await readStore({});
   const body = JSON.stringify(
     {
       format: STRINGS.exportFormat,
@@ -27,7 +24,6 @@ export async function exportJson(): Promise<void> {
       limits,
       limitHistory,
       conversations: Object.values(conversations),
-      chatIndex,
       events,
     },
     null,
@@ -42,7 +38,7 @@ const csvCell = (v: unknown) => {
 };
 
 export async function exportCsv(): Promise<void> {
-  const { events } = await readStore();
+  const { events } = await readStore({});
   const header = ['timestamp', 'conversation_id', 'model', 'family', 'kind', 'input_tokens_est', 'output_tokens_est', 'duration_ms'];
   const rows = events.map((e) =>
     [new Date(e.ts).toISOString(), e.conversationId, e.model, e.family, e.kind, e.inputTokens, e.outputTokens, e.durationMs]

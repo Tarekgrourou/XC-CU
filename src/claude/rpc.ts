@@ -8,9 +8,10 @@
  * the *shape* of values — UUIDs and `claude-*` model ids — which survives renumbering.
  * Pure functions only (unit-tested); the page-world wiring lives in injected/interceptor.ts. */
 
+import { isUuid } from '../shared/ids';
+
 export const RPC_RE = /\/claudeai-rpc\/[\w.]+\.ConversationService\/(PerformAction|StreamTimeline)(?:[?#]|$)/;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODEL_RE = /^claude-[a-z0-9][a-z0-9.-]*$/i;
 /** Frames this small carry no content (heartbeats / sequence counters). */
 const HEARTBEAT_MAX_BYTES = 16;
@@ -104,7 +105,7 @@ export function decodeProto(b: Uint8Array, depth = 0): ProtoField[] | null {
         const field: ProtoField = { no };
         const text = asText(sub);
         if (text !== undefined) field.str = text;
-        if (depth < 12 && len > 0 && !(text !== undefined && (UUID_RE.test(text) || MODEL_RE.test(text)))) {
+        if (depth < 12 && len > 0 && !(text !== undefined && (isUuid(text) || MODEL_RE.test(text)))) {
           const nested = decodeProto(sub, depth + 1);
           if (nested && nested.length) field.msg = nested;
         }
@@ -137,7 +138,7 @@ export function collectStrings(fields: ProtoField[] | null, out: string[] = []):
 }
 
 export function collectUuids(fields: ProtoField[] | null): string[] {
-  return [...new Set(collectStrings(fields).filter((s) => UUID_RE.test(s)).map((s) => s.toLowerCase()))];
+  return [...new Set(collectStrings(fields).filter((s) => isUuid(s)).map((s) => s.toLowerCase()))];
 }
 
 // ---- timeline signals ---------------------------------------------------------------
@@ -160,7 +161,7 @@ function findSnapshot(fields: ProtoField[], conversationId: string | null): Conv
     if (!f.msg) continue;
     const deeper = findSnapshot(f.msg, conversationId);
     if (deeper) return deeper;
-    const direct = f.msg.map((x) => x.str).filter((s): s is string => s !== undefined && UUID_RE.test(s)).map((s) => s.toLowerCase());
+    const direct = f.msg.map((x) => x.str).filter((s): s is string => s !== undefined && isUuid(s)).map((s) => s.toLowerCase());
     const model = collectStrings(f.msg).find((s) => MODEL_RE.test(s));
     if (model && direct.length) {
       const conv = conversationId && direct.includes(conversationId) ? conversationId : direct[0];

@@ -1,12 +1,12 @@
 /* Runs in the page's own JS world (manifest `world: "MAIN"`, document_start) so it
  * can observe claude.ai's fetch calls. It never modifies requests or responses:
- * it reads a *clone* of each completion stream and posts a summary (sizes and
- * model name — never message text) to the isolated content script. */
+ * it reads a *clone* of each reply stream and posts only signals (which model replied,
+ * when a turn settled, the org id) to the isolated content script — never message text. */
 
 import { isCompressed, isEndOfStream, readEnvelopes, RPC_RE, sendSignals, streamConversation, timelineSignals } from '../claude/rpc';
 import { PAGE_CHANNEL } from '../shared/constants';
-import { estimateTokens } from '../shared/estimate';
-import type { CompletionReport } from '../shared/types';
+import { COMPLETION_RE, eventModel, requestModel, type CompletionSignal } from '../claude/completion';
+import { UUID_SOURCE } from '../shared/ids';
 
 declare global {
   interface Window {
@@ -14,12 +14,7 @@ declare global {
   }
 }
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const COMPLETION_RE = new RegExp(
-  `/api/organizations/(${UUID})/chat_conversations/(${UUID})/(completion|retry_completion)(?:[?#]|$)`,
-  'i',
-);
-const ORG_RE = new RegExp(`/api/organizations/(${UUID})`, 'i');
+const ORG_RE = new RegExp(`/api/organizations/(${UUID_SOURCE})`, 'i');
 
 function post(type: string, payload: unknown) {
   window.postMessage({ channel: PAGE_CHANNEL, type, payload }, window.location.origin);
@@ -31,105 +26,25 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-interface RequestSummary {
-  model: string;
-  promptChars: number;
-  attachmentChars: number;
-  promptTokens: number;
-  attachmentTokens: number;
-  unmeasuredFiles: number;
-}
-
-async function summarizeRequest(input: RequestInfo | URL, init?: RequestInit): Promise<RequestSummary> {
-  const summary: RequestSummary = { model: '', promptChars: 0, attachmentChars: 0, promptTokens: 0, attachmentTokens: 0, unmeasuredFiles: 0 };
-  let text: string | null = null;
+/** The request's model, read before the real fetch consumes the body. */
+async function readRequestModel(input: RequestInfo | URL, init?: RequestInit): Promise<string> {
   try {
-    if (typeof init?.body === 'string') text = init.body;
-    else if (input instanceof Request && !init?.body) text = await input.clone().text();
+    if (typeof init?.body === 'string') return requestModel(init.body);
+    if (input instanceof Request && !init?.body) return requestModel(await input.clone().text());
   } catch {
-    /* unreadable body — sizes stay 0 */
+    /* unreadable body */
   }
-  if (!text) return summary;
-  try {
-    const body = JSON.parse(text);
-    summary.model = typeof body.model === 'string' ? body.model : '';
-    const prompt = typeof body.prompt === 'string' ? body.prompt : '';
-    summary.promptChars = prompt.length;
-    summary.promptTokens = estimateTokens(prompt);
-    for (const a of Array.isArray(body.attachments) ? body.attachments : []) {
-      if (typeof a?.extracted_content === 'string' && a.extracted_content) {
-        summary.attachmentChars += a.extracted_content.length;
-        summary.attachmentTokens += estimateTokens(a.extracted_content);
-      } else {
-        summary.unmeasuredFiles += 1;
-      }
-    }
-    // Images/PDFs travel as file references; the page never sees their tokenized size.
-    if (Array.isArray(body.files)) summary.unmeasuredFiles += body.files.length;
-  } catch {
-    /* not JSON */
-  }
-  return summary;
+  return '';
 }
 
-interface StreamSummary {
-  model: string;
-  responseChars: number;
-  thinkingChars: number;
-  toolChars: number;
-  /** text pieces, kept only until the stream ends so tokens can be estimated by script */
-  response: string[];
-  thinking: string[];
-  tool: string[];
+/** One server-sent event: note the model; forward a message_limit to the limits reader. */
+function handleEvent(data: Record<string, any>, out: { model: string }) {
+  const model = eventModel(data);
+  if (model) out.model = model;
+  if (data.type === 'message_limit') post('limits', data.message_limit ?? data);
 }
 
-function handleEvent(data: Record<string, any>, out: StreamSummary) {
-  switch (data.type) {
-    case 'message_start':
-      if (typeof data.message?.model === 'string') out.model = data.message.model;
-      break;
-    case 'content_block_start': {
-      const block = data.content_block;
-      if (block?.type === 'tool_result' && block.content) {
-        const json = JSON.stringify(block.content);
-        out.toolChars += json.length;
-        out.tool.push(json);
-      }
-      if (typeof block?.text === 'string') {
-        out.responseChars += block.text.length;
-        out.response.push(block.text);
-      }
-      break;
-    }
-    case 'content_block_delta': {
-      const d = data.delta ?? {};
-      if (typeof d.text === 'string') {
-        out.responseChars += d.text.length;
-        out.response.push(d.text);
-      } else if (typeof d.thinking === 'string') {
-        out.thinkingChars += d.thinking.length;
-        out.thinking.push(d.thinking);
-      } else if (typeof d.partial_json === 'string') {
-        out.responseChars += d.partial_json.length;
-        out.response.push(d.partial_json);
-      }
-      break;
-    }
-    case 'completion':
-      // Legacy streaming shape.
-      if (typeof data.completion === 'string') {
-        out.responseChars += data.completion.length;
-        out.response.push(data.completion);
-      }
-      if (typeof data.model === 'string') out.model = data.model;
-      break;
-    case 'message_limit':
-      post('limits', data.message_limit ?? data);
-      break;
-  }
-}
-
-async function readStream(response: Response, out: StreamSummary) {
+async function readStream(response: Response, out: { model: string }) {
   const reader = response.body?.getReader();
   if (!reader) return;
   const decoder = new TextDecoder();
@@ -160,36 +75,13 @@ async function readStream(response: Response, out: StreamSummary) {
   }
 }
 
-async function track(
-  match: RegExpExecArray,
-  requestPromise: Promise<RequestSummary>,
-  response: Response,
-  startedAt: number,
-) {
-  const [, orgId, conversationId, endpoint] = match;
-  const request = await requestPromise;
-  const stream: StreamSummary = { model: '', responseChars: 0, thinkingChars: 0, toolChars: 0, response: [], thinking: [], tool: [] };
+async function track(match: RegExpExecArray, modelPromise: Promise<string>, response: Response) {
+  const [, orgId, conversationId] = match;
+  const requested = await modelPromise;
+  const stream = { model: '' };
   await readStream(response, stream);
-  const report: CompletionReport = {
-    orgId,
-    conversationId,
-    kind: endpoint === 'retry_completion' ? 'retry' : 'message',
-    model: stream.model || request.model,
-    promptChars: request.promptChars,
-    attachmentChars: request.attachmentChars,
-    responseChars: stream.responseChars,
-    thinkingChars: stream.thinkingChars,
-    toolChars: stream.toolChars,
-    promptTokens: request.promptTokens,
-    attachmentTokens: request.attachmentTokens,
-    responseTokens: estimateTokens(stream.response.join('')),
-    thinkingTokens: estimateTokens(stream.thinking.join('')),
-    toolTokens: estimateTokens(stream.tool.join('')),
-    unmeasuredFiles: request.unmeasuredFiles,
-    startedAt,
-    finishedAt: Date.now(),
-  };
-  post('completion', report);
+  const signal: CompletionSignal = { orgId, conversationId, model: stream.model || requested, finishedAt: Date.now() };
+  post('completion', signal);
 }
 
 /** Reports same-document navigations at once, so per-chat state never lags the URL. */
@@ -214,7 +106,7 @@ const QUIET_MS = 2_500;
 const SEND_FALLBACK_MS = 15_000;
 
 interface TurnState {
-  /** a message was sent from this tab and its reply hasn't settled yet (drives Focus mode) */
+  /** a message was sent from this tab and its reply hasn't settled yet (drives the 'stream' signal) */
   sending: boolean;
   timer: number;
   model: string;
@@ -237,7 +129,8 @@ function settleLater(conversationId: string, ms: number) {
   }, ms);
 }
 
-const pageConversation = () => /\/chat\/([0-9a-f-]{36})/i.exec(location.pathname)?.[1]?.toLowerCase() ?? null;
+const PAGE_CHAT_RE = new RegExp(`/chat/(${UUID_SOURCE})`, 'i');
+const pageConversation = () => PAGE_CHAT_RE.exec(location.pathname)?.[1]?.toLowerCase() ?? null;
 
 /** The request body as bytes, read before the real fetch consumes it. */
 function requestBytes(input: RequestInfo | URL, init?: RequestInit): Promise<Uint8Array | null> {
@@ -319,10 +212,9 @@ function install() {
     const completion = url ? COMPLETION_RE.exec(url) : null;
     const rpc = url ? RPC_RE.exec(url) : null;
     // Read the request body before it's consumed by the real fetch.
-    const requestSummary = completion ? summarizeRequest(input, init) : null;
+    const requestedModel = completion ? readRequestModel(input, init) : null;
     const rpcBody = rpc ? requestBytes(input, init) : null;
-    const startedAt = Date.now();
-    // Focus Mode: tell the extension a reply is streaming (and, below, when it ends).
+    // Tell the extension a reply is streaming (and, below, when it ends): the sidebar row's pulse.
     const streamEnd = () => completion && post('stream', { state: 'end', conversationId: completion[2] });
     if (completion) post('stream', { state: 'start', conversationId: completion[2] });
 
@@ -344,8 +236,8 @@ function install() {
         // Read a clone: the page keeps its own stream untouched.
         void watchRpc(rpc[1], rpcBody, rpc[1] === 'StreamTimeline' ? response.clone() : response).catch(() => undefined);
       }
-      if (completion && requestSummary && response.ok && response.body) {
-        void track(completion, requestSummary, response.clone(), startedAt).finally(streamEnd);
+      if (completion && requestedModel && response.ok && response.body) {
+        void track(completion, requestedModel, response.clone()).finally(streamEnd);
       } else {
         streamEnd();
       }

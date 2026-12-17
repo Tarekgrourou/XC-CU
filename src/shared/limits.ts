@@ -1,4 +1,4 @@
-import type { LimitsSnapshot, LimitWindow, ModelLimit } from './types';
+import type { LimitsSnapshot, LimitWindow, ModelLimit, UsageExtras } from './types';
 
 /* claude.ai exposes limits in two places, neither of which is a public API, so
  * everything here parses defensively and returns null rather than throwing:
@@ -67,7 +67,35 @@ function notLimited(v: unknown): boolean {
   return isObj(v) && (v.utilization === null || v.utilization === undefined) && v.percent_used == null && v.usage == null;
 }
 
-export function parseUsageApi(json: unknown, now = Date.now()): LimitsSnapshot | null {
+const nonNegativeInteger = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+
+/**
+ * Parses the explicit cents/UTC contract used by the preview fixtures. The live
+ * client does not select this adapter until Settings → Usage fields are verified.
+ */
+export function parseUsageExtras(raw: unknown): UsageExtras | null {
+  if (!isObj(raw)) return null;
+  const reset = isObj(raw.free_reset) ? raw.free_reset : null;
+  const count = nonNegativeInteger(reset?.count);
+  const freeReset = count !== null && count > 0 ? { count, expiresAt: toEpochMs(reset?.expires_at) } : null;
+  const c = isObj(raw.usage_credits) ? raw.usage_credits : null;
+  if (!c || c.currency !== 'USD' || typeof c.enabled !== 'boolean') return freeReset ? { freeReset, credits: null } : null;
+  const gift = isObj(c.free_credit) ? c.free_credit : null;
+  const giftCents = nonNegativeInteger(gift?.amount_cents);
+  return { freeReset, credits: {
+    enabled: c.enabled,
+    spending: c.spending === true,
+    spendingSince: toEpochMs(c.spending_since),
+    spentSinceCents: nonNegativeInteger(c.spent_since_cents),
+    balanceCents: nonNegativeInteger(c.balance_cents),
+    monthSpentCents: nonNegativeInteger(c.month_spent_cents),
+    monthCapCents: nonNegativeInteger(c.month_cap_cents),
+    freeCredit: giftCents === null ? null : { cents: giftCents, expiresAt: toEpochMs(gift?.expires_at) },
+  } };
+}
+
+export function parseUsageApi(json: unknown, now = Date.now(), extrasAdapter?: (json: unknown) => UsageExtras | null): LimitsSnapshot | null {
   if (!isObj(json)) return null;
   const session = parseWindow(json.five_hour);
   const weekly = parseWindow(json.seven_day);
@@ -88,7 +116,8 @@ export function parseUsageApi(json: unknown, now = Date.now()): LimitsSnapshot |
     else if (!notLimited(value)) modelKeysUnparsed.push(key);
   }
   if (!session && !weekly && modelWeekly.length === 0) return null;
-  return { session, weekly, modelWeekly, source: 'api', fetchedAt: now, modelKeysSeen, modelKeysUnparsed };
+  return { session, weekly, modelWeekly, source: 'api', fetchedAt: now, modelKeysSeen, modelKeysUnparsed,
+    ...(extrasAdapter ? { usageExtras: extrasAdapter(json) } : {}) };
 }
 
 const SESSION_KEYS = ['5h', 'five_hour', 'session', '5_hour'];
@@ -138,14 +167,24 @@ export function mergeLimits(prev: LimitsSnapshot | null, next: LimitsSnapshot): 
     modelWeekly: [...models.values()],
     source: next.source,
     fetchedAt: next.fetchedAt,
+    ...(prev.usageExtras ? { usageExtras: prev.usageExtras } : {}),
     modelKeysSeen: prev.modelKeysSeen,
     modelKeysUnparsed: prev.modelKeysUnparsed,
   };
 }
 
-/** A window whose reset time has passed has rolled over to 0%. */
+/**
+ * The window as last read, or null when there is none — including when its reset time has
+ * passed: the new window's usage is unknown until a fresh reading confirms it, so it is never
+ * reported as 0% (SPEC "Reset handling"; shared/limits-state.ts shows "updating…").
+ */
 export function effectiveWindow<T extends LimitWindow>(win: T | null, now: number): T | null {
   if (!win) return null;
-  if (win.resetsAt !== null && win.resetsAt <= now) return { ...win, utilization: 0, resetsAt: null };
+  if (win.resetsAt !== null && win.resetsAt <= now) return null;
   return win;
+}
+
+/** A stored window whose reset time has passed, waiting for a fresh reading. */
+export function awaitingReset(win: LimitWindow | null, now: number): boolean {
+  return !!win && win.resetsAt !== null && win.resetsAt <= now;
 }

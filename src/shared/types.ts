@@ -1,4 +1,7 @@
-import type { CalibrationSummary } from './calibration';
+import type { TipId } from './panel-tips';
+import type { ReplyCostSample } from './replyCost';
+import type { SurfaceHealth } from './surfaces';
+
 /** Lowercase model family parsed from the model id (see shared/models.ts) — open-ended, e.g. 'sonnet', 'opus', 'fable'. */
 export type ModelFamily = string;
 
@@ -50,12 +53,27 @@ export interface ModelLimit extends LimitWindow {
   label: string;
 }
 
+export interface UsageExtras {
+  freeReset: { count: number; expiresAt: number | null } | null;
+  credits: {
+    enabled: boolean;
+    spending: boolean;
+    spendingSince: number | null;
+    spentSinceCents: number | null;
+    balanceCents: number | null;
+    monthSpentCents: number | null;
+    monthCapCents: number | null;
+    freeCredit: { cents: number; expiresAt: number | null } | null;
+  } | null;
+}
+
 export interface LimitsSnapshot {
   session: LimitWindow | null;
   weekly: LimitWindow | null;
   modelWeekly: ModelLimit[];
   source: 'api' | 'stream';
   fetchedAt: number;
+  usageExtras?: UsageExtras | null;
   /** Settings → Usage response only: every model-limit key Claude sent, with its % (null = not limited) */
   modelKeysSeen?: Array<{ key: string; utilization: number | null }>;
   /** keys that looked like a limit but couldn't be read — a data bug to report */
@@ -70,68 +88,75 @@ export interface LimitSample {
 
 export type ThemePref = 'auto' | 'light' | 'dark';
 
-/** Independently toggleable modules under src/features. */
-export type FeatureId =
-  | 'contextMeter'
-  | 'compression'
-  | 'chatIndex'
-  | 'autoTagging'
-  | 'tokenDetector'
-  | 'paceIndicator'
-  | 'focusMode'
-  | 'replyForecast';
+/** Independently toggleable modules under src/features (settings v4). */
+export type FeatureId = 'contextMeter' | 'paceIndicator' | 'replyCost';
 
-export type PillDisplay = 'always' | 'near' | 'hover' | 'off';
+export type ContinuationTail = 0 | 2 | 4;
 
+/** Stored preferences, normalized on read. The corner pill is automatic. */
 export interface Settings {
-  /** 1 (implicit) or 2; see normalizeSettings */
+  /** Older shapes are migrated by normalizeSettings. */
   settingsVersion: number;
-  theme: ThemePref;
-  /** Floating pill on claude.ai: Always / Only near the limit / On hover / Off. (v1–2: `showWidget`, `showPill`) */
-  pillMode: PillDisplay;
-  /** "Near limit" threshold (50–95, step 5): the pill's near-limit mode and the warning colour on every surface. */
-  nearLimitPct: number;
+  // Show usage
+  showBadge: boolean;
   /** The product row in Claude's sidebar; clicking it opens the panel. */
   showSidebarItem: boolean;
-  trackingEnabled: boolean;
-  showBadge: boolean;
-  /** Desktop notification at 80% / 95% of a limit. */
+  /** Usage line in the row under Claude's message box. */
+  composerLine: boolean;
+  showDailyAllowance: boolean;
+  /** "Near limit" threshold (50–95, step 5): the warning colour on every surface. */
+  nearLimitPct: number;
+  // Panel
+  theme: ThemePref;
+  features: Record<FeatureId, boolean>;
+  // Notifications
+  /** Desktop notification near a limit. */
   notifyLimits: boolean;
   /** Desktop notification when a limit you'd run high on resets. */
   notifyReset: boolean;
-  /** "Long chat" hint above Claude's message box. */
-  showChatHint: boolean;
-  features: Record<FeatureId, boolean>;
-  /** Focus Mode: how long a revealed panel stays without interaction. */
-  focusAutoHideMs: 3000 | 5000 | 10000;
-  /** Focus Mode: collapse while Claude replies, but don't hide at the edge afterwards. */
-  focusAlwaysShow: boolean;
-  /** Auto tagging: also show a conversation type (Coding, Research…) when confident. Off by default. */
-  showCategories: boolean;
-  /** Chat index: show "Organize with Claude" (places a request in the composer; never sends). */
-  showOrganize: boolean;
-  /** Usage line in the row under Claude's message box. */
-  composerLine: boolean;
-  /** 'text', or a thin session bar with the text. */
-  composerLineStyle: 'text' | 'bar';
-  /** Which items the composer line shows, in this order; dropped from the end when space is short. */
-  composerLineItems: Record<'session' | 'context' | 'repliesLeft' | 'weekly', boolean>;
-  /** Show debug info (surface states) in the panel. */
+  notifyFreeResetExpiry: boolean;
+  notifyMondayRecap: boolean;
+  continueTailMessages: ContinuationTail;
+  showPanelTips: boolean;
+  hiddenTips: TipId[];
+  // Data & privacy
+  trackingEnabled: boolean;
+  /** Show debug info (surface states, migration, event count) in the panel. */
   showDebug: boolean;
 }
 
-export interface WidgetPosition {
-  /** distance of the widget's bottom-right corner from the viewport's right edge */
-  right: number;
-  bottom: number;
+/** Which tracked replies a view needs (the background owns the IndexedDB `events` store). */
+export interface EventsQuery {
+  /** replies at or after this time */
+  since?: number;
+  /** plus every reply of this chat, whatever its age */
+  conversationId?: string | null;
 }
 
-export type WidgetView = 'overview' | 'chat' | 'dashboard';
+/** `cu.eventsInfo`: bumped by the background after every change to the tracked replies. */
+export interface EventsInfo {
+  rev: number;
+  count: number;
+  /** 'storage' while the v4 migration is pending (replies still in `cu.events`) */
+  where: 'indexeddb' | 'storage';
+  /** model families with a reply in the last 30 days (the switch suggestion) */
+  recentFamilies?: ModelFamily[];
+}
 
+/** `cu.migration`: state of the settings v4 / IndexedDB v5 migration. */
+export interface MigrationMarker {
+  version: 4;
+  state: 'done' | 'pending';
+  attempts: number;
+  lastError: string | null;
+  /** records in `cu.events` without a numeric `ts`: not copied */
+  skippedInvalid: number;
+  at: number;
+}
+
+/** The panel's place is fixed (HANDOFF §2 rule 8): only whether it is folded is kept. */
 export interface UiState {
-  position: WidgetPosition | null;
   collapsed: boolean;
-  view: WidgetView;
 }
 
 export type LimitsFailure = 'signed-out' | 'no-org' | 'http' | 'parse';
@@ -155,84 +180,23 @@ export interface SyncHealth {
 }
 
 export interface StoreState {
+  /** only what the view asked for (see useStore's scope); [] when it asked for none */
   events: UsageEvent[];
+  eventsInfo: EventsInfo | null;
+  migration: MigrationMarker | null;
+  /** last valid measured reply costs (cu.replyCosts) */
+  replyCosts: ReplyCostSample[];
+  /** failing surfaces per open claude.ai tab (cu.surfaceHealth) */
+  surfaceHealth: SurfaceHealth;
+  recapDismissed: string | null;
   conversations: Record<string, ConversationMeta>;
   limits: LimitsSnapshot | null;
   limitHistory: LimitSample[];
-  /** replies-left calibration, per model family */
-  calibration: Record<string, CalibrationSummary>;
   settings: Settings;
   ui: UiState;
+  welcomePending: boolean;
   health: SyncHealth;
 }
-
-// ---- chat index ------------------------------------------------------------------
-
-export type ChatCategory =
-  | 'Coding'
-  | 'Research'
-  | 'Writing'
-  | 'Documentation'
-  | 'Planning'
-  | 'Strategy'
-  | 'Analysis'
-  | 'General';
-
-/** A chat as listed by claude.ai (no message text). */
-export interface ChatListItem {
-  id: string;
-  title: string;
-  summary?: string;
-  createdAt: number;
-  updatedAt: number;
-  claudeProjectId?: string | null;
-  claudeProjectName?: string | null;
-}
-
-/** Locally stored metadata for one chat (IndexedDB, extension origin). */
-export interface ChatRecord {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  /** The real Claude Project this chat belongs to (from claude.ai) — only this is ever called a "Project". */
-  claudeProjectId: string | null;
-  claudeProjectName: string | null;
-  /** Automatic (or user-chosen) grouping for chats; "Unsorted" when none. Never called a project. */
-  collection: string;
-  category: ChatCategory;
-  /** 0–1; automatic categories are shown only at or above CATEGORY_CONFIDENCE */
-  categoryConfidence: number;
-  /** best confident phrase, '' when none */
-  topic: string;
-  /** ≤ 3, confident only (or user-edited) */
-  tags: string[];
-  /** top terms, unthresholded — internal, for collection matching */
-  keywords: string[];
-  /** this chat's contribution to document frequencies, so updates stay incremental */
-  terms?: string[];
-  /** Fields the user changed by hand; re-analysis, sync and migrations never overwrite them. */
-  edited: { collection?: boolean; tags?: boolean; category?: boolean };
-  /** Set once the user has changed anything on this chat by hand; later automatic features skip such chats. */
-  userEdited?: boolean;
-  analyzedFrom: 'none' | 'title' | 'transcript';
-  analyzedAt: number | null;
-  /** No usable text (placeholder or empty title, messages couldn't be read): kept in Unsorted, untagged, retryable. */
-  unreadable?: boolean;
-  /** Start of the first message (or claude.ai's summary), ≤ 100 chars — what "Organize with Claude" sends. */
-  snippet?: string;
-  /** Collection and tags came from an accepted "Organize with Claude" suggestion: automatic analysis
-   * keeps them (like an edit), but unlike `userEdited` a later organize pass may still include the chat. */
-  organized?: boolean;
-}
-
-export type ChatEdit =
-  | { op: 'add-tag'; id: string; tag: string }
-  | { op: 'remove-tag'; id: string; tag: string }
-  | { op: 'set-category'; id: string; category: ChatCategory }
-  | { op: 'set-collection'; id: string; collection: string }
-  | { op: 'rename-collection'; from: string; to: string };
 
 export interface Snapshot {
   chatId: string;

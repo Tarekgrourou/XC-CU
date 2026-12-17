@@ -1,26 +1,20 @@
-import type { OrganizeReply } from '../features/chat-index/organizeCapture';
-import type { WidgetView } from '../shared/types';
-
 /** In-page event bus between Claude DOM hooks, the page relay and the React widget. */
 
 export interface BusEvents {
-  /** open the floating panel on a tab (sidebar row, background request) */
-  'open-panel': { view: WidgetView };
+  /** open the floating panel (composer line) */
+  'open-panel': void;
   /** the sidebar row: open the panel, or close it if it's already open */
   'toggle-panel': void;
-  'open-index': void;
-  /** open "Continue in new chat" for the current chat */
-  'open-continue': void;
-  /** Claude started/finished streaming a reply (Focus Mode) */
+  /** the composer line's link: open "Continue in new chat" for the open chat */
+  continue: void;
+  /** Claude started/finished streaming a reply */
   stream: { state: 'start' | 'end'; conversationId: string };
   /** a completion finished and was reported */
   completion: { conversationId: string };
   /** a transcript was (re)loaded into the cache */
   transcript: { conversationId: string };
-  /** Claude's snapshot for a chat was captured */
-  snapshot: { chatId: string };
-  /** Claude replied to an "Organize with Claude" request (validated, or why it was rejected) */
-  'organize-reply': OrganizeReply;
+  /** Claude answered a snapshot request: ready = stored as the chat's snapshot; unreadable = not in the format */
+  snapshot: { chatId: string; status: 'ready' | 'unreadable' };
 }
 
 export type BusEvent = keyof BusEvents;

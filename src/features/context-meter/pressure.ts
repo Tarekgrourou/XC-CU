@@ -1,7 +1,7 @@
 import { formatCompact } from '../../shared/format';
 import { DEFAULT_CONTEXT_WINDOW, type ContextWindow } from '../../shared/models';
 
-export type PressureLevel = 'light' | 'growing' | 'heavy' | 'near-limit';
+export type PressureLevel = 'fresh' | 'growing' | 'heavy' | 'near-limit';
 
 /** Colour meaning, shared by every surface: neutral progress, mustard warning, red critical. */
 export type StatusTone = 'neutral' | 'caution' | 'danger';
@@ -12,23 +12,23 @@ export interface Pressure {
   pct: number;
   tokens: number;
   max: number;
-  /** The status name, identical on every surface: Light · Growing · Heavy · Near limit */
+  /** The status name, identical on every surface: Fresh · Growing · Heavy · Near limit */
   label: string;
   /** One line of advice, null when there's nothing to do */
   recommendation: string | null;
   tone: StatusTone;
 }
 
-/** Light < 50% · Growing 50–75% · Heavy 75–90% · Near limit ≥ 90%. */
+/** Fresh < 50% · Growing 50–75% · Heavy 75–90% · Near limit ≥ 90%. */
 export function levelFor(pct: number): PressureLevel {
   if (pct >= 90) return 'near-limit';
   if (pct >= 75) return 'heavy';
   if (pct >= 50) return 'growing';
-  return 'light';
+  return 'fresh';
 }
 
 export const PRESSURE_COPY: Record<PressureLevel, Omit<Pressure, 'level' | 'pct' | 'tokens' | 'max'>> = {
-  light: { label: 'Light', recommendation: null, tone: 'neutral' },
+  fresh: { label: 'Fresh', recommendation: null, tone: 'neutral' },
   growing: { label: 'Growing', recommendation: null, tone: 'neutral' },
   heavy: {
     label: 'Heavy',
@@ -53,7 +53,7 @@ export function contextInfoText(window: ContextWindow, unmeasuredFiles = 0): str
   const which = window.known && window.model
     ? `Context window: ${size} (${window.model.label}).`
     : window.model
-      ? `Context window: assumed ${size} (no window on record for ${window.model.label}).`
+      ? `Context window: assumed ${size} (not verified for ${window.model.label}).`
       : `Context window: assumed ${size} (model not detected).`;
   const files = unmeasuredFiles > 0 ? ` ${unmeasuredFiles} attached file(s) couldn't be measured.` : '';
   return `Estimate from the chat's visible text. Excludes files, images, project knowledge and system instructions.${files} ${which}`;

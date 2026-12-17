@@ -1,0 +1,155 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R3Map</title>
+<style>body{margin:0}*{font-family:Inter,"Segoe UI",Arial,sans-serif !important}button{display:flex;align-items:center;justify-content:center;box-sizing:border-box}</style></head>
+<body><template id="board">
+
+<div style="width: 1600px; height: 1300px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 36px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 40px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">ROUND 3 · RETHINK</span>
+      <h1 style="margin: 0; font-size: 40px; line-height: 46px; font-weight: 600; letter-spacing: -0.02em">Four questions, three layers</h1>
+    </div>
+    <p style="margin: 0; max-width: 680px; font-size: 14px; line-height: 21px; color: #3F3F46">Rounds 1 and 2 fixed the words. This round fixes the structure. XC-CU exists to answer four questions, asked at very different moments. Each screen now answers the questions of its moment and nothing else.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{ questions }}" as="q" hint-placeholder-count="4">
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="width: 28px; height: 28px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap">{{ q.n }}</span>
+          <span style="font-size: 12px; font-weight: 600; color: #52525B">{{ q.often }}</span>
+        </div>
+        <h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em">{{ q.q }}</h2>
+        <span style="font-size: 13px; line-height: 19px; color: #3F3F46">{{ q.answer }}</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px">
+          <sc-for list="{{ q.where }}" as="w" hint-placeholder-count="2">
+            <span style="font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #F5F5F7; border: 1px solid #DCDCE1; color: #3F3F46">{{ w }}</span>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{ layers }}" as="l" hint-placeholder-count="3">
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0; font-size: 17px; font-weight: 600">{{ l.name }}</h2>
+          <span style="font-size: 12px; color: #52525B">{{ l.when }}</span>
+        </div>
+        <span style="font-size: 13px; line-height: 19px; color: #3F3F46">{{ l.job }}</span>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+          <sc-for list="{{ l.items }}" as="i" hint-placeholder-count="4">
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 17px"><span style="font-weight: 600">{{ i.a }}</span><span style="color: #52525B; text-align: right">{{ i.b }}</span></div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; gap: 20px; align-items: stretch">
+    <div style="flex: 1.6 1 0; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 600">What changes from v3</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px">
+        <sc-for list="{{ changes }}" as="c" hint-placeholder-count="8">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 13px; font-weight: 600">{{ c.t }}</span>
+            <span style="font-size: 12px; line-height: 17px; color: #3F3F46">{{ c.d }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="flex: 1 1 0; background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 600">Hard limits we design around</h2>
+      <sc-for list="{{ limits }}" as="x" hint-placeholder-count="5">
+        <div style="display: flex; gap: 10px; font-size: 12px; line-height: 17px; color: #3F3F46">
+          <span style="width: 6px; height: 6px; margin-top: 6px; flex-shrink: 0; border-radius: 999px; background: #18181B"></span><span>{{ x }}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</template><div id="root"></div>
+<script>
+class DCLogic { constructor(){ this.props = {}; } }
+function look(scope, expr){
+  expr = expr.trim();
+  if (expr === 'true') return true; if (expr === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+  if (/^'.*'$/.test(expr)) return expr.slice(1, -1);
+  return expr.split('.').reduce((o, k) => (o == null ? undefined : o[k]), scope);
+}
+function fill(str, scope){
+  return str.replace(/\{\{([^}]+)\}\}/g, (m, e) => { const v = look(scope, e); return v == null ? '' : String(v); });
+}
+function expand(node, scope){
+  const outNodes = [];
+  if (node.nodeType === 3) { outNodes.push(document.createTextNode(fill(node.nodeValue, scope))); return outNodes; }
+  if (node.nodeType !== 1) return outNodes;
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'sc-for') {
+    const m = (node.getAttribute('list') || '').match(/\{\{([^}]+)\}\}/);
+    const list = m ? look(scope, m[1]) : [];
+    const as = node.getAttribute('as') || 'item';
+    (list || []).forEach((item, i) => {
+      const s = Object.assign(Object.create(scope), { [as]: item, index: i });
+      node.childNodes.forEach(c => outNodes.push(...expand(c, s)));
+    });
+    return outNodes;
+  }
+  if (tag === 'sc-if') {
+    const m = (node.getAttribute('value') || '').match(/\{\{([^}]+)\}\}/);
+    const v = m ? look(scope, m[1]) : false;
+    const truthy = Array.isArray(v) ? v.length > 0 : !!v;
+    if (truthy) node.childNodes.forEach(c => outNodes.push(...expand(c, scope)));
+    return outNodes;
+  }
+  const el = document.createElementNS(node.namespaceURI, node.localName);
+  for (const a of node.attributes) el.setAttribute(a.name, fill(a.value, scope));
+  node.childNodes.forEach(c => expand(c, scope).forEach(n => el.appendChild(n)));
+  outNodes.push(el);
+  return outNodes;
+}
+
+class Component extends DCLogic {
+  renderVals() {
+    const questions = [
+      { n: '1', often: 'EVERY FEW MINUTES', q: 'Can I keep going?', answer: 'The most urgent limit, how much of it is used, and when it changes. Answered without a click.', where: ['Composer line', 'Sidebar chip', 'Badge'] },
+      { n: '2', often: 'WHEN RUNNING LOW', q: 'How do I get more?', answer: 'Ways back, cheapest first: wait, a free reset, usage credits. Shown only when they matter.', where: ['Panel', 'Popup · Today'] },
+      { n: '3', often: 'WHILE WORKING', q: 'How do I make it last?', answer: 'What this chat costs per reply, when to start fresh, and one tip that fits the moment.', where: ['Panel · This chat', 'Tip'] },
+      { n: '4', often: 'ONCE A WEEK', q: 'Where did it go?', answer: 'Days, models and platforms over 7, 30 or 90 days. For curiosity and planning, never in the way.', where: ['Popup · History'] }
+    ];
+    const layers = [
+      { name: 'Glance', when: 'always on, no click', job: 'One sentence about the most urgent limit. Quiet grey while on track, colour only when something needs you.',
+        items: [{ a: 'Composer line', b: 'the main glance, where you spend' }, { a: 'Sidebar row', b: 'the door to the panel' }, { a: 'Toolbar badge', b: 'from any tab' }, { a: 'Corner pill', b: 'only if the two above can\u2019t show' }] },
+      { name: 'Panel', when: 'on claude.ai, one click', job: 'Now. Your limits, ways back when you\u2019re low, this chat, one tip. Reads top to bottom and fits above the message box.',
+        items: [{ a: 'Status', b: 'the head sentence' }, { a: 'Limits', b: 'hero only when one needs you' }, { a: 'Ways back', b: 'only when almost out or out' }, { a: 'This chat · Tip', b: 'cost per reply, one tip' }] },
+      { name: 'Popup', when: 'from any tab', job: 'Today and History. Two tabs, each fits Chrome\u2019s 600 px popup without scrolling. Settings open as a full page.',
+        items: [{ a: 'Today', b: 'limits, coming up, resets and credits' }, { a: 'History', b: 'days, models, where it went' }, { a: 'Settings', b: 'full page, grouped by question' }, { a: 'Notifications', b: 'the head sentence, sent by Chrome' }] }
+    ];
+    const changes = [
+      { t: 'Ways back', d: 'Wait, free reset, usage credits, in one ordered list. Replaces scattered advice.' },
+      { t: 'Coming up', d: 'One timeline of everything with a date: session back, weekly reset, a reset or credit expiring.' },
+      { t: 'Cost per reply, per chat', d: '"Each reply here ~4% of your session" turns chat size into something you feel.' },
+      { t: 'Replies left', d: 'Near the end, "~2 replies left at this chat\u2019s size" beats a percentage.' },
+      { t: 'Quiet when calm', d: 'On track, glance surfaces are grey text, no chip. Colour means look now.' },
+      { t: 'Popup in two tabs', d: 'Today and History. The old single scroll mixed now and last month.' },
+      { t: 'Tips that refresh', d: 'One at a time, matched to the moment, new each day and after a reset.' },
+      { t: 'Where it went', d: 'Claude\u2019s own platform figures plus Chat vs Design seen in this browser.' }
+    ];
+    const limits = [
+      'Chrome popups are at most 800 \u00d7 600 px. Both tabs fit without scrolling.',
+      'XC-CU never presses Reset, buys credits or turns them on. It links to Settings \u2192 Usage.',
+      'Only claude.ai data. Claude Code in a terminal is invisible to the browser and never guessed.',
+      'Never sends a message. Continue in new chat only fills the message box.',
+      'Status words stay: On track, Running fast, Near limit, Almost out, Out until \u2026'
+    ];
+    return { questions, layers, changes, limits };
+  }
+}
+
+const vals = new Component().renderVals();
+const tpl = document.getElementById('board').content;
+const root = document.getElementById('root');
+tpl.childNodes.forEach(c => expand(c, vals).forEach(n => root.appendChild(n)));
+</script></body></html>

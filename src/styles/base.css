@@ -1,0 +1,181 @@
+/* Scoped reset and shared utilities. Colours, radii and type come from design/tokens.css. */
+
+/* Scoped reset (Tailwind preflight is disabled — see tailwind.config.js). */
+/* :where() keeps the reset at zero specificity so Tailwind utilities always win. */
+:where(.cu-root, .cu-root *, .cu-root *::before, .cu-root *::after) {
+  box-sizing: border-box;
+  border: 0 solid;
+  margin: 0;
+  padding: 0;
+}
+
+.cu-root {
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+  text-align: left;
+  letter-spacing: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(.cu-root) :where(button, select, input) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  line-height: inherit;
+}
+
+:where(.cu-root) :where(ul, ol) {
+  list-style: none;
+}
+
+:where(.cu-root) :where(button) {
+  cursor: pointer;
+}
+
+:where(.cu-root) :where(svg) {
+  display: block;
+  flex-shrink: 0;
+}
+
+:where(.cu-root) :focus {
+  outline: none;
+}
+
+.cu-root :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+.cu-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cu-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-control) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cu-root *,
+  .cu-root *::before,
+  .cu-root *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ---- panel (v2 step 5.2) ----------------------------------------------------------------
+ * Only what components.css doesn't cover, with the board's values (CapsuleLight, MoreStates,
+ * Notices). Colours, radii and spacing come from the tokens. */
+
+/* Head stays put; everything under it scrolls when the window is short. */
+.cu-panel { max-width: calc(100vw - 32px); overflow: hidden; transform-origin: bottom right; }
+.cu-panel-body { display: flex; flex-direction: column; gap: var(--space-1\.5); min-height: 0; overflow-y: auto; }
+.cu-panel .xc-head > .xc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-panel .xc-icon-btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.cu-panel .xc-icon-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--radius-pill); }
+
+/* Open: 220 ms ease-out, growing up from the head's corner (HANDOFF §5 motion). Reduced motion → instant (above). */
+@keyframes cu-panel-open {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.cu-panel-open { animation: cu-panel-open 220ms ease-out both; }
+
+.xc-bar > i, .xc-time > i { transition: width 400ms ease-out; }
+
+/* Action: instruction text when Claude's model menu can't be opened for the user. */
+.cu-dialog .xc-btn { height: var(--height-button); font-size: var(--text-body); }
+.cu-instruction, .cu-snap-chip { white-space: nowrap; }
+.cu-instruction { margin: 0; padding: 10px 12px; border-radius: var(--radius-pill); background: var(--surface-sunken); font-size: 13px; line-height: 18px; font-weight: 600; text-align: center; color: var(--ink); }
+.cu-wait { margin: 2px 4px 4px; }
+
+/* Notice: one note, at most one way out. Dashed = nothing to do. */
+.cu-notice { gap: var(--space-2); }
+.cu-notice.is-dashed { background: var(--surface); border: 1px dashed var(--line-control); }
+.cu-notice b { font-size: 13px; line-height: 18px; font-weight: 600; }
+.cu-notice p { margin: 0; font-size: 12px; line-height: 18px; color: var(--ink-2); }
+
+/* This chat */
+.cu-chat { gap: 10px; }
+.cu-ctx-size { font-size: 15px; line-height: 20px; font-weight: 600; }
+.cu-ctx-size > span { font-weight: 400; color: var(--ink-3); }
+.cu-ctx-hint { margin: 0; font-size: 11px; line-height: 16px; color: var(--ink-3); }
+
+/* Footer: reply cost label on the left */
+.cu-foot-label { color: var(--ink-3); }
+.cu-foot-label > span { color: var(--ink); }
+
+/* First run */
+.cu-welcome { margin: 0; font-size: 20px; line-height: 27px; font-weight: 600; letter-spacing: -0.01em; }
+.cu-steps { font-size: 13px; line-height: 19px; color: var(--ink-2); }
+.cu-steps > div { display: flex; gap: var(--space-3); }
+.cu-steps > div > span:first-child { color: var(--ink-3); } /* board #71717A; rule 10: muted text on grey is --ink-3 */
+.cu-disclaimer { padding: 2px var(--space-3) 6px; font-size: 11px; line-height: 15px; color: var(--ink-meta); }
+
+/* ---- corner pill (v2 step 5.3) ----------------------------------------------------------
+ * Rest = .xc-pill; hover = .xc-head with the open button (board System, "One object, three
+ * sizes"). Anchored bottom-right, so growing widens it to the left. */
+.cu-pill, .cu-pill-head { font-family: var(--font-sans); cursor: pointer; white-space: nowrap; }
+.cu-pill-head { padding: 0 6px 0 var(--space-4); box-shadow: var(--shadow-pill); max-width: calc(100vw - 32px); animation: cu-pill-grow 150ms ease-out both; }
+.cu-pill-head > .xc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.xc-pill.is-hollow { background: var(--surface); border-color: var(--line); color: var(--ink-3); }
+.cu-pill-open { width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.cu-pill:focus-visible, .cu-pill-head:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Reveals from the right edge leftwards; no scaling, so the text never stretches. */
+@keyframes cu-pill-grow {
+  from { clip-path: inset(0 0 0 35% round var(--radius-pill)); }
+  to { clip-path: inset(0 0 0 0 round var(--radius-pill)); }
+}
+
+/* ---- sidebar row (v2 step 5.4) -----------------------------------------------------------
+ * Board Light "Sidebar row · expanded and rail". A hover tint like Claude's own rows, never a
+ * selected-item background. The rail dot only when something needs attention. */
+.cu-sb-row { transition: background-color 150ms ease-out; }
+.cu-sb-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.cu-sb-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: -2px; }
+.cu-sb-row .xc-chip { flex-shrink: 0; }
+/* On the rail the chip goes at once — before React re-renders — so the placement check measures the rail row. */
+:host([data-compact]) [data-cu-chip] { display: none; }
+.cu-rail-dot { position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; box-sizing: border-box; border-radius: var(--radius-pill); border: 1.5px solid var(--page); background: var(--neutral); }
+.cu-rail-dot.is-warn { background: var(--warn); }
+.cu-rail-dot.is-crit { background: var(--crit); }
+
+/* ---- composer line (v2 step 5.5) ---------------------------------------------------------
+ * Board Light "Composer line": the .xc-chip.is-line chip (tone from the panel head), then
+ * "{Heavy chat} · Continue in new chat" in --ink-2 with the link in ink, 600. */
+.cu-line-measure { position: absolute; inset: 0; visibility: hidden; pointer-events: none; overflow: hidden; }
+.cu-line-measure > .cu-line { width: max-content; }
+.cu-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; height: 100%; white-space: nowrap; font-size: var(--text-label); }
+.cu-line-open { display: inline-flex; border-radius: var(--radius-pill); cursor: pointer; }
+.cu-line-open:focus-visible, .cu-line-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
+.cu-line-chat { color: var(--ink-2); font-size: var(--text-label); white-space: nowrap; }
+.cu-line-link { color: var(--ink); font-weight: 600; cursor: pointer; }
+.cu-line-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- Continue in new chat (HANDOFF §6.4; boards "Continue in new chat", "dialog errors") ---- */
+.cu-dialog { position: relative; width: 440px; max-width: 100%; max-height: min(90vh, 760px); box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 26px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-dialog); overflow: hidden; font-family: var(--font-sans); }
+.cu-dialog:focus { outline: none; }
+.cu-dialog-head { display: flex; align-items: flex-start; gap: 12px; padding: 12px 8px 8px 14px; }
+.cu-dialog-title { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.cu-dialog-sub { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-dialog-close { width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-3); }
+.cu-dialog-close:hover { color: var(--ink); }
+.cu-dialog-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cu-dialog-foot { display: flex; flex-direction: column; gap: 10px; padding: 10px 8px 6px; }
+.cu-dialog .xc-btn:disabled { opacity: 0.4; cursor: default; }
+
+.cu-improve { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: 1px solid var(--line-soft); background: var(--surface); }
+.cu-improve.is-waiting { border-style: dashed; border-color: var(--line-control); }
+.cu-improve.is-muted { background: var(--surface-sunken); border-color: var(--line); }
+.cu-improve.is-muted .cu-improve-icon { color: var(--ink-2); }
+.cu-improve-icon { flex-shrink: 0; }
+.cu-improve-text { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 17px; color: var(--ink-2); }
+.cu-improve.is-warn .cu-improve-text, .cu-improve.is-muted .cu-improve-text { color: var(--ink); }
+.cu-spinner { width: 18px; height: 18px; flex-shrink: 0; box-sizing: border-box; border-radius: var(--radius-pill); border: 2px solid var(--line-control); border-top-color: var(--ink); animation: cu-spin 0.9s linear infinite; }
+@keyframes cu-spin { to { transform: rotate(360deg); } }

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XC-CU · Capsule light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#18181B}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 1600px; height: 1660px; box-sizing: border-box; padding: 64px 60px; background: #F1F1F3; font-family: Inter, system-ui, sans-serif; color: #18181B; display: flex; flex-direction: column; gap: 44px; font-feature-settings: 'tnum' 1">
+
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 40px">
+    <div style="display: flex; align-items: baseline; gap: 16px; flex-shrink: 0">
+      <span style="font-size: 13px; font-weight: 600; color: #52525B">DIRECTION A · LIGHT</span>
+      <h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em">Capsule</h1>
+    </div>
+    <span style="font-size: 14px; line-height: 21px; color: #3F3F46; max-width: 880px; text-align: right">One object at three sizes. The corner pill is the panel's head, so opening the panel never changes what you were looking at. Light by default; the head pill is the only part that takes colour.</span>
+  </div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <sc-for list="{{ states }}" as="s" hint-placeholder-count="3">
+      <div style="width: 340px; display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 12px; font-weight: 600; color: #52525B">{{ s.caption }}</span>
+
+        <div style="align-self: flex-end; height: 36px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; background: {{ s.pillBg }}; border: 1px solid {{ s.pillLine }}; color: {{ s.pillInk }}; font-size: 13px; font-weight: 500; box-shadow: 0 6px 16px rgba(24,24,27,0.08)">
+          <span style="width: 7px; height: 7px; border-radius: 999px; background: {{ s.dot }}"></span>{{ s.glance }}
+        </div>
+
+        <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+
+          <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 16px; border-radius: 999px; background: {{ s.pillBg }}; border: 1px solid {{ s.pillLine }}">
+            <span style="width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; background: {{ s.dot }}"></span>
+            <span style="flex-grow: 1; font-size: 13px; font-weight: 500; color: {{ s.pillInk }}">{{ s.head }}</span>
+            <button aria-label="Close panel" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ s.iconInk }}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <button aria-label="Settings" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: {{ s.iconInk }}; display: flex; align-items: center; justify-content: center; padding: 0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+            </button>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px 12px 6px">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end">
+              <span style="font-size: 56px; line-height: 52px; font-weight: 600; letter-spacing: -0.04em; color: {{ s.heroInk }}">{{ s.pct }}</span>
+              <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-bottom: 3px">
+                <span style="font-size: 13px; font-weight: 600">{{ s.label }}</span>
+                <span style="font-size: 12px; color: #52525B">{{ s.reset }}</span>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 5px">
+              <div style="position: relative; height: 8px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.usedW }}; border-radius: 999px; background: {{ s.fill }}"></div>
+              </div>
+              <div style="position: relative; height: 2px; border-radius: 999px; background: #EDEDF0">
+                <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ s.timeW }}; border-radius: 999px; background: #A1A1AA"></div>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 12px">
+              <span style="color: #52525B">{{ s.timeNote }}</span>
+              <span style="font-weight: 600; color: {{ s.paceInk }}">{{ s.pace }}</span>
+            </div>
+          </div>
+
+          <sc-if value="{{ s.hasAction }}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 4px">
+              <button style="height: 42px; border: 0; border-radius: 999px; background: #18181B; color: #FFFFFF; font: 600 13px Inter, sans-serif">{{ s.action }}</button>
+              <span style="font-size: 11px; color: #71717A; text-align: center">{{ s.actionNote }}</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{ s.hasWait }}" hint-placeholder-val="{{ false }}">
+            <div style="margin: 2px 4px 4px; height: 38px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; border: 1px dashed #D4D4D8; font-size: 13px; color: #3F3F46">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ s.wait }}
+            </div>
+          </sc-if>
+
+          <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+            <sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; gap: 6px">
+                <div style="display: flex; justify-content: space-between; font-size: 13px">
+                  <span style="color: #3F3F46">{{ r.name }}</span>
+                  <span style="font-weight: 600">{{ r.pct }}</span>
+                </div>
+                <div style="position: relative; height: 4px; border-radius: 999px; background: #E4E4E7">
+                  <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ r.pct }}; border-radius: 999px; background: #52525B"></div>
+                </div>
+                <span style="font-size: 11px; color: {{ r.metaInk }}">{{ r.meta }}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #F5F5F7">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <span style="font-size: 12px; color: #52525B">This chat</span>
+              <span style="font-size: 12px; font-weight: 600; color: {{ s.ctxInk }}">{{ s.ctxStatus }}</span>
+            </div>
+            <span style="font-size: 15px; font-weight: 600">{{ s.ctxTokens }} <span style="font-weight: 400; color: #52525B">tokens</span></span>
+            <div style="display: flex; gap: 3px; height: 4px">
+              <sc-for list="{{ s.ctxSegs }}" as="g" hint-placeholder-count="4">
+                <span style="flex-grow: {{ g.grow }}; position: relative; border-radius: 999px; background: #E4E4E7; overflow: hidden">
+                  <span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ g.fill }}; background: {{ g.c }}"></span>
+                </span>
+              </sc-for>
+            </div>
+            <sc-if value="{{ s.ctxHint }}" hint-placeholder-val="{{ false }}">
+              <span style="font-size: 11px; color: #52525B">{{ s.ctxHint }}</span>
+            </sc-if>
+            <button style="height: 38px; border-radius: 999px; border: {{ s.btnLine }}; background: {{ s.btnBg }}; color: {{ s.btnInk }}; font: 600 13px Inter, sans-serif">Continue in new chat</button>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; padding: 6px 12px 6px; font-size: 11px">
+            <span style="color: #52525B">Reply cost <span style="color: #18181B">{{ s.cost }}</span></span>
+            <span style="color: #71717A">Synced 2m ago</span>
+          </div>
+        </div>
+      </div>
+    </sc-for>
+
+    <div style="width: 340px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">FIRST RUN</span>
+      <div style="align-self: flex-end; height: 36px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E4E7; color: #52525B; font-size: 13px; font-weight: 500; box-shadow: 0 6px 16px rgba(24,24,27,0.08)">
+        <span style="width: 7px; height: 7px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #A1A1AA"></span>XC-CU
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E6E6E9; border-radius: 26px; padding: 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 18px 44px rgba(24,24,27,0.09)">
+        <div style="height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 999px; background: #F5F5F7; border: 1px solid #DCDCE1">
+          <span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 999px; border: 1.5px solid #A1A1AA"></span>
+          <span style="font-size: 13px; color: #52525B">Waiting for claude.ai</span>
+        </div>
+        <div style="padding: 14px 12px 4px; display: flex; flex-direction: column; gap: 14px">
+          <p style="margin: 0; font-size: 20px; line-height: 27px; font-weight: 600; letter-spacing: -0.01em">See your Claude limits, and how heavy each chat is.</p>
+          <div style="display: flex; flex-direction: column; gap: 5px">
+            <div style="height: 8px; border-radius: 999px; background: #EDEDF0"></div>
+            <div style="height: 2px; border-radius: 999px; background: #EDEDF0"></div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: #F5F5F7; font-size: 13px; line-height: 19px; color: #3F3F46">
+          <div style="display: flex; gap: 12px"><span style="color: #71717A">1</span><span>Your limits appear within a few seconds of opening claude.ai.</span></div>
+          <div style="display: flex; gap: 12px"><span style="color: #71717A">2</span><span>Open a chat. Its size shows after your next reply.</span></div>
+          <div style="display: flex; gap: 12px"><span style="color: #71717A">3</span><span>Everything stays in this browser.</span></div>
+        </div>
+        <span style="padding: 2px 12px 6px; font-size: 11px; color: #71717A">Unofficial · not affiliated with Anthropic</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 48px; align-items: flex-start">
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">SIDEBAR ROW · EXPANDED AND RAIL</span>
+      <div style="display: flex; gap: 16px">
+        <div style="width: 264px; box-sizing: border-box; padding: 10px; border-radius: 16px; background: #F8F8F7; border: 1px solid #E4E4E7; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #3F3F46">
+          <div style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #D4D4D8"></span>New chat</div>
+          <div style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #D4D4D8"></span>Projects</div>
+          <sc-for list="{{ sidebar }}" as="b" hint-placeholder-count="3">
+            <div style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+              <span style="flex-grow: 1">XC-CU</span>
+              <span style="height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 999px; background: {{ b.bg }}; border: 1px solid {{ b.line }}; color: {{ b.ink }}; font-size: 12px; font-weight: 600">
+                <span style="width: 6px; height: 6px; border-radius: 999px; background: {{ b.dot }}"></span>{{ b.pct }}
+              </span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="width: 56px; box-sizing: border-box; padding: 10px 0; border-radius: 16px; background: #F8F8F7; border: 1px solid #E4E4E7; display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <span style="width: 16px; height: 16px; margin: 9px 0; border-radius: 4px; background: #D4D4D8"></span>
+          <span style="width: 16px; height: 16px; margin: 9px 0; border-radius: 4px; background: #D4D4D8"></span>
+          <sc-for list="{{ sidebar }}" as="b" hint-placeholder-count="3">
+            <span style="position: relative; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3F3F46" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+              <span style="position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 999px; background: {{ b.rail }}; border: 1.5px solid #F8F8F7"></span>
+            </span>
+          </sc-for>
+        </div>
+      </div>
+      <span style="font-size: 12px; line-height: 18px; color: #52525B; width: 336px">Calm, weekly near limit, session critical. The chip is the corner pill, shrunk. The rail shows a dot only when something needs you.</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 600; color: #52525B">COMPOSER LINE</span>
+      <sc-for list="{{ composer }}" as="c" hint-placeholder-count="3">
+        <div style="width: 620px; display: flex; flex-direction: column; gap: 8px">
+          <div style="height: 48px; box-sizing: border-box; padding: 14px 18px; border-radius: 18px; background: #FFFFFF; border: 1px solid #E4E4E7; font-size: 14px; color: #71717A">Reply to Claude…</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 12px">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <span style="height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 999px; background: {{ c.bg }}; border: 1px solid {{ c.line }}; color: {{ c.ink }}; font-weight: 500">
+                <span style="width: 6px; height: 6px; border-radius: 999px; background: {{ c.dot }}"></span>{{ c.text }}
+              </span>
+              <sc-if value="{{ c.hasLink }}" hint-placeholder-val="{{ false }}">
+                <span style="color: #52525B">{{ c.chat }} · <a href="#" style="font-weight: 600">Continue in new chat</a></span>
+              </sc-if>
+            </div>
+            <span style="color: #71717A">Opus 5.5</span>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1660}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = {
+      calm: { bg: '#F5F5F7', line: '#DCDCE1', ink: '#18181B', dot: '#A1A1AA', icon: '#52525B', glanceBg: '#FFFFFF', glanceLine: '#E4E4E7' },
+      warn: { bg: '#FEF3C7', line: '#FDE68A', ink: '#92400E', dot: '#D97706', icon: '#92400E', glanceBg: '#FEF3C7', glanceLine: '#FDE68A' },
+      crit: { bg: '#FEE2E2', line: '#FECACA', ink: '#991B1B', dot: '#DC2626', icon: '#991B1B', glanceBg: '#FEE2E2', glanceLine: '#FECACA' }
+    };
+    const ctxOf = (lvl, w, primary) => {
+      const c = lvl === 'Heavy' ? '#D97706' : lvl === 'Near limit' ? '#DC2626' : '#52525B';
+      const ink = lvl === 'Heavy' ? '#B45309' : lvl === 'Near limit' ? '#B91C1C' : '#3F3F46';
+      return {
+        ctxInk: ink,
+        ctxSegs: [[0, 50], [50, 75], [75, 90], [90, 100]].map(([a, b]) => ({ grow: b - a, c, fill: Math.max(0, Math.min(100, (w - a) / (b - a) * 100)) + '%' })),
+        btnLine: primary ? '0' : '1px solid #D4D4D8', btnBg: primary ? '#18181B' : '#FFFFFF', btnInk: primary ? '#FFFFFF' : '#18181B'
+      };
+    };
+    const base = [
+      { caption: 'CALM', tone: 'calm', glance: '22% · 2h 49m', head: 'All limits on track',
+        pct: '22%', heroInk: '#18181B', fill: '#18181B', label: 'Session · 5h', reset: 'resets in 2h 49m', usedW: '22%', timeW: '44%',
+        timeNote: '44% of window passed', pace: 'On track for ~50%', paceInk: '#18181B', action: '', actionNote: '', wait: '',
+        rows: [['Weekly', '41%', '~87% at reset · Mon 09:00', false], ['Opus weekly', '18%', '~38% at reset · Mon 09:00', false]],
+        ctx: ['Light', '~46.8K / 200K', 23, false, ''], cost: '~1% · avg ~1%' },
+      { caption: 'WEEKLY NEAR LIMIT', tone: 'warn', glance: 'Weekly 84% · ~15h left', head: 'Weekly runs out in ~15h',
+        pct: '84%', heroInk: '#B45309', fill: '#D97706', label: 'Weekly', reset: 'resets Mon 09:00', usedW: '84%', timeW: '47%',
+        timeNote: '47% of week passed', pace: 'Runs out Fri ~08:00', paceInk: '#B45309', action: 'Switch to Sonnet', actionNote: 'This chat is on Opus, the heaviest on your weekly limit.', wait: '',
+        rows: [['Session · 5h', '38%', '~50% at reset · in 1h 12m', false], ['Opus weekly', '62%', 'Runs out Sat ~18:00', true]],
+        ctx: ['Heavy', '~152K / 200K', 76, false, 'Each reply re-reads the whole chat.'], cost: '~3% · avg ~2%' },
+      { caption: 'SESSION CRITICAL', tone: 'crit', glance: '96% · back in 40m', head: 'Session runs out in ~11m',
+        pct: '96%', heroInk: '#B91C1C', fill: '#DC2626', label: 'Session · 5h', reset: 'resets in 40m', usedW: '96%', timeW: '87%',
+        timeNote: '87% of window passed', pace: 'Runs out ~17:11', paceInk: '#B91C1C', action: '', actionNote: '', wait: 'Full again at 17:40 · in 40m',
+        rows: [['Weekly', '71%', 'Runs out Sat ~02:00', true], ['Opus weekly', '58%', 'Runs out Sun ~03:00', true]],
+        ctx: ['Near limit', '~184K / 200K', 92, true, 'Claude may start losing early details.'], cost: '~4% · avg ~2%' }
+    ];
+    const states = base.map((b) => {
+      const p = P[b.tone];
+      return {
+        caption: b.caption, glance: b.glance, head: b.head, pct: b.pct, heroInk: b.heroInk, fill: b.fill, label: b.label, reset: b.reset,
+        usedW: b.usedW, timeW: b.timeW, timeNote: b.timeNote, pace: b.pace, paceInk: b.paceInk,
+        pillBg: p.bg, pillLine: p.line, pillInk: p.ink, dot: p.dot, iconInk: p.icon,
+        hasAction: !!b.action, action: b.action, actionNote: b.actionNote, hasWait: !!b.wait, wait: b.wait,
+        rows: b.rows.map(([name, pct, meta, runs]) => ({ name, pct, meta, metaInk: runs ? '#B45309' : '#52525B' })),
+        ctxStatus: b.ctx[0], ctxTokens: b.ctx[1], ctxHint: b.ctx[4], ...ctxOf(b.ctx[0], b.ctx[2], b.ctx[3]), cost: b.cost
+      };
+    });
+    states[0].pillBg = '#F5F5F7';
+    const sidebar = [
+      { pct: '22%', bg: '#FFFFFF', line: '#E4E4E7', ink: '#18181B', dot: '#A1A1AA', rail: 'transparent' },
+      { pct: 'Wk 84%', bg: '#FEF3C7', line: '#FDE68A', ink: '#92400E', dot: '#D97706', rail: '#D97706' },
+      { pct: '96%', bg: '#FEE2E2', line: '#FECACA', ink: '#991B1B', dot: '#DC2626', rail: '#DC2626' }
+    ];
+    const composer = [
+      { text: 'Session 22% · resets in 2h 49m', bg: '#FFFFFF', line: '#E4E4E7', ink: '#3F3F46', dot: '#A1A1AA', hasLink: false, chat: '' },
+      { text: 'Weekly 84% · runs out in ~15h', bg: '#FEF3C7', line: '#FDE68A', ink: '#92400E', dot: '#D97706', hasLink: true, chat: 'Heavy chat' },
+      { text: 'Session 96% · back in 40m', bg: '#FEE2E2', line: '#FECACA', ink: '#991B1B', dot: '#DC2626', hasLink: true, chat: 'Chat near limit' }
+    ];
+    return { states, sidebar, composer };
+  }
+}
+</script>
+</body>
+</html>

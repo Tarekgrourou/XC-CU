@@ -3,11 +3,11 @@
  * same-origin with the user's existing session; nothing leaves claude.ai. */
 
 import { KEYS, POLL_INTERVAL_MS } from '../shared/constants';
+import { isUuid } from '../shared/ids';
 import { parseUsageApi } from '../shared/limits';
+import { nextResetReadAt } from '../shared/limits-state';
 import { extensionAlive, sendToBackground } from '../shared/messaging';
-import type { LimitsFailure } from '../shared/types';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import type { LimitsFailure, LimitsSnapshot } from '../shared/types';
 
 let orgId: string | null = null;
 let inflight: Promise<boolean> | null = null;
@@ -16,7 +16,7 @@ let lastAttempt = 0;
 let orgFailure: LimitsFailure = 'no-org';
 
 export function setOrgId(id: unknown) {
-  if (typeof id !== 'string' || !UUID_RE.test(id) || id === orgId) return;
+  if (!isUuid(id) || id === orgId) return;
   orgId = id;
   void chrome.storage.local.set({ [KEYS.orgId]: id }).catch(() => undefined);
 }
@@ -25,7 +25,7 @@ export async function resolveOrgId(): Promise<string | null> {
   if (orgId) return orgId;
 
   const cookie = document.cookie.match(/(?:^|;\s*)lastActiveOrg=([^;]+)/)?.[1];
-  if (cookie && UUID_RE.test(decodeURIComponent(cookie))) return (orgId = decodeURIComponent(cookie));
+  if (cookie && isUuid(decodeURIComponent(cookie))) return (orgId = decodeURIComponent(cookie));
 
   try {
     const res = await fetch(`${location.origin}/api/organizations`, { credentials: 'include' });
@@ -33,7 +33,7 @@ export async function resolveOrgId(): Promise<string | null> {
     if (res.ok) {
       const orgs = (await res.json()) as Array<{ uuid?: string; capabilities?: string[] }>;
       const pick = orgs.find((o) => o.capabilities?.includes('chat')) ?? orgs[0];
-      if (pick?.uuid && UUID_RE.test(pick.uuid)) return (orgId = pick.uuid);
+      if (isUuid(pick?.uuid)) return (orgId = pick.uuid);
     }
   } catch {
     /* offline or logged out */
@@ -42,7 +42,7 @@ export async function resolveOrgId(): Promise<string | null> {
   try {
     if (orgFailure === 'signed-out') return null;
     const stored = (await chrome.storage.local.get(KEYS.orgId))[KEYS.orgId];
-    if (typeof stored === 'string' && UUID_RE.test(stored)) return (orgId = stored);
+    if (isUuid(stored)) return (orgId = stored);
   } catch {
     /* extension reloaded */
   }
@@ -117,4 +117,30 @@ export function startPolling() {
     tick();
   }, POLL_INTERVAL_MS);
   document.addEventListener('visibilitychange', tick);
+  watchResets();
+}
+
+let resetTimer = 0;
+
+/** One forced read ~2 s after each reset passes (limits-state nextResetReadAt), so a reset shows
+ * "updating…" only briefly instead of until the next poll. Rescheduled whenever limits change. */
+function scheduleResetRead(limits: LimitsSnapshot | null) {
+  window.clearTimeout(resetTimer);
+  const at = nextResetReadAt(limits, Date.now());
+  if (at === null) return;
+  // setTimeout caps at ~24.8 days; a week-away reset re-arms after the next limits read anyway.
+  const delay = Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1);
+  resetTimer = window.setTimeout(() => {
+    if (extensionAlive()) void refreshLimits(true);
+  }, delay);
+}
+
+function watchResets() {
+  void chrome.storage.local
+    .get(KEYS.limits)
+    .then((raw) => scheduleResetRead(raw[KEYS.limits] ?? null))
+    .catch(() => undefined);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && KEYS.limits in changes) scheduleResetRead(changes[KEYS.limits].newValue ?? null);
+  });
 }

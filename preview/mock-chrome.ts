@@ -64,7 +64,8 @@ async function sendMessage(msg: unknown) {
   if (!isTop) return (window.top as any).chrome.runtime.sendMessage(msg);
   return new Promise((resolve) => {
     let answered = false;
-    const results = onMessage.fire(msg, {}, (r: unknown) => {
+    // The harness page plays one claude.ai tab (id 1), so per-tab reports (cu/surfaces/report) work.
+    const results = onMessage.fire(msg, { tab: { id: 1 } }, (r: unknown) => {
       answered = true;
       resolve(r);
     });
@@ -81,6 +82,7 @@ const badge = { text: '' };
     getURL: (p: string) => `/${p}`,
     sendMessage,
     onMessage,
+    openOptionsPage: async () => { window.open('/options.html', '_blank'); },
     onInstalled: event(),
     onStartup: event(),
   },
@@ -100,6 +102,12 @@ const badge = { text: '' };
   },
   windows: { update: async () => undefined },
   action: {
+    setIcon: async (icon: { imageData?: Record<number, ImageData>; path?: Record<number, string> }) => {
+      document.dispatchEvent(new CustomEvent('mock-icon', { detail: icon }));
+    },
+    setTitle: async ({ title }: { title: string }) => {
+      document.dispatchEvent(new CustomEvent('mock-title', { detail: title }));
+    },
     setBadgeText: async ({ text }: { text: string }) => {
       badge.text = text;
       document.dispatchEvent(new CustomEvent('mock-badge', { detail: text }));
@@ -110,9 +118,12 @@ const badge = { text: '' };
     setBadgeTextColor: async () => undefined,
   },
   tabs: {
-    query: async () => [],
+    query: async () => [{ id: 1, active: true }],
+    reload: async () => window.location.reload(),
+    onRemoved: event(),
     sendMessage: async () => undefined,
     update: async () => undefined,
-    create: ({ url }: { url: string }) => window.open(url, '_blank'),
+    create: ({ url }: { url: string }) =>
+      window.open(url.replace(/^\/(popup|options)\/index\.html(?=[?#]|$)/, '/$1.html'), '_blank'),
   },
 };

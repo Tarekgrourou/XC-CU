@@ -2,11 +2,11 @@
  * asks Claude to write a better one, and detection of Claude's reply. */
 
 import { STRINGS } from '../../shared/brand';
+import { CLAUDE_ARTIFACT_LINK } from '../../claude/urls';
 import type { Transcript, TranscriptMessage } from '../../shared/transcript';
+import { estimateTokens } from '../../shared/estimate';
 import { formatTokens } from '../../shared/format';
-import { UNSORTED } from '../tagging/tagger';
-import { normalizeSentence, sentences, tokenize, truncate } from '../tagging/text';
-import type { DraftSelection } from './include';
+import { normalizeSentence, sentences, truncate } from '../../shared/text';
 
 export const SNAPSHOT_HEADING = '# Conversation Memory Snapshot';
 
@@ -22,10 +22,7 @@ export const SNAPSHOT_SECTIONS = [
 
 // ---- prompt for Claude -------------------------------------------------------------
 
-export function snapshotPrompt(opts: { skipHints?: string[] } = {}): string {
-  const skip = opts.skipHints?.length
-    ? `\nYou can leave out these parts of our conversation, they're no longer relevant: ${opts.skipHints.join('; ')}.\n`
-    : '';
+export function snapshotPrompt(): string {
   return [
     'Please create a Conversation Memory Snapshot of our conversation so far, so I can continue it in a new chat without losing context.',
     '',
@@ -36,9 +33,18 @@ export function snapshotPrompt(opts: { skipHints?: string[] } = {}): string {
     ...SNAPSHOT_SECTIONS.map((s) => `## ${s}`),
     '',
     'Be specific but concise. Keep exact names, numbers, file names, code identifiers and constraints. Record decisions as decided, not as options. Omit small talk.',
-    skip,
+    '',
     'Under "Next Recommended Prompt", write the exact message I should send to start the new chat.',
   ].join('\n');
+}
+
+/** Index of the latest message that carries our request (it contains the heading), or -1. */
+function lastRequestIndex(t: Transcript): number {
+  let last = -1;
+  t.messages.forEach((m, i) => {
+    if (m.role === 'user' && m.text.includes(SNAPSHOT_HEADING)) last = i;
+  });
+  return last;
 }
 
 /**
@@ -47,17 +53,64 @@ export function snapshotPrompt(opts: { skipHints?: string[] } = {}): string {
  * older snapshot is never mistaken for the answer to a new request.
  */
 export function findClaudeSnapshot(t: Transcript): string | null {
-  let lastRequest = -1;
-  t.messages.forEach((m, i) => {
-    if (m.role === 'user' && m.text.includes(SNAPSHOT_HEADING)) lastRequest = i;
-  });
-  for (let i = t.messages.length - 1; i > lastRequest; i--) {
+  const reply = snapshotReply(t);
+  return reply.kind === 'found' ? reply.markdown : null;
+}
+
+export type SnapshotReply = { kind: 'none' } | { kind: 'found'; markdown: string } | { kind: 'unreadable' };
+
+/**
+ * What Claude answered to the latest request (HANDOFF §6.4). `after` = how many messages the chat
+ * had when the request was placed, so replies from before it never count.
+ *   none        no request, or no reply after it yet
+ *   found       a reply with the heading and at least two of the snapshot's sections
+ *   unreadable  Claude replied, but not in the snapshot format (the draft stays as it is)
+ */
+export function snapshotReply(t: Transcript, after = 0): SnapshotReply {
+  const request = lastRequestIndex(t);
+  if (request < 0 || request < after) return { kind: 'none' };
+  let replied = false;
+  for (let i = t.messages.length - 1; i > request; i--) {
     const m = t.messages[i];
     if (m.role !== 'assistant') continue;
+    replied = true;
     const at = m.text.indexOf(SNAPSHOT_HEADING);
-    if (at >= 0) return m.text.slice(at).trim();
+    if (at < 0) continue;
+    const markdown = m.text.slice(at).trim();
+    const known = snapshotSections(markdown).filter((x) => SNAPSHOT_SECTIONS.some((k) => k.toLowerCase() === x.title.toLowerCase()));
+    if (known.length >= 2) return { kind: 'found', markdown };
   }
-  return null;
+  return replied ? { kind: 'unreadable' } : { kind: 'none' };
+}
+
+export interface SnapshotSection {
+  /** as written: "Rules / Constraints" */
+  title: string;
+  /** Markdown below the heading; '' when the section is empty or says "None detected" */
+  body: string;
+}
+
+const NL = '\n';
+const EMPTY_BODY = /^_?(none detected|not detected)\.?_?$/i;
+
+/** The "## " sections of a snapshot, in order (the "# " heading and the meta line are left out). */
+export function snapshotSections(markdown: string): SnapshotSection[] {
+  const out: SnapshotSection[] = [];
+  let cur: { title: string; lines: string[] } | null = null;
+  const push = () => {
+    if (!cur) return;
+    const body = cur.lines.join(NL).trim();
+    out.push({ title: cur.title, body: EMPTY_BODY.test(body) ? '' : body });
+  };
+  for (const line of markdown.replace(/\r\n/g, NL).split(NL)) {
+    const h = /^##\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h && !line.startsWith('###')) {
+      push();
+      cur = { title: h[1], lines: [] };
+    } else if (cur) cur.lines.push(line);
+  }
+  push();
+  return out;
 }
 
 // ---- local draft -------------------------------------------------------------------
@@ -141,19 +194,13 @@ function bullets(items: string[]): string {
 }
 
 export interface LocalSnapshotOptions {
-  /** from the "What to include" checklist (include.ts selectionFor); omitted = the whole chat, nothing merged */
-  selection?: DraftSelection;
   /** the chat's real Claude Project, if any */
   claudeProject?: string | null;
-  /** the chat's automatic or user-set Collection */
-  collection?: string | null;
-  tags?: string[];
 }
 
 export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {}): string {
-  const sel = opts.selection;
-  const excluded = new Set(sel?.excludeMessageIds ?? []);
-  const kept = t.messages.filter((m) => !excluded.has(m.id));
+  // Our own snapshot requests and Claude's snapshot replies are not part of the chat's content.
+  const kept = t.messages.filter((m) => !m.text.includes(SNAPSHOT_HEADING));
   const users = kept.filter((m) => m.role === 'user');
   const assistants = kept.filter((m) => m.role === 'assistant');
   const firstUser = users[0];
@@ -165,10 +212,8 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
   const goal = extractObjective(firstUser?.text ?? '', t.title);
   if (goal.source) used.add(goal.source);
 
-  // Rules: repeated instructions as one merged line (or left out, if unticked), then other imperatives.
-  for (const r of sel?.repeatedInstructions ?? []) used.add(r);
+  // Rules: the user's imperatives, each once.
   const rules = [
-    ...(sel?.standingInstructions ? [sel.standingInstructions] : []),
     ...users
       .flatMap((m) => sentences(m.text))
       .filter((s) => s.length >= 8 && isRuleSentence(s))
@@ -193,15 +238,8 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
     ),
   ].slice(0, 8);
 
-  const topics = (opts.tags ?? []).filter((tag) => tokenize(tag).length > 0);
-  const group = opts.claudeProject
-    ? `Project: ${opts.claudeProject}`
-    : opts.collection && opts.collection !== UNSORTED
-      ? `Collection: ${opts.collection}`
-      : null;
   const context = [
-    ...(group ? [group] : []),
-    ...(topics.length ? [`Topics: ${topics.join(', ')}`] : []),
+    ...(opts.claudeProject ? [`Project: ${opts.claudeProject}`] : []),
     ...(goal.leadIn && used.claim(goal.leadIn) ? [goal.leadIn] : []),
     ...pick(users, (s) => CONTEXT_RE.test(s), 6, used),
   ];
@@ -212,15 +250,13 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
     for (const u of m.text.matchAll(URL_RE)) files.add(u[0].replace(/[.,;:]+$/, ''));
     for (const f of m.text.matchAll(FILE_RE)) files.add(f[1]);
   }
-  // Unreferenced files you left unticked aren't mentioned, so the new chat doesn't expect them.
-  for (const name of sel?.omitFiles ?? []) files.delete(name);
 
   const nextPrompt = [
     'Here is a memory snapshot of a previous conversation. Please read it and continue from where we left off.',
     pending.length ? 'Start with the first item under Pending Tasks.' : 'First, confirm your understanding of the objective and the rules.',
   ].join(' ');
 
-  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ${formatTokens(t.tokens)} tokens · ${STRINGS.snapshotGeneratedBy}${excluded.size ? ` · ${excluded.size} unrelated message${excluded.size === 1 ? '' : 's'} left out of the summary` : ''}_`;
+  const meta = `_From “${t.title || 'Untitled chat'}” · ${t.messages.length} messages · ${formatTokens(t.tokens)} tokens · ${STRINGS.snapshotGeneratedBy}_`;
 
   return [
     SNAPSHOT_HEADING,
@@ -242,19 +278,52 @@ export function buildLocalSnapshot(t: Transcript, opts: LocalSnapshotOptions = {
   ].join('\n\n');
 }
 
-/**
- * The text that goes into the new chat: a snapshot (the local draft or Claude's), plus anything
- * ticked to carry over word for word. Its size is what "New chat starts at ~X tokens" measures.
- */
-export function composeSnapshot(base: string, carried: DraftSelection['carried']): string {
-  if (!carried.length) return base.trim();
-  const blocks = carried.map((c) => `### ${c.title}\n\n~~~\n${c.text.trim()}\n~~~`);
-  return [base.trim(), '## Carried over from the previous chat', ...blocks].join('\n\n');
+/** "New chat starts at ~X tokens (saves ~Y)": measured on the exact text that will be pasted. */
+export function newChatEstimate(text: string, contextTokens: number): { starts: number; saves: number } {
+  const starts = estimateTokens(text);
+  return { starts, saves: Math.max(0, contextTokens - starts) };
 }
 
 /** What to paste into a fresh chat. */
-export function continuationMessage(snapshot: string): string {
-  return `${snapshot.trim()}\n\n---\nContinue from this snapshot.`;
+export function continuationMessage(
+  snapshot: string, messages: readonly Pick<TranscriptMessage, 'role' | 'text'>[] = [], tailCount = 0,
+  keepArtifactLinks?: boolean,
+): string {
+  const conversation = messages.filter(message => !message.text.includes(SNAPSHOT_HEADING));
+  const recent = tailCount ? conversation.slice(-tailCount) : [];
+  const tail = recent.length ? '\n\n## Recent messages\n\n' + recent.map(message =>
+    `${message.role === 'user' ? 'User' : 'Assistant'}:\n${message.text}`,
+  ).join('\n\n') : '';
+  const summary = keepArtifactLinks === false ? withoutArtifactLinks(snapshot) : snapshot;
+  const links = keepArtifactLinks
+    ? [...new Set(conversation.flatMap(message => artifactLinks(message.text)))]
+      .filter(link => !summary.includes(link) && !tail.includes(link))
+    : [];
+  const artifacts = links.length ? `\n\n## Artifact links\n\n${bullets(links)}` : '';
+  return `${summary.trim()}${artifacts}${tail}\n\n---\nContinue from this snapshot.`;
+}
+
+function artifactLinks(text: string): string[] {
+  return (text.match(URL_RE) ?? []).flatMap(raw => {
+    const link = artifactLink(raw);
+    return link ? [link] : [];
+  });
+}
+
+function artifactLink(raw: string): string | null {
+  const link = raw.replace(/[.,;:]+$/, '');
+  return CLAUDE_ARTIFACT_LINK.test(link) ? link : null;
+}
+
+function withoutArtifactLinks(text: string): string {
+  return text.split('\n').flatMap(line => {
+    if (artifactLink(line.trim().replace(/^[-*]\s+/, ''))) return [];
+    const labels = line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (match, label, url) => artifactLink(url) ? label : match);
+    return [labels.replace(URL_RE, raw => {
+      const link = artifactLink(raw);
+      return link ? raw.slice(link.length) : raw;
+    })];
+  }).join('\n');
 }
 
 export function snapshotFilename(title: string): string {
